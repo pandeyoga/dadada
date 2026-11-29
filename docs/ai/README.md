@@ -129,6 +129,12 @@ ditampilkan ulang. Gateway menerima pesan masuk di alamat webhook bertanda rahas
   prompt injection. Aksi tulis tetap butuh persetujuan manusia.
 - Riwayat percakapan Copilot hanya terlihat oleh pemiliknya.
 
+**Pesan suara (voice note).** Claude tidak bisa mendengar audio, dan Estora tidak memakai penyedia transkripsi. Saat
+pelanggan mengirim pesan suara, agen tidak memanggil Claude: percakapan diberi label "Butuh sales · pesan suara" dan
+dibuat satu **draf** (tidak pernah terkirim otomatis) yang meminta pelanggan menuliskan pertanyaannya. Beberapa pesan suara
+berturut-turut dalam 30 menit hanya menghasilkan satu draf. Kontak yang STOP tidak diproses; bila anggaran `stop`, hanya
+label yang dipasang. Transkripsi suara butuh penyedia terpisah dan keputusan pemilik.
+
 ## 8. Verifikasi identitas pembeli di WhatsApp
 
 Data pribadi pembeli (virtual account, tagihan, status KPR, progres unit) hanya dijawab bila pembeli terverifikasi:

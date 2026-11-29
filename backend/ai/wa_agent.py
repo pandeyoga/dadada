@@ -268,6 +268,31 @@ async def _documents(org: str, conv: dict, job: dict, lead_id, simulated: bool) 
     return {"status": "draft", "category": cat, "draft_id": d["id"], "precheck_id": res["id"]}
 
 
+# ---------------------------------------------------------------- pesan suara (Claude tidak bisa mendengar audio; tanpa transkripsi)
+VOICE_DRAFT = ("Mohon maaf, asisten kami belum bisa mendengarkan pesan suara. Boleh tuliskan pertanyaannya di sini? "
+               "Tim kami juga akan membantu Anda.")
+VOICE_FLAG = "pesan_suara"
+VOICE_DEBOUNCE = timedelta(minutes=30)
+
+
+async def _voice_note(org: str, conv: dict, job: dict, simulated: bool, budget_stop: bool) -> dict:
+    """Pesan suara: tanpa panggilan Claude. Label "Butuh sales · pesan suara"; draf (tidak pernah otomatis) maksimal
+    satu per percakapan per 30 menit. Anggaran `stop`: hanya label."""
+    await drafts.set_label(conv["id"], "needs_sales", "pesan suara")
+    if budget_stop:
+        return {"status": "voice_note", "draft": None, "reason": "anggaran habis"}
+    since = (datetime.now(timezone.utc) - VOICE_DEBOUNCE).isoformat()
+    prev = await db.ai_drafts.find_one({"conversation_id": conv["id"], "flags": VOICE_FLAG, "at": {"$gte": since}}, {"_id": 1})
+    if prev:
+        return {"status": "voice_note", "draft": None, "reason": "draf pesan suara sudah dibuat <30 menit lalu"}
+    notice = None if (await consent.state(org, conv["contact_phone"]))["noticed_at"] else await consent.notice_text(org)
+    d = await drafts.create(org, conv, category="sapaan_umum", mode="draft", text=f"{notice}\n\n{VOICE_DRAFT}" if notice else VOICE_DRAFT,
+                            basis=[accuracy.TEMPLATE_BASIS], flags=[VOICE_FLAG], with_notice=bool(notice),
+                            channel=await drafts.last_inbound_channel(conv["id"]),
+                            source_message_id=job.get("message_id"), simulated=simulated)
+    return {"status": "voice_note", "draft_id": d["id"]}
+
+
 # ---------------------------------------------------------------- inti
 async def process_job(job: dict) -> dict:
     org = job["org_id"]
@@ -287,7 +312,10 @@ async def process_job(job: dict) -> dict:
     simulated = eff != "live"  # simulasi: draf ditandai & tak dihitung akurasi; tanpa verifikasi identitas sungguhan
     if (await consent.state(org, phone))["stopped"]:
         return {"status": "stopped"}  # STOP: tidak ada AI sama sekali
-    if (await budget.budget_state(org))["state"] == "stop":
+    budget_stop = (await budget.budget_state(org))["state"] == "stop"
+    if msg.get("mtype") == "audio":
+        return await _voice_note(org, conv, job, simulated, budget_stop)
+    if budget_stop:
         await drafts.set_label(conv["id"], "needs_sales", "Anggaran AI habis")
         return {"status": "budget_stop"}
 
