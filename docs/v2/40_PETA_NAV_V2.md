@@ -114,7 +114,7 @@ dengan **daftar pintu resmi di bawah** (bukan sekadar dihitung). Efeknya:
   hilang diam-diam seperti kejadian Fase 40c;
 - setiap pintu wajib menyebut **fase pembukaannya** (jejak keputusan) dan wajib punya `<Route>`
   di `App.js` + entri `PAGE_META`;
-- **anggaran anti-sprawl tetap ada**: `DOOR_BUDGET = 30`. Melewatinya berarti IA harus dilebur
+- **anggaran anti-sprawl tetap ada**: `DOOR_BUDGET = 33` (30 awal + `/legal` iter149 + `/ai` Estora AI + `/fund-requests` fase 101). Melewatinya berarti IA harus dilebur
   jadi hub bertab (pola §2), bukan sekadar menaikkan angka.
 
 `ANGGARAN` sengaja 30, bukan tak terbatas: sisa 2 kursi diperuntukkan **Analitik & BI** (Fase 44)
