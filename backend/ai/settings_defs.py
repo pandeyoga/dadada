@@ -51,4 +51,11 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
     _d("ai.portal_daily_limit", 30, "int", "Batas pesan per pembeli per hari", "Agen portal; dihitung per hari (WIB).",
        minimum=1, maximum=500),
     _d("ai.portal_notice", PORTAL_NOTICE, "str", "Pemberitahuan agen portal", "Ditampilkan saat pembeli pertama kali membuka chat."),
+
+    # --- 2d: cek berkas pra-KPR ---
+    _d("ai.kpr_precheck_enabled", False, "bool", "Cek berkas KPR (AI)", "Periksa foto/PDF berkas KPR dari staf dan dari WhatsApp ber-izin. Mati sampai dinyalakan."),
+    _d("ai.kpr_required_docs", {"karyawan": ["ktp", "kk", "npwp", "slip_gaji", "rekening_koran", "sk_kerja"],
+                                "wiraswasta": ["ktp", "kk", "npwp", "siup_nib", "rekening_koran"]}, "obj",
+       "Syarat berkas KPR", "profil -> daftar jenis: ktp, kk, npwp, slip_gaji, rekening_koran, sk_kerja, surat_nikah, siup_nib."),
+    # --- akhir 2d ---
 ]}

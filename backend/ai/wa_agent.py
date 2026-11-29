@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import settings_store as ss
 import wa_gateway as gw
-from ai import accuracy, budget, config, consent, conversations, drafts, identity, insights, summarize, triage
+from ai import accuracy, budget, config, consent, conversations, drafts, identity, insights, kpr_precheck, summarize, triage
 from ai.agent import run_turn
 from ai.tools import internal_api
 from ai.tools.registry import ToolContext
@@ -192,6 +192,41 @@ async def _finish(org_id: str, conv: dict, tri: dict, mode: str, text: str, *, b
     return {"status": "draft", "draft_id": d["id"], "category": cat, "auto_blocked": why}
 
 
+# ---------------------------------------------------------------- 2d: berkas KPR dari foto (hanya bila opt-in `documents`)
+DOCS_ASK = ("Halo, kami bisa membantu memeriksa kelengkapan berkas KPR dari foto yang Anda kirim. Berkas diproses oleh AI "
+            "dan disimpan bersama data Anda. Balas YA bila Anda setuju. Abaikan pesan ini bila tidak setuju; foto belum kami proses.")
+DOCS_WINDOW = timedelta(hours=24)
+DOCS_MAX = 10
+
+
+async def _documents(org: str, conv: dict, job: dict, lead_id, simulated: bool) -> dict:
+    """Foto/dokumen masuk: tanpa opt-in -> draf minta izin (berkas tidak diproses); dengan opt-in -> pemeriksaan + draf kekurangan."""
+    phone = conv["contact_phone"]
+    cat = "berkas_kpr"
+    channel = await drafts.last_inbound_channel(conv["id"])
+    if not (await consent.state(org, phone))["optins"]["documents"]:
+        await consent.ask_optin(org, phone, "documents")
+        d = await drafts.create(org, conv, category=cat, mode="draft", text=DOCS_ASK, basis=[accuracy.TEMPLATE_BASIS],
+                                flags=[], channel=channel, source_message_id=job.get("message_id"), simulated=simulated)
+        await drafts.set_label(conv["id"], "draft_ready", triage.CATEGORY_INFO[cat][0])
+        return {"status": "draft", "category": cat, "draft_id": d["id"], "pending_optin": "documents"}
+    since = (datetime.now(timezone.utc) - DOCS_WINDOW).isoformat()
+    rows = await db.messages.find({"conversation_id": conv["id"], "direction": "in", "mtype": {"$in": ["image", "document"]},
+                                   "media.file_id": {"$ne": None}, "created_at": {"$gte": since}}, {"_id": 0, "media": 1}) \
+        .sort("created_at", -1).limit(DOCS_MAX).to_list(DOCS_MAX)
+    files = [{"file_id": r["media"]["file_id"], "content_type": r["media"].get("mime_type") or ""} for r in reversed(rows)]
+    try:
+        res = await kpr_precheck.run(org_id=org, files=files, profile="karyawan", lead_id=lead_id, source="wa",
+                                     actor="ai-wa", conversation_id=conv["id"])
+    except kpr_precheck.PrecheckError as e:
+        return await _handoff(org, conv, cat, e.message)
+    d = await drafts.create(org, conv, category=cat, mode="draft", text=kpr_precheck.reply_text(res),
+                            basis=[accuracy.TEMPLATE_BASIS], flags=[], channel=channel,
+                            source_message_id=job.get("message_id"), simulated=simulated)
+    await drafts.set_label(conv["id"], "draft_ready", triage.CATEGORY_INFO[cat][0])
+    return {"status": "draft", "category": cat, "draft_id": d["id"], "precheck_id": res["id"]}
+
+
 # ---------------------------------------------------------------- inti
 async def process_job(job: dict) -> dict:
     org = job["org_id"]
@@ -216,6 +251,9 @@ async def process_job(job: dict) -> dict:
         return {"status": "budget_stop"}
 
     lead_id = job.get("lead_id") or conv.get("lead_id")
+    if (msg.get("mtype") in ("image", "document") and (msg.get("media") or {}).get("file_id")
+            and await ss.get("ai.kpr_precheck_enabled", org_id=org)):
+        return await _documents(org, conv, job, lead_id, simulated)
     pending = conv.get("ai_pending_verify")
     if pending and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
         await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": None}})
