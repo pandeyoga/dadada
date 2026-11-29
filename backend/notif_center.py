@@ -124,6 +124,9 @@ def link_of(n: dict) -> str:
     ent, eid = n.get("related_entity_type"), n.get("related_entity_id")
     if n.get("type") in TYPE_LINK_WINS:
         return TYPE_LINK[n["type"]]
+    stored = n.get("link")  # tautan yang dibawa notifikasi (mis. usulan foto -> /construction?tab=phases)
+    if isinstance(stored, str) and stored.startswith("/") and not stored.startswith("//"):
+        return stored
     pola = ENTITY_LINK.get(ent)
     if pola:
         if "{id}" in pola:

@@ -161,3 +161,30 @@ async def test_expired_document_not_lengkap():
     ok = await kpr_precheck.run(org_id=ORG, files=files, profile="karyawan", source="staff", actor="t")
     assert ok["status"] == "lengkap"
     assert kpr_precheck.reply_text(ok, simulated=True).startswith("[Draf simulasi")
+
+
+async def test_wa_kpr_debounce_two_images_one_precheck():
+    """Dua foto berkas beruntun: job foto pertama diringkas (skipped), hanya job foto terakhir memeriksa -> satu pemeriksaan."""
+    phone = f"+62813{80000000 + int(new_id().replace('-', '')[:6], 16) % 9999999}"
+    conv = {"id": new_id(), "org_id": ORG, "channel": "whatsapp", "contact_phone": phone, "contact_name": "Budi", "lead_id": None,
+            "owner": None, "status": "new", "mode": "simulation", "unread": 1, "window_expires_at": due_in(hours=24),
+            "created_at": now_iso(), "updated_at": now_iso()}
+    await db.conversations.insert_one(dict(conv))
+    await consent.mark_noticed(ORG, phone)
+    await consent.ask_optin(ORG, phone, "documents")
+    assert await consent.handle_keyword(ORG, phone, "YA") == "yes"
+    jobs = []
+    for name in ("ktp.png", "slip gaji.png"):
+        f = await _file(name)
+        m = {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "direction": "in", "body": "berkas KPR", "mtype": "image",
+             "media": {"type": "image", "mime_type": "image/png", "file_id": f["id"]}, "sender": "contact", "channel": "cloud",
+             "created_at": now_iso()}
+        await db.messages.insert_one(dict(m))
+        jobs.append({"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "message_id": m["id"], "phone": phone})
+    fake = FakeClaude([_resp(_doc(1, "ktp"), _doc(2, "slip_gaji"))])
+    set_override(fake)
+    first = await wa_agent.process_job(jobs[0])
+    assert first["status"] == "skipped" and fake.calls == []
+    second = await wa_agent.process_job(jobs[1])
+    assert second["status"] == "draft" and len(fake.calls) == 1
+    assert await db.ai_kpr_prechecks.count_documents({"conversation_id": conv["id"]}) == 1

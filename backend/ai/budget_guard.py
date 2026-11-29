@@ -92,7 +92,8 @@ def _template(rule: str, name: str, n: dict) -> tuple:
     if rule == "spike":
         return (f"Realisasi {name} 7 hari terakhir {rp(n['last7'])}, jauh di atas rata-rata mingguan {rp(n['weekly_avg'])}.",
                 "Verifikasi dokumen biaya minggu ini dan pastikan tidak ada pencatatan ganda.")
-    return (f"Total kategori {name} {rp(n['realisasi'])} melewati RAB kategori {rp(n['rab'])} ({n['pct']}%).",
+    return (f"Realisasi + komitmen kategori {name} {rp(n['eksposur'])} (realisasi {rp(n['realisasi'])}, komitmen "
+            f"{rp(n['komitmen'])}) melewati RAB kategori {rp(n['rab'])} ({n['pct']}%).",
             "Tinjau item di kategori ini dan putuskan penambahan anggaran atau pemangkasan biaya.")
 
 
@@ -119,10 +120,12 @@ def find_violations(project: dict, th: dict, today, progress: float) -> list:
             out.append({**base, "rule": "spike", "numbers": {**nums, "last7": round(last7), "weekly_avg": round(avg)}})
     for c in project["categories"]:
         planned = be._i(c["planned"])
-        if planned > 0 and be._i(c["realized"]) > planned:
-            real = be._i(c["realized"])
+        real, committed = be._i(c["realized"]), be._i(c.get("committed"))
+        exposure = real + committed  # sama dengan aturan per item
+        if planned > 0 and exposure > planned:
             out.append({"item_id": None, "item_name": None, "category": c["category"], "rule": "category_over",
-                        "numbers": {"rab": planned, "realisasi": real, "pct": round(real / planned * 100, 1)}})
+                        "numbers": {"rab": planned, "realisasi": real, "komitmen": committed, "eksposur": exposure,
+                                    "pct": round(exposure / planned * 100, 1)}})
     return out
 
 

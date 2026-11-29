@@ -115,3 +115,75 @@ async def test_stale_photo_card_never_regresses(client, login, auth):
     assert r.status_code == 409 and "basi" in r.json()["detail"]
     assert (await db.construction_phases.find_one({"id": ph}))["progress"] == 90
     assert (await db.ai_actions.find_one({"id": second["action_id"]}))["status"] == "rejected"
+
+
+async def test_site_construction_approver_without_copilot(client, login, auth):
+    """Izin sendiri: pengguna `construction.update` tanpa `ai_copilot.use` boleh menyetujui kartu foto konstruksi,
+    tetapi 403 untuk aksi non-konstruksi (mis. lead)."""
+    from ai import actions
+    from tests_ai.helpers import ctx_for, make_lead
+    pid, ph = await _phase(20)
+    await db.projects.update_one({"id": pid}, {"$set": {"members": ["site@sipro.co.id"]}})
+    ins = await _run(pid, ph, 75, 85)
+    site = await login("site@sipro.co.id")
+    r = await client.post(f"/api/ai/actions/{ins['action_id']}/approve", headers=auth(site))
+    assert r.status_code == 200, r.text
+    assert (await db.construction_phases.find_one({"id": ph}))["progress"] == 80
+    owner = await login("owner@sipro.co.id")
+    lead = await make_lead(client, auth, owner, "Lead Izin Foto")
+    from tests_ai.test_actions import _propose
+    res = await _propose(await ctx_for("owner@sipro.co.id", owner), "ubah_tahap_lead",
+                         {"lead_id": lead["id"], "tahap_baru": "nurturing", "alasan": "x"})
+    res["action_id"] = res["id"]
+    r = await client.post(f"/api/ai/actions/{res['action_id']}/approve", headers=auth(site))
+    assert r.status_code == 403
+    assert (await actions.get(res["action_id"]))["status"] == "pending"
+
+
+async def _file(name="f.png"):
+    import storage
+    return await storage.save_file(data=b"\x89PNG\r\n\x1a\n" + b"0" * 64, filename=name, content_type="image/png",
+                                   org_id=ORG_ID, owner_type="photo_test", owner_id="x", uploaded_by="t", tag="t", optimize=False)
+
+
+async def test_source_photos_are_suggestion_only():
+    """Foto buku harian & bukti langkah: insight tanpa kartu usulan (action null), walau selisih besar."""
+    pid = new_id()
+    await db.projects.insert_one({"id": pid, "org_id": ORG_ID, "name": "Proyek Sumber", "code": f"PS-{pid[:4]}",
+                                  "members": [], "construction_progress": 10})
+    f1, f2 = await _file("d.png"), await _file("e.png")
+    did, bid = new_id(), new_id()
+    await db.site_diaries.insert_one({"id": did, "org_id": ORG_ID, "project_id": pid, "log_date": now_iso(),
+                                      "photos": [f1["id"]], "created_at": now_iso()})
+    await db.build_items.insert_one({"id": bid, "org_id": ORG_ID, "project_id": pid, "name": "Plester", "status": "in_progress",
+                                     "evidence": [{"file_id": f2["id"], "content_type": "image/png", "attached_at": now_iso()}]})
+    for kw in ({"diary_id": did}, {"build_item_id": bid}):
+        set_override(FakeClaude([_reply(80, 90)]))
+        t = await pp.source_target(ORG_ID, **kw)
+        ins = await pp.analyze_source(ORG_ID, t, actor="t@x")
+        assert ins["action_id"] is None
+        row = (await pp.with_actions([dict(ins)]))[0]
+        assert row["action"] is None
+    assert await db.ai_actions.count_documents({"entity_id": {"$in": [did, bid, pid]}}) == 0
+
+
+async def test_daily_limit_counts_failures():
+    """Gagal (JSON rusak, galat sementara) tetap memakai jatah harian: tak ada panggilan Claude di atas batas."""
+    from datetime import datetime, timedelta, timezone
+    pid, ph = await _phase(10)
+    await ss.set_value("ai.photo_progress_enabled", True, actor="t", reason="uji", org_id=ORG_ID)
+    day = (datetime.now(timezone.utc) + timedelta(hours=7)).strftime("%Y-%m-%d")
+    start = (datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc) - timedelta(hours=7)).isoformat()
+    base = await db.ai_photo_insights.count_documents({"org_id": ORG_ID, "trigger": "auto", "created_at": {"$gte": start}})
+    await ss.set_value("ai.photo_progress_daily_limit", base + 2, actor="t", reason="uji", org_id=ORG_ID)
+    for _ in range(4):
+        await db.construction_logs.insert_one({
+            "id": new_id(), "org_id": ORG_ID, "project_id": pid, "phase_id": ph, "unit_id": None, "type": "progress",
+            "progress": 10, "note": "foto", "photo": PNG, "actor": "t@x", "created_at": now_iso()})
+    fake = FakeClaude([{"content": [{"type": "text", "text": "bukan json"}]}, RuntimeError("layanan gangguan")]
+                      + [_reply(12, 18)] * 6)
+    set_override(fake)
+    assert await pp.daily_tick() == 0
+    assert len(fake.calls) == 2
+    assert await pp.daily_tick() == 0  # jatah habis oleh dua percobaan gagal
+    assert len(fake.calls) == 2

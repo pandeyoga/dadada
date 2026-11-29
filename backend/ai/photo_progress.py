@@ -182,10 +182,12 @@ async def _notify_pm(org_id: str, project: dict, phase: dict, mid: int) -> None:
         from engine import create_notification
         for u in await db.users.find({"org_id": org_id, "email": {"$in": (project or {}).get("members") or []},
                                       "role": "project_manager"}, {"_id": 0, "email": 1}).to_list(5):
-            await create_notification(user_email=u["email"], title=f"Usulan progres dari foto: {phase.get('name')}",
-                                      body=f"Perkiraan AI sekitar {mid}%. Tinjau kartu persetujuan di halaman Konstruksi.",
-                                      type="info", related_entity_type="project", related_entity_id=phase["project_id"],
-                                      org_id=org_id)
+            n = await create_notification(user_email=u["email"], title=f"Usulan progres dari foto: {phase.get('name')}",
+                                          body=f"Perkiraan AI sekitar {mid}%. Tinjau kartu persetujuan di halaman Konstruksi.",
+                                          type="info", related_entity_type="project", related_entity_id=phase["project_id"],
+                                          org_id=org_id)
+            if n:  # kartu persetujuan ada di tab Fase halaman Konstruksi; notif_center memakai tautan tersimpan
+                await db.notifications.update_one({"id": n["id"]}, {"$set": {"link": "/construction?tab=phases"}})
     except Exception:  # noqa: BLE001 — notifikasi tidak boleh menggagalkan analisis
         logger.warning("Notifikasi usulan foto gagal", exc_info=True)
 
@@ -475,6 +477,10 @@ async def daily_tick() -> int:
             start = datetime.strptime(wib_day, "%Y-%m-%d").replace(tzinfo=timezone.utc) - timedelta(hours=7)
             used = await db.ai_photo_insights.count_documents(
                 {"org_id": org, "trigger": "auto", "created_at": {"$gte": start.isoformat()}})
+            # galat sementara belum menulis insight, tetapi tetap memakai satu panggilan Claude: hitung per hari WIB
+            for r in await db.ai_photo_attempts.aggregate([
+                    {"$match": {"org_id": org}}, {"$group": {"_id": None, "n": {"$sum": f"$days.{wib_day}"}}}]).to_list(1):
+                used += int(r.get("n") or 0)
             room = limit - used
             if room <= 0:
                 continue
@@ -503,10 +509,12 @@ async def daily_tick() -> int:
                                    key, getattr(e, "kind", type(e).__name__))
                     tries = await db.ai_photo_attempts.find_one_and_update(
                         {"org_id": org, "source_key": key},
-                        {"$inc": {"attempts": 1}, "$set": {"last_error": type(e).__name__, "updated_at": now_iso()}},
+                        {"$inc": {"attempts": 1, f"days.{wib_day}": 1},
+                         "$set": {"last_error": type(e).__name__, "updated_at": now_iso()}},
                         upsert=True, return_document=True, projection={"_id": 0, "attempts": 1})
                     if (tries or {}).get("attempts", 0) >= MAX_TRANSIENT:
                         await _record_failure(org, key, row if kind == "log" else None, f"{type(e).__name__} x{MAX_TRANSIENT}")
+                    room -= 1
                     break  # kemungkinan gangguan layanan: foto lain menunggu tick berikutnya
         except Exception:  # noqa: BLE001
             logger.exception("Analisis foto harian gagal untuk org %s", org)
