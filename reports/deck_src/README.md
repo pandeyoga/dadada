@@ -26,3 +26,11 @@ skrip persiapan aset dalam riwayat sesi) dan diskalakan maksimal 1100 px dengan 
 dan daftar halaman. Screenshot diambil dari `docs/prototype/screens/index.json` (kolom `first`, PNG `--layar`); fonta Inter.
 Halaman Canva diekspor dari PDF dengan `pdftoppm -jpeg -jpegopt quality=85 -scale-to-x 1920 -scale-to-y 1080 <pdf> assets/canva/page`
 (halaman 10 "DRAFT LAMPIRAN" dan 11–13 kosong tidak dipakai). PDF: halaman 1–9 diambil langsung dari PDF Canva asli (vektor, bisa dicari; diskalakan ke 960×540 pt dengan pypdf), halaman 10 dst. dari hasil `soffice --headless --convert-to pdf "<pptx>"`, digabung dengan pypdf (`PdfWriter`).
+
+## Deck lampiran sistem developer + Estora AI
+`NODE_PATH=$PWD/node_modules node deck_lampiran_sistem.js "../Estora lampiran sistem developer + AI.pptx"` (setelah `npm install`)
+membangun deck 47 slide: sampul, pembatas H (Sistem developer, H01–H29) dan I (Estora AI, I01–I14), satu layar desktop per slide,
+dan 2 halaman daftar. Data dari `docs/developer/screens/index.json` (kolom `first`; I05 dan I06 ponsel berbagi satu slide). Tanpa halaman Canva.
+PDF: `cd .. && soffice --headless --convert-to pdf "Estora lampiran sistem developer + AI.pptx"`.
+Screenshot H diambil dengan Playwright 1440x900 @2x dari aplikasi lokal (backend `SEED_DEMO_USERS=true`, login owner demo, build frontend + `serve -s`);
+screenshot I disalin dari `docs/ai/screens/`.
