@@ -34,3 +34,10 @@ dan 2 halaman daftar. Data dari `docs/developer/screens/index.json` (kolom `firs
 PDF: `cd .. && soffice --headless --convert-to pdf "Estora lampiran sistem developer + AI.pptx"`.
 Screenshot H diambil dengan Playwright 1440x900 @2x dari aplikasi lokal (backend `SEED_DEMO_USERS=true`, login owner demo, build frontend + `serve -s`);
 screenshot I disalin dari `docs/ai/screens/`.
+
+## Lampiran lengkap (prototipe A–G + sistem developer H + Estora AI I)
+`NODE_PATH=$PWD/node_modules node deck_lampiran_lengkap.js "../Estora lampiran lengkap (prototipe + sistem developer + AI).pptx"` (82 slide, lampiran saja)
+dan `... node deck_lampiran_lengkap.js "../Estora pitch deck + lampiran lengkap.pptx" canva` (91 slide, halaman Canva 1–9 di depan).
+Satu sampul, pembatas A–I, 102 layar, dan 3 halaman daftar gabungan. Skrip lama (`deck_lampiran.js`, `deck_lampiran_sistem.js`) tetap berfungsi.
+PDF: `soffice --headless --convert-to pdf --outdir <tmp> <pptx>`; untuk deck pitch, halaman 1–9 diambil dari PDF `Estora pitch deck + lampiran prototipe.pdf` (vektor, pypdf)
+dan halaman 10 dst. dari hasil soffice deck pitch lengkap (agar nomor slide konsisten).
