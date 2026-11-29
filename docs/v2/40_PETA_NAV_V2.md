@@ -144,6 +144,7 @@ sebagai **tab di hub yang sudah ada** (`/bi`, `/boq`, `/build`), bukan pintu bar
   {"route": "/procurement",          "label": "Pengadaan (PO)",       "group": "Pengadaan",    "phase": "12"},
   {"route": "/finance",              "label": "AR / AP / Komisi",     "group": "Keuangan",     "phase": "8"},
   {"route": "/petty-cash",           "label": "Kas Bon",              "group": "Keuangan",     "phase": "27"},
+  {"route": "/fund-requests",        "label": "Pengajuan",            "group": "Keuangan",     "phase": "101 (pengajuan dana & bukti bayar)"},
   {"route": "/cash-bank",            "label": "Kas & Bank",           "group": "Keuangan",     "phase": "82"},
   {"route": "/accounting",           "label": "Buku Besar & Jurnal",  "group": "Akuntansi",    "phase": "13"},
   {"route": "/accounting/reports",   "label": "Laporan Keuangan",     "group": "Akuntansi",    "phase": "25"},
