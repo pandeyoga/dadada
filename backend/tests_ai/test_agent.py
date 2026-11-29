@@ -35,7 +35,8 @@ async def test_parallel_tool_results_single_message(login):
     assert last["content"][2].get("is_error") is True and not last["content"][0].get("is_error")
     kinds = [e["type"] for e in ev]
     assert kinds.count("step_started") == 3 and kinds.count("step_done") == 3 and kinds[-1] == "done"
-    assert all(t.get("strict") for t in fake.calls[0]["tools"])
+    sent = fake.calls[0]["tools"]
+    assert sum(1 for t in sent if t.get("strict")) <= 20  # batas API: maks 20 alat strict
 
 
 async def test_thinking_blocks_round_trip_unchanged(login):

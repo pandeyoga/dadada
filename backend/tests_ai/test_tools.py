@@ -14,8 +14,19 @@ async def test_wa_self_tool_refuses_unverified(app):
     names = [t.name for t in registry.tools_for(ToolContext(org_id="o", user={}, token="x", channel="wa", verified=True,
                                                             contact={"buyer_customer_id": "cA"}))]
     assert "api_get" not in names and "cari_endpoint" not in names and "tagihan_pembeli" in names
-    for s in registry.api_specs(registry.all_tools()):
-        assert s["strict"] is True and s["input_schema"]["additionalProperties"] is False
+    allt = registry.all_tools()
+    specs = registry.api_specs(allt)
+    for s in specs:
+        assert s["input_schema"]["additionalProperties"] is False
+    assert sum(1 for s in specs if s.get("strict")) <= registry.MAX_STRICT_TOOLS  # API menolak > 20 alat strict
+    assert sum(registry.optional_count(s["input_schema"]) for s in specs if s.get("strict")) <= registry.MAX_STRICT_OPTIONAL
+    for ctx in (ToolContext(org_id="o", user={}, token="x"), ToolContext(org_id="o", user={}, token="x", channel="portal", role="buyer_cs")):
+        tl = registry.tools_for(ctx)
+        sp = registry.api_specs(tl)
+        assert sum(1 for s in sp if s.get("strict")) <= registry.MAX_STRICT_TOOLS
+        assert sum(registry.optional_count(s["input_schema"]) for s in sp if s.get("strict")) <= registry.MAX_STRICT_OPTIONAL
+        kinds = {t.name: t.kind for t in tl}
+        assert all(s.get("strict") for s in sp if kinds[s["name"]] in registry.STRICT_KINDS)  # alat usulan/serah tetap strict
 
 
 async def test_wa_self_tool_scoped_to_contact(app):

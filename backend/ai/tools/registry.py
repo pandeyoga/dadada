@@ -87,9 +87,50 @@ def tools_for(ctx: ToolContext) -> list:
     return [t for t in _TOOLS.values() if _visible(ctx, t)]
 
 
+MAX_STRICT_TOOLS = 20      # batas API Claude: paling banyak 20 alat `strict` per permintaan (lebih = 400)
+MAX_STRICT_OPTIONAL = 24   # batas API Claude: total parameter opsional di skema alat `strict` (lebih = 400)
+# API juga menolak bila grammar gabungan alat `strict` terlalu besar. `strict` dipakai untuk alat yang menulis /
+# meneruskan (usulan & serah ke CS); alat baca & laporan tanpa `strict` — masukannya tetap divalidasi `run()` terhadap
+# skema yang sama (masukan salah -> hasil `is_error`, model memperbaiki sendiri).
+STRICT_KINDS = ("propose", "handoff")
+
+
+def optional_count(schema) -> int:
+    """Jumlah parameter opsional (tidak ada di `required`) di skema, termasuk objek bertingkat/items."""
+    if not isinstance(schema, dict):
+        return 0
+    n = 0
+    props = schema.get("properties") or {}
+    req = set(schema.get("required") or [])
+    n += sum(1 for k in props if k not in req)
+    n += sum(optional_count(v) for v in props.values())
+    n += optional_count(schema.get("items"))
+    for k in ("anyOf", "oneOf"):
+        n += sum(optional_count(v) for v in schema.get(k) or [])
+    return n
+
+
 def api_specs(tools: list) -> list:
-    return [{"name": t.name, "description": t.description, "input_schema": t.input_schema, "strict": True}
-            for t in tools]
+    """Spesifikasi alat untuk API, menghormati dua batas `strict` API (jumlah alat & parameter opsional).
+
+    Hanya alat ber-jenis `STRICT_KINDS` yang `strict`, selama kedua kuota cukup; sisanya tanpa `strict` (skema tetap
+    `additionalProperties: false` dan divalidasi `run()`). Deterministik per daftar alat yang sama.
+    """
+    order = [t for t in tools if t.kind in STRICT_KINDS]
+    left_tools, left_opt, strict_names = MAX_STRICT_TOOLS, MAX_STRICT_OPTIONAL, set()
+    for t in order:
+        need = optional_count(t.input_schema)
+        if left_tools > 0 and need <= left_opt:
+            strict_names.add(t.name)
+            left_tools -= 1
+            left_opt -= need
+    specs = []
+    for t in tools:
+        spec = {"name": t.name, "description": t.description, "input_schema": t.input_schema}
+        if t.name in strict_names:
+            spec["strict"] = True
+        specs.append(spec)
+    return specs
 
 
 _TAG = re.compile(r"<\s*(/?)\s*data_tak_tepercaya", re.I)
