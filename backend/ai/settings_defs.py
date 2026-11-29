@@ -52,3 +52,19 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
        minimum=1, maximum=500),
     _d("ai.portal_notice", PORTAL_NOTICE, "str", "Pemberitahuan agen portal", "Ditampilkan saat pembeli pertama kali membuka chat."),
 ]}
+
+# ---- Tahap 2b/2c: briefing pagi, laporan mingguan, penjaga anggaran (blok terpisah; tampil di /api/ai/settings)
+KEYS_2B = ("briefing_enabled", "briefing_roles", "weekly_report_enabled", "budget_guard_enabled", "budget_near_pct",
+           "budget_progress_lag_pct", "budget_spike_factor")
+DEFAULTS_AI.update({d["key"]: d for d in [
+    _d("ai.briefing_enabled", False, "bool", "Briefing pagi AI", "Ringkasan harian 06.40 WIB per penerima (memakai izin penerima)."),
+    _d("ai.briefing_roles", ["owner", "sales_manager", "finance_manager", "project_manager"], "list",
+       "Peran penerima briefing", "Daftar peran yang menerima briefing pagi & laporan mingguan."),
+    _d("ai.weekly_report_enabled", False, "bool", "Laporan mingguan AI", "Laporan 7 hari tiap Senin 07.10 WIB (PDF + Excel)."),
+    _d("ai.budget_guard_enabled", False, "bool", "Penjaga anggaran AI", "Pemindaian harian 05.50 WIB atas item anggaran proyek."),
+    _d("ai.budget_near_pct", 0.90, "pct", "Ambang hampir habis", "Realisasi / RAB item (0-1).", minimum=0, maximum=1),
+    _d("ai.budget_progress_lag_pct", 0.80, "pct", "Ambang progres fisik tertinggal", "Progres fisik di bawah ini = tertinggal (0-1).",
+       minimum=0, maximum=1),
+    _d("ai.budget_spike_factor", 3.0, "pct", "Faktor lonjakan realisasi", "Realisasi 7 hari > faktor x rata-rata mingguan 8 minggu.",
+       minimum=1),
+]})

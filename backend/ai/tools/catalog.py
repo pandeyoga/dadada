@@ -18,6 +18,9 @@ def load() -> None:
     report_tool.register_all()
     from ai import portal_tools  # alat agen portal pembeli (scope "portal"; hanya tampil di kanal portal)
     portal_tools.register_all()
+    # ---- Tahap 2c: alat peringatan anggaran
+    from ai import budget_guard
+    budget_guard.register_tools()
     _loaded = True
 
 

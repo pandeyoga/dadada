@@ -63,7 +63,7 @@ ENTITY_CATEGORY = {
     "unit_handover": "proyek", "build_bulk_run": "proyek", "material_request": "proyek",
     "purchase_order": "proyek", "spk": "proyek", "progress_claim": "proyek",
     "warranty_claim": "layanan", "complaint": "layanan",
-    "task": "tugas", "jobdesk": "tugas",
+    "task": "tugas", "jobdesk": "tugas", "ai_conversation": "sistem",
 }
 CATEGORIES = ("tugas", "keuangan", "penjualan", "proyek", "layanan", "sebutan", "sistem")
 
@@ -93,6 +93,7 @@ ENTITY_LINK = {
     "warranty": "/complaints", "payment_intake": "/finance",
     "marketing_fee": "/marketing-fee", "asset_depreciation": "/fixed-assets",
     "subcon_retention": "/subcon", "jobdesk": "/tasks",
+    "ai_conversation": "/ai?c={id}",  # briefing pagi / laporan mingguan Estora AI
 }
 TYPE_LINK = {"mention": "/tasks", "sla": "/tasks", "task": "/tasks",
              "finance": "/finance", "construction": "/construction",

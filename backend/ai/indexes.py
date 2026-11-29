@@ -29,6 +29,11 @@ INDEXES = [
     ("ai_lead_insights", [("org_id", 1), ("lead_id", 1)], {}),
     ("ai_artifacts", [("id", 1)], {}),
     ("ai_web_queries", [("conversation_id", 1), ("created_at", -1)], {}),
+    # ---- Tahap 2b/2c: briefing & penjaga anggaran
+    ("ai_budget_alerts", [("org_id", 1), ("project_id", 1), ("status", 1), ("created_at", -1)], {}),
+    ("ai_budget_alerts", [("id", 1)], {}),
+    ("ai_conversations", [("org_id", 1), ("owner_id", 1), ("briefing.kind", 1), ("briefing.date", 1)],
+     {"partialFilterExpression": {"briefing.kind": {"$exists": True}}, "name": "ix_ai_conv_briefing"}),
     ("complaints", [("ai_conversation_id", 1), ("created_at", -1)],  # tiket chat portal per percakapan (Tanya Estora)
      {"partialFilterExpression": {"kind": "pertanyaan_chat"}, "name": "ix_complaints_chat_conv"}),
 ]

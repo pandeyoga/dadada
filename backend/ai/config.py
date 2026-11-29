@@ -15,6 +15,10 @@ _SIMPLE = ("mode", "model_main", "model_triage", "effort_copilot", "effort_wa", 
            "web_research_enabled", "privacy_notice", "verification_ttl_days", "category_modes",
            "portal_enabled", "portal_daily_limit", "portal_notice")
 
+# ---- Tahap 2b/2c: kunci baru tampil di GET/PUT /api/ai/settings (blok terpisah)
+from ai.settings_defs import KEYS_2B  # noqa: E402
+_SIMPLE = _SIMPLE + KEYS_2B
+
 # Dihubungkan di Task 10: async (org_id, category) -> bool (ai.accuracy.can_enable_auto).
 _auto_validator = None
 

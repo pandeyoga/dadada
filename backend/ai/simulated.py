@@ -51,6 +51,20 @@ def _triage_json(text: str) -> str:
                        "sentiment": "netral", "confidence": 0.8})
 
 
+def _ops_text(context: dict, messages: list) -> str:
+    """Briefing / penjaga anggaran tanpa kunci API: keluaran deterministik berlabel simulasi, hanya dari data masukan."""
+    if context.get("purpose") == "budget_guard":
+        try:
+            raw = messages[-1]["content"][0]["text"]
+            alerts = json.loads(raw)["alerts"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            alerts = []
+        return json.dumps({"alerts": [{"id": a["id"], "penjelasan": "Mode simulasi: " + a["penjelasan_dasar"],
+                                       "saran": a["saran_dasar"]} for a in alerts]}, ensure_ascii=False)
+    return ("Mode simulasi: ini ringkasan otomatis contoh, bukan analisis AI sungguhan. "
+            "Angka lengkap ada pada pesan data di atas.")
+
+
 def _tool(name: str, inp: dict) -> dict:
     return {"type": "tool_use", "id": "toolu_sim_" + new_id()[:12], "name": name, "input": inp}
 
@@ -79,6 +93,8 @@ class SimulatedClaude:
     async def turn(self, *, model, system, messages, tools, effort, max_tokens, on_text, context,
                    output_format=None) -> dict:
         text, results = _last(messages)
+        if (context or {}).get("purpose") in ("briefing", "budget_guard"):  # Tahap 2b/2c (blok terpisah)
+            return self._resp([{"type": "text", "text": _ops_text(context, messages)}], "end_turn")
         if output_format:  # pemilah WA: JSON deterministik sesuai skema
             return self._resp([{"type": "text", "text": _triage_json(text)}], "end_turn")
         names = {t.get("name") for t in tools or []}
