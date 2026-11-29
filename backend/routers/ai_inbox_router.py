@@ -7,7 +7,7 @@ from pydantic import BaseModel
 import settings_store as ss
 import wa_channels
 import wa_gateway as gw
-from ai import accuracy, config, consent, drafts, triage
+from ai import accuracy, config, consent, drafts, kpr_precheck, triage
 from core_utils import new_id, now_iso, serialize_doc
 from db import db, ORG_ID
 from rbac import audit_log, is_scoped_sales, require_permission
@@ -50,7 +50,12 @@ async def _run(coro):
 @router.get("/inbox/conversations/{conv_id}")
 async def inbox_conversation(conv_id: str, user: dict = Depends(_use)):
     conv = await _conv(conv_id, user)
-    return {"data": await drafts.inbox_view(_org(user), conv)}
+    view = await drafts.inbox_view(_org(user), conv)
+    # 2d: hasil cek berkas terbaru + status izin dokumen kontak
+    pre = await kpr_precheck.history(_org(user), conversation_id=conv_id, limit=1)
+    cs = await consent.state(_org(user), conv["contact_phone"]) if conv.get("contact_phone") else {}
+    view.update({"kpr_precheck": pre[0] if pre else None, "documents_optin": bool((cs.get("optins") or {}).get("documents"))})
+    return {"data": view}
 
 
 @router.get("/inbox/labels")

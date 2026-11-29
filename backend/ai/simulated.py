@@ -95,6 +95,10 @@ class SimulatedClaude:
         text, results = _last(messages)
         if (context or {}).get("purpose") in ("briefing", "budget_guard"):  # Tahap 2b/2c (blok terpisah)
             return self._resp([{"type": "text", "text": _ops_text(context, messages)}], "end_turn")
+        if output_format and (context or {}).get("purpose") == "kpr_precheck":  # 2d: pemeriksaan berkas, deterministik
+            from ai import kpr_precheck
+            n = sum(1 for b in (messages[-1].get("content") if messages else None) or [] if b.get("type") in ("image", "document"))
+            return self._resp([{"type": "text", "text": json.dumps(kpr_precheck.simulated_output(n))}], "end_turn")
         if output_format:  # pemilah WA: JSON deterministik sesuai skema
             return self._resp([{"type": "text", "text": _triage_json(text)}], "end_turn")
         names = {t.get("name") for t in tools or []}

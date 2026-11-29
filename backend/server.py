@@ -47,6 +47,7 @@ from routers.ai_channels_router import router as ai_channels_router
 from routers.ai_router import router as ai_router
 from routers.ai_inbox_router import router as ai_inbox_router
 from routers.ai_ops_router import router as ai_ops_router  # Tahap 2b/2c
+from routers.ai_kpr_router import router as ai_kpr_router  # 2d
 from routers.capture_router import router as capture_router
 from routers.projects_router import router as projects_router
 from routers.construction_router import router as construction_router
@@ -462,6 +463,7 @@ api.include_router(wa_gateway_webhook_router)
 api.include_router(ai_router)
 api.include_router(ai_inbox_router)
 api.include_router(ai_ops_router)
+api.include_router(ai_kpr_router)  # 2d
 api.include_router(ai_channels_router)
 api.include_router(capture_router)
 api.include_router(projects_router)
