@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { FileSearch } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { friendlyError } from "../aiApi";
-import { isUnavailable, listKprPrechecks, runKprPrecheck, NOT_READY } from "./opsApi";
+import { getKprPrecheckState, isUnavailable, runKprPrecheck, NOT_READY } from "./opsApi";
 import KprPrecheckResult from "./KprPrecheckResult";
 
 export const MAX_FILES = 10;
@@ -60,22 +60,26 @@ export default function KprPrecheckDialog({ open, onOpenChange, leadId, customer
   );
 }
 
-/** Tombol + dialog + hasil terbaru (dipasang di profil lead/pelanggan). */
+/** Tombol + dialog + hasil terbaru (dipasang di profil lead/pelanggan). Tombol tersembunyi bila fitur mati / tanpa akses. */
 export function KprPrecheckButton({ leadId, customerId }) {
   const [open, setOpen] = useState(false);
   const [latest, setLatest] = useState(null);
+  const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
-    listKprPrechecks(leadId ? { lead_id: leadId } : { customer_id: customerId })
-      .then((r) => live && setLatest(r[0] || null)).catch(() => {});
+    getKprPrecheckState(leadId ? { lead_id: leadId } : { customer_id: customerId })
+      .then((r) => { if (live) { setLatest(r.rows[0] || null); setEnabled(r.enabled); } }).catch(() => {});
     return () => { live = false; };
   }, [leadId, customerId]);
+  if (!enabled && !latest) return null;
   return (
     <div className="space-y-2">
-      <button type="button" onClick={() => setOpen(true)} data-testid="kpr-precheck-open"
-        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#B9CFC8] bg-white px-3 text-[13px] font-semibold text-[#006284]">
-        <FileSearch className="h-4 w-4" aria-hidden="true" /> Cek berkas KPR (AI)
-      </button>
+      {enabled ? (
+        <button type="button" onClick={() => setOpen(true)} data-testid="kpr-precheck-open"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#B9CFC8] bg-white px-3 text-[13px] font-semibold text-[#006284]">
+          <FileSearch className="h-4 w-4" aria-hidden="true" /> Cek berkas KPR (AI)
+        </button>
+      ) : null}
       {latest ? <div className="rounded-lg border bg-card p-3"><KprPrecheckResult result={latest} /></div> : null}
       <KprPrecheckDialog open={open} onOpenChange={setOpen} leadId={leadId} customerId={customerId} onResult={setLatest} />
     </div>

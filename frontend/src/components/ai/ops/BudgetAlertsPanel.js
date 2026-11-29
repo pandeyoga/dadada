@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { friendlyError } from "../aiApi";
 import { ackBudgetAlert, isUnavailable, listBudgetAlerts, resolveBudgetAlert } from "./opsApi";
 
 const RULE = { over_rab: "Melebihi RAB", near_exhausted: "RAB hampir habis", spike: "Lonjakan pengeluaran", category_over: "Kategori melebihi RAB" };
 const rp = (n) => `Rp${Math.round(Number(n) || 0).toLocaleString("id-ID")}`;
 
-function AlertRow({ alert, onAck, onResolve, busy }) {
+function AlertRow({ alert, onAck, onResolve, busy, canEdit }) {
   const n = alert.numbers || {};
   const high = alert.severity === "tinggi";
   return (
@@ -19,24 +20,27 @@ function AlertRow({ alert, onAck, onResolve, busy }) {
         <span className="text-muted-foreground">{RULE[alert.rule] || alert.rule}</span>
         {alert.status === "ack" ? <span className="text-xs text-muted-foreground">Sudah ditandai</span> : null}
       </div>
-      <p className="mt-1 text-[13px]">RAB {rp(n.rab)} · realisasi {rp(n.realisasi)} ({Math.round(n.pct ?? 0)}%)
+      <p className="mt-1 text-[13px]">RAB {rp(n.rab)} · realisasi {rp(n.realisasi)}
+        {n.komitmen != null ? ` · komitmen ${rp(n.komitmen)} · total ${rp(n.eksposur)}` : ""} ({Math.round(n.pct ?? 0)}%)
         {n.progress_pct != null ? ` · progres ${Math.round(n.progress_pct)}%` : ""}</p>
       {alert.explanation ? <p className="mt-1 text-[13px]">{alert.explanation}</p> : null}
       {alert.suggestion ? <p className="mt-1 text-[13px] text-muted-foreground">Saran: {alert.suggestion}</p> : null}
-      <div className="mt-2 flex gap-2">
+      {canEdit ? <div className="mt-2 flex gap-2">
         {alert.status !== "ack" ? (
           <button type="button" disabled={busy} onClick={() => onAck(alert.id)}
             className="min-h-[40px] rounded-lg border border-[#B9CFC8] bg-white px-3 text-[13px] font-semibold text-[#006284] disabled:opacity-60">Tandai ditangani</button>
         ) : null}
         <button type="button" disabled={busy} onClick={() => onResolve(alert.id)}
           className="min-h-[40px] rounded-lg bg-[#006284] px-3 text-[13px] font-semibold text-white disabled:opacity-60">Selesai</button>
-      </div>
+      </div> : null}
     </li>
   );
 }
 
 /** Peringatan anggaran AI; tersembunyi bila fitur mati / belum ada peringatan. */
 export default function BudgetAlertsPanel({ projectId }) {
+  const { can } = useAuth();
+  const canEdit = can("budget", "update"); // ack/selesai butuh budget.update (tanpanya tombol hanya 403)
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,7 +67,7 @@ export default function BudgetAlertsPanel({ projectId }) {
       {err ? <p role="alert" className="text-[13px] text-[#9B1C1C]">{err}</p> : null}
       <ul className="m-0 list-none space-y-2 p-0">
         {(rows || []).map((a) => (
-          <AlertRow key={a.id} alert={a} busy={busy} onAck={(id) => act(ackBudgetAlert, id)} onResolve={(id) => act(resolveBudgetAlert, id)} />
+          <AlertRow key={a.id} alert={a} busy={busy} canEdit={canEdit} onAck={(id) => act(ackBudgetAlert, id)} onResolve={(id) => act(resolveBudgetAlert, id)} />
         ))}
       </ul>
     </section>

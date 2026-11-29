@@ -10,6 +10,7 @@ import { formatIDR } from "@/utils/formatters";
 import { photoSrc } from "@/utils/photoSrc";
 import { checklistStat, daysLate, ITEM_TONE, shortDate } from "@/utils/buildUi";
 import { BUILD } from "@/constants/testIds";
+import PhotoAnalyzeButton from "@/components/ai/ops/PhotoAnalyzeButton";
 
 /**
  * Satu ITEM pekerjaan pada jadwal unit.
@@ -161,6 +162,7 @@ export default function BuildItemCard({ item, can, currentEmail, onStart, onSubm
           ))}
         </div>
       ) : null}
+      {photos.length ? <PhotoAnalyzeButton source={{ build_item_id: item.id }} /> : null}
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {canWork && gate.open && item.status === "ready" ? (

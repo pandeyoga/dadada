@@ -13,6 +13,7 @@ import { formatDateTimeWIB } from "@/utils/formatters";
 import { photoSrc } from "@/utils/photoSrc";
 import api from "@/services/apiClient";
 import PhotoAnalyzeButton from "@/components/ai/ops/PhotoAnalyzeButton";
+import PhotoUploader from "@/components/patterns/PhotoUploader";
 import { CONSTRUCTION } from "@/constants/testIds";
 
 const PHASE_TONE = { not_started: "draft", done: "completed", qc_hold: "lost", in_progress: "in_progress" };
@@ -40,6 +41,7 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
   const [error, setError] = useState("");
   const [edits, setEdits] = useState({});
   const [busy, setBusy] = useState(null);
+  const [photos, setPhotos] = useState({}); // foto opsional per fase (file_id hasil unggah)
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -77,11 +79,17 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
   };
 
   const save = async (ph) => {
+    const photo = (photos[ph.id] || [])[0];
+    if (photo && String(photo).startsWith("local:")) {
+      toast.error("Foto masih tersimpan di perangkat — tunggu sinyal agar terunggah, atau hapus fotonya.");
+      return;
+    }
     setBusy(ph.id);
     try {
       const res = await api.post(`/construction/phases/${ph.id}/progress`,
-        { progress: Number(edits[ph.id]) });
+        { progress: Number(edits[ph.id]), ...(photo ? { photo } : {}) });
       toast.success(`Progres kawasan '${ph.name}' → ${res.data.data.progress}%.`);
+      setPhotos((s) => ({ ...s, [ph.id]: [] }));
       load();
       onChanged && onChanged();
     } catch (e) {
@@ -150,7 +158,7 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
                   </div>
                 </div>
                 <div className="mt-2"><Progress value={ph.progress} className="h-1.5" /></div>
-                {canUpdate && !ph.work_category ? (
+                {canUpdate && !ph.work_category ? (<>
                   <div className="mt-2 flex items-center gap-2">
                     <Input data-testid={CONSTRUCTION.progressInput} type="number" min={0} max={100}
                       aria-label={`Progres pekerjaan kawasan ${ph.name} (%)`}
@@ -162,7 +170,12 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
                       <Save className="mr-1 h-3.5 w-3.5" /> Simpan
                     </Button>
                   </div>
-                ) : ph.work_category ? (
+                  <div className="mt-2">
+                    <PhotoUploader value={photos[ph.id] || []} max={1} ownerType="construction_log" ownerId={projectId}
+                      onChange={(v) => setPhotos((s) => ({ ...s, [ph.id]: v }))} testId={`phase-photo-${ph.id}`}
+                      label="Foto progres (opsional)" />
+                  </div>
+                </>) : ph.work_category ? (
                   <p className="mt-1 text-[11px] text-muted-foreground">{ph.progress}% — dihitung dari item pekerjaan unit yang terverifikasi (kategori {ph.work_category}); tidak diisi manual.</p>
                 ) : null}
               </div>

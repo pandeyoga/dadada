@@ -21,6 +21,11 @@ export const ackBudgetAlert = async (id) => unwrap(await api.post(`/ai/budget-al
 export const resolveBudgetAlert = async (id) => unwrap(await api.post(`/ai/budget-alerts/${id}/resolve`, {}));
 
 export const listKprPrechecks = async (params) => unwrap(await api.get("/ai/kpr-precheck", { params })) || [];
+/** Riwayat + apakah fitur menyala (tombol disembunyikan bila mati). */
+export const getKprPrecheckState = async (params) => {
+  const body = (await api.get("/ai/kpr-precheck", { params }))?.data || {};
+  return { rows: body.data || [], enabled: body.enabled !== false };
+};
 export const runKprPrecheck = async ({ files, profile, leadId, customerId }) => {
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
@@ -31,4 +36,17 @@ export const runKprPrecheck = async ({ files, profile, leadId, customerId }) => 
 };
 
 export const listPhotoInsights = async (params) => unwrap(await api.get("/ai/photo-progress", { params })) || [];
-export const analyzePhoto = async (logId) => unwrap(await api.post("/ai/photo-progress/analyze", { log_id: logId }));
+/** source = { log_id } | { diary_id } | { build_item_id } (string = log_id, bentuk lama). */
+export const analyzePhoto = async (source) =>
+  unwrap(await api.post("/ai/photo-progress/analyze", typeof source === "string" ? { log_id: source } : source));
+
+// Status fitur foto dibaca SEKALI per muat halaman (bukan sekali per baris log/foto).
+let photoStatus = null;
+export const getPhotoStatus = () => {
+  if (!photoStatus) {
+    photoStatus = Promise.resolve().then(() => api.get("/ai/photo-progress/status")).then((r) => unwrap(r) || {})
+      .catch((e) => { photoStatus = null; throw e; });
+  }
+  return photoStatus;
+};
+export const resetPhotoStatus = () => { photoStatus = null; };

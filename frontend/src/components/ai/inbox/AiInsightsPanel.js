@@ -10,10 +10,12 @@ const asText = (v) => {
   return String(v);
 };
 
-/** Ringkasan AI: insights = {score, stage, known, intent, objections[], next_step, next_step_prompt?}. */
-export default function AiInsightsPanel({ insights, channel, precheck, docsOptin }) {
+/** Ringkasan AI: insights = {score, stage, known, intent, objections[], next_step, next_step_prompt?}.
+ * Kontak tanpa lead/ringkasan tetap melihat status izin dokumen & hasil cek berkas KPR. */
+export default function AiInsightsPanel({ insights: given, channel, precheck, docsOptin }) {
   const navigate = useNavigate();
-  if (!insights) return null;
+  if (!given && !precheck && docsOptin == null) return null;
+  const insights = given || {};
   const known = asText(insights.known);
   const intent = [asText(insights.intent), asText(insights.objections)].filter(Boolean).join(" · ");
   return (

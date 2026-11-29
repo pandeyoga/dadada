@@ -5,6 +5,7 @@ import EmptyState from "@/components/patterns/EmptyState";
 import PhotoGallery from "@/components/patterns/PhotoGallery";
 import { LoadingCards, ErrorState } from "@/components/patterns/StateViews";
 import AddDiaryDialog from "@/components/field/AddDiaryDialog";
+import PhotoAnalyzeButton from "@/components/ai/ops/PhotoAnalyzeButton";
 import { useAuth } from "@/context/AuthContext";
 import { formatDateWIB, formatDateTimeWIB } from "@/utils/formatters";
 import { toPhotoList } from "@/utils/photoSrc";
@@ -70,6 +71,7 @@ export default function SiteDiaryPanel({ projectId }) {
                   <PhotoGallery columns={4} showMeta={false}
                     photos={toPhotoList(d, { label: d.work_description, date: d.log_date, scope: "proyek" })} />
                 </div>
+                {(d.photos || []).length || d.photo ? <PhotoAnalyzeButton source={{ diary_id: d.id }} /> : null}
                 <p className="mt-2 text-[11px] text-muted-foreground">{d.actor} · {formatDateTimeWIB(d.created_at)}</p>
               </div>
             ))}

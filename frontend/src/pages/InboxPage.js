@@ -244,7 +244,7 @@ export default function InboxPage() {
 
             {/* Context panel (lead + NBA) */}
             <div className="space-y-3 md:col-span-1">
-              {ai?.insights ? <AiInsightsPanel insights={ai.insights} channel={channelText(ai.channel)} precheck={ai.kpr_precheck} docsOptin={ai.documents_optin} /> : null}
+              {ai?.insights || ai?.kpr_precheck || ai?.documents_optin ? <AiInsightsPanel insights={ai.insights} channel={channelText(ai.channel)} precheck={ai.kpr_precheck} docsOptin={ai.documents_optin} /> : null}
               {ai && activeId ? <AiInboxActions ai={ai} conversationId={activeId} windowOpen={!!windowOpen} onChanged={refresh} /> : null}
               {thread ? (
                 <InboxContextPanel leadId={thread.conversation.lead_id}

@@ -67,6 +67,7 @@ export default function AiOpsSettingsCard({ settings, onChanged }) {
             </label>
           ))}
         </div>
+        <p className="m-0 mt-1 text-xs text-[#3E5653]">Briefing hanya dikirim ke pengguna yang juga punya izin Copilot AI (ai_copilot · use) di Hak Akses; peran tanpa izin itu dilewati.</p>
       </fieldset>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {NUMS.map(([k, l, step]) => (

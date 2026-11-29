@@ -1,24 +1,28 @@
 import React, { useEffect, useState } from "react";
 import { Camera } from "lucide-react";
-import { friendlyError, getStatus } from "../aiApi";
-import { analyzePhoto } from "./opsApi";
+import { friendlyError } from "../aiApi";
+import { analyzePhoto, getPhotoStatus } from "./opsApi";
 import PhotoInsightPanel from "./PhotoInsightPanel";
 
-/** Tombol "Analisis AI" pada log berfoto (analisis sesuai permintaan, spec 2e). Tersembunyi bila fitur mati. */
-export default function PhotoAnalyzeButton({ logId, onChanged }) {
+/**
+ * Tombol "Analisis AI" pada foto lapangan (analisis sesuai permintaan, spec 2e). Tersembunyi bila fitur mati.
+ * `source` = { log_id } (log fase) | { diary_id } | { build_item_id }; `logId` = bentuk lama untuk log fase.
+ * Status fitur dibaca dari endpoint berizin konstruksi (PM/site engineer tanpa Copilot tetap melihatnya), sekali per halaman.
+ */
+export default function PhotoAnalyzeButton({ logId, source, onChanged }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [insight, setInsight] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => {
     let live = true;
-    getStatus().then((s) => live && setOn(!!s?.photo_progress_enabled)).catch(() => {});
+    getPhotoStatus().then((s) => live && setOn(!!s?.enabled)).catch(() => {});
     return () => { live = false; };
   }, []);
   if (!on) return null;
   const run = async () => {
     setBusy(true); setErr("");
-    try { setInsight(await analyzePhoto(logId)); onChanged?.(); }
+    try { setInsight(await analyzePhoto(source || { log_id: logId })); onChanged?.(); }
     catch (e) { setErr(friendlyError(e, "Analisis foto gagal.")); }
     finally { setBusy(false); }
   };
