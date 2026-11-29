@@ -51,4 +51,13 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
     _d("ai.portal_daily_limit", 30, "int", "Batas pesan per pembeli per hari", "Agen portal; dihitung per hari (WIB).",
        minimum=1, maximum=500),
     _d("ai.portal_notice", PORTAL_NOTICE, "str", "Pemberitahuan agen portal", "Ditampilkan saat pembeli pertama kali membuka chat."),
+    # --- 2e: progres dari foto lapangan ---
+    _d("ai.photo_progress_enabled", False, "bool", "Analisis progres dari foto",
+       "Claude memperkirakan progres fase dari foto lapangan. Mati sampai pemilik menyalakan."),
+    _d("ai.photo_progress_daily_limit", 30, "int", "Batas analisis foto otomatis per hari",
+       "Foto berlebih bisa dianalisis manual.", minimum=1, maximum=500),
+    _d("ai.photo_progress_gap_points", 15, "int", "Selisih minimal untuk usulan (poin)",
+       "Usulan ubah progres fase manual dibuat bila perkiraan tengah berbeda sekian poin dari progres tercatat.",
+       minimum=1, maximum=100),
+    # --- akhir 2e ---
 ]}

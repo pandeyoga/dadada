@@ -51,6 +51,14 @@ def _triage_json(text: str) -> str:
                        "sentiment": "netral", "confidence": 0.8})
 
 
+def _photo_json(context: dict) -> str:  # 2e
+    rec = int((context or {}).get("recorded_progress") or 0)
+    lo = min(90, rec + 25)
+    return json.dumps({"stage_seen": "Tahap contoh (simulasi)", "progress_low": lo, "progress_high": lo + 10,
+                       "items_seen": ["Contoh item terlihat (simulasi)"], "issues": [],
+                       "suggestion": "Mode simulasi: ini perkiraan contoh, bukan hasil analisis foto sungguhan."})
+
+
 def _tool(name: str, inp: dict) -> dict:
     return {"type": "tool_use", "id": "toolu_sim_" + new_id()[:12], "name": name, "input": inp}
 
@@ -79,6 +87,8 @@ class SimulatedClaude:
     async def turn(self, *, model, system, messages, tools, effort, max_tokens, on_text, context,
                    output_format=None) -> dict:
         text, results = _last(messages)
+        if (context or {}).get("purpose") == "photo_progress":  # 2e: keluaran deterministik, berlabel simulasi
+            return self._resp([{"type": "text", "text": _photo_json(context)}], "end_turn")
         if output_format:  # pemilah WA: JSON deterministik sesuai skema
             return self._resp([{"type": "text", "text": _triage_json(text)}], "end_turn")
         names = {t.get("name") for t in tools or []}

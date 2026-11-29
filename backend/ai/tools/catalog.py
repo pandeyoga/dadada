@@ -18,6 +18,8 @@ def load() -> None:
     report_tool.register_all()
     from ai import portal_tools  # alat agen portal pembeli (scope "portal"; hanya tampil di kanal portal)
     portal_tools.register_all()
+    from ai import photo_progress  # 2e: alat analisis_foto_progres
+    photo_progress.register_all()
     _loaded = True
 
 
