@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles } from "lucide-react";
+import KprPrecheckResult from "@/components/ai/ops/KprPrecheckResult";
 
 const asText = (v) => {
   if (v == null) return "";
@@ -10,7 +11,7 @@ const asText = (v) => {
 };
 
 /** Ringkasan AI: insights = {score, stage, known, intent, objections[], next_step, next_step_prompt?}. */
-export default function AiInsightsPanel({ insights, channel }) {
+export default function AiInsightsPanel({ insights, channel, precheck, docsOptin }) {
   const navigate = useNavigate();
   if (!insights) return null;
   const known = asText(insights.known);
@@ -40,6 +41,10 @@ export default function AiInsightsPanel({ insights, channel }) {
           </button>
         </div>
       ) : null}
+      {docsOptin != null ? (
+        <p className="m-0 text-[13px]" data-testid="docs-optin">Izin dokumen via WA: <b>{docsOptin ? "Sudah diberikan" : "Belum diberikan"}</b></p>
+      ) : null}
+      {precheck ? <KprPrecheckResult result={precheck} /> : null}
       <p className="m-0 text-xs text-[#3E5653]">Riwayat lengkap tersimpan dari chat pertama sampai akad.{channel ? ` Kanal: ${channel}.` : ""}</p>
     </aside>
   );

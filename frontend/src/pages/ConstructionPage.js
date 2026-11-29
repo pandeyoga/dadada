@@ -14,6 +14,7 @@ import BuildTemplatePanel from "@/components/construction/BuildTemplatePanel";
 import DelayAnalyticsPanel from "@/components/construction/DelayAnalyticsPanel";
 import ForemanBoard from "@/components/construction/ForemanBoard";
 import InspectionsPanel from "@/components/construction/InspectionsPanel";
+import { PhotoInsightFeed } from "@/components/ai/ops/PhotoInsightPanel";
 import ProjectPhasesPanel from "@/components/construction/ProjectPhasesPanel";
 import ProjectSelect from "@/components/construction/ProjectSelect";
 import WeeklyReportPanel from "@/components/construction/WeeklyReportPanel";
@@ -174,6 +175,7 @@ export default function ConstructionPage() {
 
           <TabsContent value="phases">
             <ProjectPhasesPanel projectId={projectId} onChanged={loadPhases} />
+            <PhotoInsightFeed projectId={projectId} />
           </TabsContent>
 
           <TabsContent value="qc" className="space-y-3">
