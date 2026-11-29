@@ -312,3 +312,8 @@ opt-in documents tidak punya precheck), 10 (fase/item anggaran tidak berubah tan
 penerima dan tanpa bagian 403).
 Tangkapan layar (mode simulasi): `screens/09-briefing-pagi.png`, `10-peringatan-anggaran.png`, `11-cek-berkas-kpr.png`,
 `12-analisis-foto.png`, `13-pengaturan-operasi.png`.
+
+### Catatan teknis: alat `strict` (hasil uji live 29 Nov 2026)
+API Claude membatasi alat bertanda `strict` (maks 20 alat, maks 24 parameter opsional, dan ukuran grammar gabungan).
+Estora hanya menandai `strict` alat yang menulis/meneruskan (usulan aksi & serah ke CS); alat baca dan laporan dikirim
+tanpa `strict`, tetapi masukannya tetap divalidasi terhadap skema yang sama sebelum dijalankan.
