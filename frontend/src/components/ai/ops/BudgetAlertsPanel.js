@@ -17,14 +17,14 @@ function AlertRow({ alert, onAck, onResolve, busy }) {
         </span>
         <b>{alert.item_name || alert.category}</b>
         <span className="text-muted-foreground">{RULE[alert.rule] || alert.rule}</span>
-        {alert.status === "acked" ? <span className="text-xs text-muted-foreground">Sudah ditandai</span> : null}
+        {alert.status === "ack" ? <span className="text-xs text-muted-foreground">Sudah ditandai</span> : null}
       </div>
       <p className="mt-1 text-[13px]">RAB {rp(n.rab)} · realisasi {rp(n.realisasi)} ({Math.round(n.pct ?? 0)}%)
         {n.progress_pct != null ? ` · progres ${Math.round(n.progress_pct)}%` : ""}</p>
       {alert.explanation ? <p className="mt-1 text-[13px]">{alert.explanation}</p> : null}
       {alert.suggestion ? <p className="mt-1 text-[13px] text-muted-foreground">Saran: {alert.suggestion}</p> : null}
       <div className="mt-2 flex gap-2">
-        {alert.status !== "acked" ? (
+        {alert.status !== "ack" ? (
           <button type="button" disabled={busy} onClick={() => onAck(alert.id)}
             className="min-h-[40px] rounded-lg border border-[#B9CFC8] bg-white px-3 text-[13px] font-semibold text-[#006284] disabled:opacity-60">Tandai ditangani</button>
         ) : null}

@@ -51,7 +51,8 @@ async def status(user: dict = Depends(_use)):
     b = await budget.budget_state(org)
     b["exempt"] = user.get("role") in EXEMPT_ROLES
     return {"data": {"effective_mode": s["effective_mode"], "budget": b,
-                     "web_research_enabled": bool(s.get("web_research_enabled"))}}
+                     "web_research_enabled": bool(s.get("web_research_enabled")),
+                     "photo_progress_enabled": bool(s.get("photo_progress_enabled"))}}
 
 
 class ConvIn(BaseModel):

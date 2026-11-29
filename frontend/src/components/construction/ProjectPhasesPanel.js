@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { formatDateTimeWIB } from "@/utils/formatters";
 import { photoSrc } from "@/utils/photoSrc";
 import api from "@/services/apiClient";
+import PhotoAnalyzeButton from "@/components/ai/ops/PhotoAnalyzeButton";
 import { CONSTRUCTION } from "@/constants/testIds";
 
 const PHASE_TONE = { not_started: "draft", done: "completed", qc_hold: "lost", in_progress: "in_progress" };
@@ -209,6 +210,7 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
                   </div>
                   {lg.note ? <p className="mt-1 text-sm">{lg.note}</p> : null}
                   <p className="text-[11px] text-muted-foreground">{lg.actor}</p>
+                  {lg.photo && lg.phase_id ? <PhotoAnalyzeButton logId={lg.id} onChanged={onChanged} /> : null}
                 </div>
               </div>
             ))}

@@ -10,8 +10,13 @@ export const isUnavailable = (e) => {
   return st === 404 || st === 501 || st === 502 || st === 503;
 };
 
-export const listBudgetAlerts = async (projectId, status = "open") =>
+const listAlertsBy = async (projectId, status) =>
   unwrap(await api.get("/ai/budget-alerts", { params: { project_id: projectId, status } })) || [];
+/** Peringatan aktif: status open + ack (resolved disembunyikan). */
+export const listBudgetAlerts = async (projectId) => {
+  const [open, ack] = await Promise.all([listAlertsBy(projectId, "open"), listAlertsBy(projectId, "ack")]);
+  return [...open, ...ack];
+};
 export const ackBudgetAlert = async (id) => unwrap(await api.post(`/ai/budget-alerts/${id}/ack`, {}));
 export const resolveBudgetAlert = async (id) => unwrap(await api.post(`/ai/budget-alerts/${id}/resolve`, {}));
 
