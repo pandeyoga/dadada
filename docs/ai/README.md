@@ -235,22 +235,29 @@ Jadwal berjalan di zona waktu WIB (Asia/Jakarta) oleh worker AI (`AI_WORKER` tid
 
 ### 14.1 Briefing pagi dan laporan mingguan
 - **Apa**: ringkasan angka penjualan, penagihan, komplain, progres proyek, dan peringatan anggaran, disimpan sebagai
-  percakapan Copilot milik penerima dan diberi notifikasi (tautan `/ai?c=<id>`). Laporan mingguan menambah artefak PDF/XLSX.
-  Angka diambil dari sistem, Claude hanya menarasikan.
+  percakapan Copilot milik penerima dan diberi notifikasi (tautan `/ai?c=<id>`). Laporan mingguan menambah artefak PDF/XLSX
+  (disimpan sebagai teks + rujukan artefak, tanpa pasangan tool_use/tool_result sintetis; bila berkas gagal dibuat, narasi
+  tetap terkirim). Angka diambil dari sistem, Claude hanya menarasikan; narasi yang terpotong (`max_tokens`) diganti
+  ringkasan angka.
 - **Kapan**: briefing setiap hari 06.40 WIB; laporan mingguan Senin 07.10 WIB. Tombol manual: `POST /api/ai/briefing/run-now`
-  `{kind: "pagi"|"mingguan"}` (izin `ai_copilot.use`).
+  `{kind: "pagi"|"mingguan"}` (izin `ai_copilot.use`, hanya bila fitur jenis itu menyala; satu per jenis per hari, panggilan
+  berikutnya mengembalikan percakapan yang sudah ada).
 - **Menyalakan**: `briefing_enabled`, `weekly_report_enabled`; penerima = peran di `briefing_roles` (default owner, manajer
-  penjualan, manajer keuangan, manajer proyek) yang punya izin Copilot.
+  penjualan, manajer keuangan, manajer proyek) yang punya izin Copilot. Manajer proyek kini mendapat `ai_copilot.use` secara
+  bawaan (migrasi matriks `2026-11-ai-pm-use`); peran lain tanpa izin itu dilewati.
 - **Biaya**: satu panggilan Claude per penerima per jalan (effort low, tanpa alat). Tidak ada biaya di simulasi.
 - **Batas**: satu briefing per penerima per jenis per hari. Bagian yang 403 bagi penerima (mis. penagihan tanpa izin
   keuangan) dibuang; fakta dibaca dengan token penerima, bukan token sistem. Percakapan hanya dapat dibuka pemiliknya.
 
 ### 14.2 Penjaga anggaran proyek
-- **Apa**: aturan deterministik atas angka halaman anggaran: realisasi melebihi RAB (tinggi), RAB hampir habis padahal progres
-  fisik tertinggal (sedang), lonjakan pengeluaran 7 hari (sedang), kategori melebihi RAB (tinggi). Claude hanya menulis
+- **Apa**: aturan deterministik atas angka halaman anggaran: realisasi + komitmen (eksposur, seperti halaman anggaran)
+  melebihi RAB (tinggi), eksposur hampir habis padahal progres fisik tertinggal (sedang) — keduanya menampilkan realisasi dan
+  komitmen — lonjakan realisasi 7 hari dibanding rata-rata mingguan sejak dokumen pertama item (maks 8 minggu; sedang),
+  kategori melebihi RAB (tinggi). Claude hanya menulis
   penjelasan dan saran (gagal = templat). Tampil di **RAB/BoQ > Target & Budget** dan sebagai alat Copilot `peringatan_anggaran`.
 - **Kapan**: setiap hari 05.50 WIB. Peringatan berstatus `open` > `ack` ("Tandai ditangani") > `resolved` ("Selesai");
-  peringatan open atau ack tidak dibuat ulang.
+  peringatan open atau ack tidak dibuat ulang; peringatan yang ditutup "Selesai" muncul lagi hanya bila angkanya berubah.
+  Tombol ack/selesai hanya tampil bagi pemegang `budget.update`.
 - **Menyalakan**: `budget_guard_enabled`; ambang `budget_near_pct` (0,9), `budget_progress_lag_pct` (0,8), `budget_spike_factor` (3).
 - **Biaya**: satu panggilan kecil per pemindaian yang menemukan pelanggaran baru.
 - **Persetujuan**: penjaga hanya membaca dan menulis `ai_budget_alerts`; tidak pernah mengubah `budget_items` atau RAB.
@@ -259,23 +266,39 @@ Jadwal berjalan di zona waktu WIB (Asia/Jakarta) oleh worker AI (`AI_WORKER` tid
 - **Apa**: Claude membaca foto/PDF berkas (KTP, KK, NPWP, slip gaji, rekening koran, SK kerja / berkas wiraswasta), memeriksa
   keterbacaan, masa berlaku, kecocokan nama, lalu menyusun daftar kekurangan. Dari profil Lead atau Customer
   (tombol "Cek berkas KPR (AI)") dan dari WhatsApp.
-- **Kapan**: sesuai permintaan (unggah staf atau kiriman foto di WA); tidak ada jadwal.
+- **Kapan**: sesuai permintaan (unggah staf atau kiriman foto di WA); tidak ada jadwal. Foto WA masuk alur ini hanya bila ada
+  sinyal berkas KPR (keterangan/nama berkas seperti "KTP", pesan masuk 24 jam terakhir yang menyebut berkas KPR, izin dokumen
+  sedang diminta, atau pemilah menggolongkannya `berkas_kpr`); foto lain lewat pemilah biasa. Kiriman beruntun diperiksa
+  sekali (job dari berkas terakhir), dan berkas yang sudah diperiksa tidak diperiksa ulang.
+- **Izin**: `ai_copilot.use` + boleh melihat lead/pelanggan itu (`leads.view`/`customers.view` + cakupan lead milik sales).
+  Berkas asli (`owner_type: kpr_precheck`) hanya bisa diunduh oleh yang boleh melihat lead/pelanggannya. Anggaran AI `stop`
+  -> 409 sebelum berkas disimpan.
 - **Menyalakan**: `kpr_precheck_enabled`; daftar berkas wajib `kpr_required_docs`.
-- **Batas**: maksimal 10 berkas, total 8 MB, hanya JPG/PNG/WebP/GIF/PDF. Di WA profil selalu "karyawan".
+- **Batas**: maksimal 10 berkas, total 8 MB, hanya JPG/PNG/WebP/GIF/PDF. Di WA profil selalu "karyawan"; berkas berformat lain
+  atau yang melewati batas 8 MB dicatat sebagai masalah per berkas tanpa menggagalkan pemeriksaan.
+- **Status**: `lengkap` hanya bila tidak ada berkas wajib yang kurang, tidak ada yang kedaluwarsa/periode terlalu lama
+  (`needs_fix`), dan nama konsisten (nama di KK dan surat nikah tidak dibandingkan).
 - **Privasi**: NIK dan nomor rekening **disamarkan** (hanya digit terakhir) sebelum disimpan. Berkas dari WhatsApp **hanya
   diproses setelah kontak membalas YA pada permintaan izin dokumen** (opt-in `documents`); tanpa izin AI hanya meminta izin
-  dan berkas tidak dikirim ke model. Hasil WA berupa draf untuk staf, bukan balasan otomatis.
+  dan berkas tidak dikirim ke model. Hasil WA berupa draf untuk staf, bukan balasan otomatis (di mode simulasi berawalan
+  "[Draf simulasi, bukan AI sungguhan]"). Foto KTP/KK dari staf dikodekan ulang tanpa EXIF/GPS sebelum disimpan.
 - **Label wajib**: setiap hasil memuat "Pemeriksaan awal, bukan keputusan bank". Hasil bukan persetujuan atau penolakan KPR.
 
 ### 14.4 Analisis progres dari foto
-- **Apa**: Claude menilai foto log konstruksi: tahap terlihat, rentang progres, temuan mutu/K3. Tombol **Analisis AI** pada
-  log berfoto (Pembangunan > Fase) dan daftar analisis di bawahnya.
-- **Kapan**: manual lewat tombol, dan otomatis harian 18.00 WIB untuk log berfoto baru.
+- **Apa**: Claude menilai foto lapangan: tahap terlihat, rentang progres, temuan mutu/K3. Sumber: log progres fase (foto
+  opsional di isian progres pekerjaan kawasan), foto **buku harian lapangan**, dan **bukti foto langkah jadwal unit**. Dua
+  sumber terakhir hanya menghasilkan saran (tanpa kartu usulan). Tombol **Analisis AI** pada log berfoto, catatan buku harian
+  berfoto, dan item jadwal ber-bukti foto; daftar analisis di halaman Konstruksi.
+- **Izin**: izin konstruksi, bukan Copilot: `construction.view` untuk menganalisis/membaca
+  (`GET /api/ai/photo-progress/status` menentukan tombol), `construction.update` untuk menyetujui/menolak usulan.
+- **Kapan**: manual lewat tombol, dan otomatis harian 18.00 WIB untuk foto baru dari ketiga sumber.
 - **Menyalakan**: `photo_progress_enabled`; tombol disembunyikan bila mati.
-- **Biaya/batas**: satu panggilan vision per foto; `photo_progress_daily_limit` (default 30 per hari WIB).
+- **Biaya/batas**: satu panggilan vision per foto; `photo_progress_daily_limit` (default 30 **percobaan** per hari WIB;
+  percobaan gagal ikut dihitung dan tidak diulang). Mode AI mati -> tidak ada analisis (409).
 - **Persetujuan**: bila fase dicatat manual dan selisih perkiraan dengan progres tercatat >= `photo_progress_gap_points` (15),
   AI membuat **kartu usulan** ubah progres. Fase tidak berubah sebelum penyetuju (izin `construction.update`) menyetujui; satu
-  kartu terbuka per fase. Fase yang dihitung otomatis dari jadwal unit hanya diberi saran. Simulasi tidak membuat usulan.
+  kartu terbuka per fase. Perkiraan baru yang berbeda **menggantikan** kartu lama (ditolak sistem: `rejected` + `superseded`, tidak bisa disetujui
+  lagi); kartu di UI selalu memakai aksi nyata dari server (angka, status, pratinjau). Fase yang dihitung otomatis dari jadwal unit hanya diberi saran. Simulasi tidak membuat usulan.
 
 ### 14.5 Gate dan tangkapan layar
 `scripts/verify_ai.py` kini memeriksa 11 invarian (DB gate unik per proses, aman dijalankan paralel). Tambahan: 9 (WA tanpa
