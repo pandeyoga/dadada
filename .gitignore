@@ -115,3 +115,4 @@ deploy/.env.legacy
 
 # Worktree subagen lokal
 .claude/worktrees/
+reports/deck_src/package-lock.json
