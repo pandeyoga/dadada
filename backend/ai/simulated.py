@@ -63,6 +63,12 @@ def _ops_text(context: dict, messages: list) -> str:
                                        "saran": a["saran_dasar"]} for a in alerts]}, ensure_ascii=False)
     return ("Mode simulasi: ini ringkasan otomatis contoh, bukan analisis AI sungguhan. "
             "Angka lengkap ada pada pesan data di atas.")
+def _photo_json(context: dict) -> str:  # 2e
+    rec = int((context or {}).get("recorded_progress") or 0)
+    lo = min(90, rec + 25)
+    return json.dumps({"stage_seen": "Tahap contoh (simulasi)", "progress_low": lo, "progress_high": lo + 10,
+                       "items_seen": ["Contoh item terlihat (simulasi)"], "issues": [],
+                       "suggestion": "Mode simulasi: ini perkiraan contoh, bukan hasil analisis foto sungguhan."})
 
 
 def _tool(name: str, inp: dict) -> dict:
@@ -99,6 +105,8 @@ class SimulatedClaude:
             from ai import kpr_precheck
             n = sum(1 for b in (messages[-1].get("content") if messages else None) or [] if b.get("type") in ("image", "document"))
             return self._resp([{"type": "text", "text": json.dumps(kpr_precheck.simulated_output(n))}], "end_turn")
+        if (context or {}).get("purpose") == "photo_progress":  # 2e: keluaran deterministik, berlabel simulasi
+            return self._resp([{"type": "text", "text": _photo_json(context)}], "end_turn")
         if output_format:  # pemilah WA: JSON deterministik sesuai skema
             return self._resp([{"type": "text", "text": _triage_json(text)}], "end_turn")
         names = {t.get("name") for t in tools or []}

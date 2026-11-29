@@ -19,6 +19,8 @@ _SIMPLE = ("mode", "model_main", "model_triage", "effort_copilot", "effort_wa", 
 # ---- Tahap 2b/2c: kunci baru tampil di GET/PUT /api/ai/settings (blok terpisah)
 from ai.settings_defs import KEYS_2B  # noqa: E402
 _SIMPLE = _SIMPLE + KEYS_2B
+# 2e: foto progres
+_SIMPLE = _SIMPLE + ("photo_progress_enabled", "photo_progress_daily_limit", "photo_progress_gap_points")
 
 # Dihubungkan di Task 10: async (org_id, category) -> bool (ai.accuracy.can_enable_auto).
 _auto_validator = None

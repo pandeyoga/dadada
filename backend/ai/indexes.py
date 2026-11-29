@@ -34,6 +34,8 @@ INDEXES = [
     ("ai_budget_alerts", [("id", 1)], {}),
     ("ai_conversations", [("org_id", 1), ("owner_id", 1), ("briefing.kind", 1), ("briefing.date", 1)],
      {"partialFilterExpression": {"briefing.kind": {"$exists": True}}, "name": "ix_ai_conv_briefing"}),
+    ("ai_photo_insights", [("org_id", 1), ("project_id", 1), ("phase_id", 1), ("created_at", -1)], {}),  # 2e
+    ("ai_photo_insights", [("org_id", 1), ("log_id", 1)], {}),
     ("complaints", [("ai_conversation_id", 1), ("created_at", -1)],  # tiket chat portal per percakapan (Tanya Estora)
      {"partialFilterExpression": {"kind": "pertanyaan_chat"}, "name": "ix_complaints_chat_conv"}),
 ]

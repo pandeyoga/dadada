@@ -717,6 +717,9 @@ def start_scheduler():
     if os.environ.get("AI_WORKER", "on") != "off":  # Estora AI Tahap 2b/2c: briefing, laporan mingguan, penjaga anggaran
         import scheduler_ai
         scheduler_ai.register(_scheduler)
+    if os.environ.get("AI_WORKER", "on") != "off":  # Estora AI 2e: analisis foto progres harian
+        import scheduler_ai_photo
+        scheduler_ai_photo.register(_scheduler)
     # Fase 79: pengingat harian tahap pencairan KPR yang syaratnya terpenuhi tapi belum cair.
     sched_p79.register(_scheduler)
     _scheduler.start()

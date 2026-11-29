@@ -21,6 +21,8 @@ def load() -> None:
     # ---- Tahap 2c: alat peringatan anggaran
     from ai import budget_guard
     budget_guard.register_tools()
+    from ai import photo_progress  # 2e: alat analisis_foto_progres
+    photo_progress.register_all()
     _loaded = True
 
 

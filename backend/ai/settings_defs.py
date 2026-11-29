@@ -58,6 +58,15 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
                                 "wiraswasta": ["ktp", "kk", "npwp", "siup_nib", "rekening_koran"]}, "obj",
        "Syarat berkas KPR", "profil -> daftar jenis: ktp, kk, npwp, slip_gaji, rekening_koran, sk_kerja, surat_nikah, siup_nib."),
     # --- akhir 2d ---
+    # --- 2e: progres dari foto lapangan ---
+    _d("ai.photo_progress_enabled", False, "bool", "Analisis progres dari foto",
+       "Claude memperkirakan progres fase dari foto lapangan. Mati sampai pemilik menyalakan."),
+    _d("ai.photo_progress_daily_limit", 30, "int", "Batas analisis foto otomatis per hari",
+       "Foto berlebih bisa dianalisis manual.", minimum=1, maximum=500),
+    _d("ai.photo_progress_gap_points", 15, "int", "Selisih minimal untuk usulan (poin)",
+       "Usulan ubah progres fase manual dibuat bila perkiraan tengah berbeda sekian poin dari progres tercatat.",
+       minimum=1, maximum=100),
+    # --- akhir 2e ---
 ]}
 
 # ---- Tahap 2b/2c: briefing pagi, laporan mingguan, penjaga anggaran (blok terpisah; tampil di /api/ai/settings)
