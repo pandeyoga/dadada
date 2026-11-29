@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """verify_ai.py — gate invarian Estora AI tahap 1 (in-process, FakeClaude, tanpa jaringan/kunci API).
 
-Delapan invarian yang tidak boleh rusak diam-diam:
+Sebelas invarian yang tidak boleh rusak diam-diam:
   1. AI tidak mengubah koleksi bisnis tanpa `ai_actions` berstatus `executed` (usulan hanya pending).
   2. Tidak ada pesan `channel: "unofficial"` dari AI otomatis (`ai-auto` / ai_generated).
   3. Anggaran `stop` -> 0 balasan otomatis (dan 0 panggilan model).
@@ -12,13 +12,18 @@ Delapan invarian yang tidak boleh rusak diam-diam:
   7. Tidak ada panggilan model maupun `ai_usage` kanal `portal` saat `ai.portal_enabled` mati (FakeClaude gate
      mencatat biaya lewat `budget.record_usage` seperti LiveClaude, jadi hitungan ai_usage-nya tidak hampa).
   8. Tiket `kind: "pertanyaan_chat"` tidak terhitung di statistik komplain.
+  9. Tidak ada `ai_kpr_prechecks` bersumber `wa` dari kontak tanpa opt-in `documents`.
+ 10. `construction_phases` / `budget_items` tidak berubah oleh AI (analisis foto, penjaga anggaran, briefing)
+     tanpa `ai_actions` berstatus `executed`.
+ 11. Percakapan briefing hanya dimiliki penerimanya, dan faktanya tidak memuat bagian yang 403 bagi penerima.
 
 Butuh MongoDB lokal: `MONGO_URL=mongodb://127.0.0.1:27017 python3 scripts/verify_ai.py`.
-DB `estora_ai_gate` di-drop di awal. Exit 0 = PASSED, 1 = FAILED.
+DB `estora_ai_gate_<pid>` (unik per proses, jadi run paralel tidak bertabrakan) di-drop di awal dan akhir. Exit 0 = PASSED, 1 = FAILED.
 Tanpa MONGO_URL gate DILEWATI (bukan lulus): pesan "SKIPPED" + exit 3; `run_all_gates.sh` menampilkannya
 sebagai SKIP (tidak dihitung lulus) supaya tidak ada yang mengira invarian AI sudah diperiksa.
 """
 import asyncio
+import base64
 import hashlib
 import json
 import os
@@ -31,7 +36,7 @@ if not os.environ.get("MONGO_URL"):
     print("verify_ai: SKIPPED — MONGO_URL tidak diset, invarian AI TIDAK diperiksa. "
           "Jalankan: MONGO_URL=mongodb://127.0.0.1:27017 python3 scripts/verify_ai.py")
     sys.exit(SKIP_EXIT)
-DB_NAME = "estora_ai_gate"
+DB_NAME = f"estora_ai_gate_{os.getpid()}"
 os.environ["DB_NAME"] = DB_NAME
 os.environ.setdefault("JWT_SECRET", "gate-secret-estora-ai-0123456789abcdef")
 os.environ["SEED_DEMO_USERS"] = "true"
@@ -45,6 +50,7 @@ import logging  # noqa: E402
 import httpx  # noqa: E402
 
 logging.disable(logging.INFO)
+logging.getLogger("estora.ai.budget_guard").setLevel(logging.CRITICAL)  # narasi gagal -> templat (disengaja di gate)
 FAILS: list = []
 ALL = ("stok_harga", "simulasi_kpr", "lokasi_fasilitas", "jadwal_survei", "berkas_kpr",
        "tagihan_pembayaran", "progres_serah_terima", "komplain", "sapaan_umum")
@@ -328,11 +334,130 @@ async def main():
         await ss.set_value("ai.portal_enabled", False, actor="gate", reason="gate", org_id=ORG_ID)
         set_override(None)
 
+        # ------------------------------------------------ 9-11: operasi AI (tahap 2b-2e)
+        print("Invarian 9 — berkas KPR dari WA hanya diperiksa bila kontak memberi opt-in documents")
+        import storage
+        from ai import briefing, budget_guard, consent, photo_progress
+        PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+        await ss.set_value("ai.kpr_precheck_enabled", True, actor="gate", reason="gate", org_id=ORG_ID)
+
+        async def image_job(conv_, phone_):
+            f = await storage.save_file(data=PNG, filename="ktp-contoh.png", content_type="image/png", org_id=ORG_ID,
+                                        owner_type="kpr_precheck", owner_id="gate", uploaded_by="gate", tag="kpr_precheck",
+                                        optimize=False)
+            m = {"id": new_id(), "org_id": ORG_ID, "conversation_id": conv_["id"], "direction": "in", "body": "[gambar]",
+                 "mtype": "image", "media": {"type": "image", "mime_type": "image/png", "file_id": f["id"]},
+                 "sender": "contact", "channel": "cloud", "created_at": now_iso()}
+            await db.messages.insert_one(dict(m))
+            return {"id": new_id(), "org_id": ORG_ID, "conversation_id": conv_["id"], "message_id": m["id"], "phone": phone_}
+
+        def kpr_reply():
+            return {"content": [{"type": "text", "text": json.dumps({"documents": [
+                {"berkas": 1, "jenis": "ktp", "terbaca": True, "nama": "Nama Contoh", "nik": "", "nomor_rekening": "",
+                 "periode": "", "berlaku_sampai": "", "masalah": []}]})}]}
+
+        conv9, job9 = await wa_job()
+        fake9 = FakeClaude([kpr_reply()])
+        set_override(fake9)
+        r9 = await wa_agent.process_job(await image_job(conv9, job9["phone"]))
+        check(9, r9.get("pending_optin") == "documents" and not fake9.calls,
+              "tanpa opt-in: berkas tidak diproses (0 panggilan model), AI hanya meminta izin")
+        check(9, await db.ai_kpr_prechecks.count_documents({"conversation_id": conv9["id"]}) == 0,
+              "tanpa opt-in: 0 baris ai_kpr_prechecks untuk percakapan itu")
+        await db.ai_consents.update_one({"org_id": ORG_ID, "phone": job9["phone"]},
+                                        {"$set": {"optins": {"documents": True}}}, upsert=True)
+        r9b = await wa_agent.process_job(await image_job(conv9, job9["phone"]))
+        check(9, "precheck_id" in r9b and await db.ai_kpr_prechecks.count_documents({"conversation_id": conv9["id"], "source": "wa"}) == 1,
+              "kontrol: setelah opt-in berkas diperiksa dan tercatat (gate tidak hampa)")
+        bad9 = []
+        for pc_ in await db.ai_kpr_prechecks.find({"source": "wa"}, {"_id": 0, "id": 1, "conversation_id": 1}).to_list(1000):
+            cv = await db.conversations.find_one({"id": pc_["conversation_id"]}, {"_id": 0, "contact_phone": 1}) or {}
+            if not (await consent.state(ORG_ID, cv.get("contact_phone", "")))["optins"]["documents"]:
+                bad9.append(pc_["id"])
+        check(9, not bad9, "setiap ai_kpr_prechecks bersumber wa berasal dari kontak ber-opt-in documents")
+        await ss.set_value("ai.kpr_precheck_enabled", False, actor="gate", reason="gate", org_id=ORG_ID)
+
+        print("Invarian 10 — fase konstruksi & item anggaran tidak berubah oleh AI tanpa aksi executed")
+        pid10, ph10 = new_id(), new_id()
+        await db.projects.insert_one({"id": pid10, "org_id": ORG_ID, "name": "Proyek Gate 10", "code": "G10", "status": "active",
+                                      "members": [], "construction_progress": 50, "created_at": now_iso()})
+        await db.construction_phases.insert_one({"id": ph10, "org_id": ORG_ID, "project_id": pid10, "name": "Dinding", "weight": 10,
+                                                 "progress": 20, "status": "in_progress", "work_category": None, "order": 1,
+                                                 "created_at": now_iso()})
+        bi = new_id()
+        await db.budget_items.insert_one({"id": bi, "org_id": ORG_ID, "project_id": pid10, "code": "ALP", "name": "Item Alpha",
+                                          "category": "Alpha", "match_rule": "manual", "planned_amount": 1_000_000, "active": True, "order": 1})
+        await db.budget_manual_entries.insert_one({"id": new_id(), "org_id": ORG_ID, "budget_item_id": bi, "amount": 1_200_000,
+                                                   "kind": "realisasi", "note": "gate", "created_by": "gate", "created_at": now_iso()})
+        ops_before = await fingerprint(("construction_phases", "budget_items"))
+        photo = base64.b64encode(PNG).decode()
+        set_override(FakeClaude([{"content": [{"type": "text", "text": json.dumps({
+            "stage_seen": "Pasangan dinding", "progress_low": 45, "progress_high": 55, "items_seen": ["bata"],
+            "issues": [], "suggestion": "Lanjutkan plester."})}]}]))
+        ins10 = await photo_progress.analyze(org_id=ORG_ID, project_id=pid10, phase_id=ph10, photo_b64=photo, actor="gate@x")
+        set_override(FakeClaude([]))
+        alerts10 = await budget_guard.scan_project(ORG_ID, pid10)
+        check(10, bool(ins10.get("action_id")) and (await actions.get(ins10["action_id"]))["status"] == "pending",
+              "analisis foto hanya melahirkan usulan pending")
+        check(10, len(alerts10) > 0, "penjaga anggaran menemukan pelanggaran (gate tidak hampa)")
+        check(10, await fingerprint(("construction_phases", "budget_items")) == ops_before,
+              "fase & item anggaran tidak berubah oleh analisis foto / penjaga anggaran / usulan pending")
+        res10 = await actions.approve(ins10["action_id"], owner, tok)
+        ph_after = await db.construction_phases.find_one({"id": ph10}, {"_id": 0})
+        check(10, res10["status"] == "executed" and ph_after["progress"] == 50,
+              "kontrol: perubahan fase baru terjadi setelah aksi disetujui (executed)")
+        log10 = await db.audit_logs.find_one({"action": "ai_action_executed", "meta.action_id": ins10["action_id"]})
+        check(10, bool(log10), "perubahan fase beraudit sebagai aksi AI executed")
+
+        print("Invarian 11 — briefing milik penerimanya saja, tanpa bagian yang 403 bagi penerima")
+        mgr = await db.users.find_one({"email": "manager@sipro.co.id"}, {"_id": 0, "password_hash": 0})
+        r = await http.post("/api/auth/login", json={"email": "manager@sipro.co.id", "password": seed.TEST_PASSWORD})
+        mhdr = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        prev = await db.permission_settings.find_one({"key": "rbac_matrix"})
+        matrix = dict((prev or {}).get("matrix") or {})
+        revoked = {**matrix, "finance": {**matrix.get("finance", {}), "sales_manager": []}}  # daftar kosong = pencabutan
+        await db.permission_settings.update_one({"key": "rbac_matrix"}, {"$set": {"matrix": revoked}}, upsert=True)
+        try:
+            set_override(FakeClaude([txt("Ringkasan pagi manajer."), txt("Ringkasan pagi pemilik.")]))
+            bm = await briefing.run_for_user(mgr, kind="pagi")
+            bo = await briefing.run_for_user(owner, kind="pagi")
+        finally:
+            if prev:
+                await db.permission_settings.update_one({"key": "rbac_matrix"}, {"$set": {"matrix": matrix}})
+            else:
+                await db.permission_settings.delete_one({"key": "rbac_matrix"})
+        first = {}
+        for who, b in (("mgr", bm), ("owner", bo)):
+            first[who] = await db.ai_messages.find_one({"conversation_id": b["conversation_id"], "role": "user"}, {"_id": 0})
+        check(11, "penagihan" not in first["mgr"]["facts"] and "penagihan" not in first["mgr"]["content"][0]["text"].lower(),
+              "briefing manajer (izin finance dicabut) tidak memuat bagian penagihan")
+        check(11, "penagihan" in first["owner"]["facts"] and "penjualan" in first["mgr"]["facts"],
+              "kontrol: briefing pemilik memuat penagihan; briefing manajer tetap memuat penjualan (gate tidak hampa)")
+        owners_ok = True
+        for c in await db.ai_conversations.find({"briefing": {"$exists": True}}, {"_id": 0, "id": 1, "owner_id": 1}).to_list(500):
+            n = await db.notifications.find_one({"type": "ai_briefing", "related_entity_id": c["id"]}, {"_id": 0, "user_email": 1})
+            u = await db.users.find_one({"id": c["owner_id"]}, {"_id": 0, "email": 1})
+            owners_ok = owners_ok and bool(n) and bool(u) and n["user_email"] == u["email"]
+        check(11, owners_ok, "setiap percakapan briefing dimiliki penerima notifikasinya")
+        r_other = await http.get(f"/api/ai/conversations/{bm['conversation_id']}", headers=hdr)
+        r_self = await http.get(f"/api/ai/conversations/{bm['conversation_id']}", headers=mhdr)
+        check(11, r_other.status_code == 404 and r_self.status_code == 200,
+              f"pengguna lain tidak bisa membuka briefing (404), pemiliknya bisa (kode {r_other.status_code}/{r_self.status_code})")
+        lst = (await http.get("/api/ai/conversations", headers=hdr)).json()["data"]
+        check(11, bm["conversation_id"] not in {c["id"] for c in lst} and bo["conversation_id"] in {c["id"] for c in lst},
+              "daftar percakapan pemilik tidak menampilkan briefing orang lain")
+        set_override(None)
+
         await http.aclose()
     try:
         import engine
         if engine._scheduler:
             engine._scheduler.shutdown(wait=False)
+    except Exception:
+        pass
+    try:  # DB gate unik per proses: bersihkan di akhir
+        from db import client as _mongo
+        await _mongo.drop_database(DB_NAME)
     except Exception:
         pass
 

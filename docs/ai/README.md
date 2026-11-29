@@ -225,3 +225,61 @@ terakhir diperluas, maksimal 16 MB per permintaan dengan yang terbaru didahuluka
 
 Tangkapan layar (mode simulasi, saklar portal dinyalakan): `screens/05-portal-tanya-estora.png`, `05b-portal-ponsel.png`,
 `06-portal-konfirmasi.png`, `07-portal-tiket-cs.png`, `08-pengaturan-portal.png`.
+
+## 14. Operasi AI (tahap 2b-2e)
+
+Empat fitur operasi. Semuanya **default mati** dan dinyalakan di **Pengaturan AI > Operasi AI** (`/ai/settings`) atau lewat
+`PUT /api/ai/settings`. Semuanya berhenti bila mode AI mati atau anggaran AI bulanan sudah `stop` (100%), dan masuk ke
+anggaran AI yang sama dengan Copilot. Di mode simulasi hasilnya bertanda "Mode simulasi" dan berasal dari data contoh.
+Jadwal berjalan di zona waktu WIB (Asia/Jakarta) oleh worker AI (`AI_WORKER` tidak `off`).
+
+### 14.1 Briefing pagi dan laporan mingguan
+- **Apa**: ringkasan angka penjualan, penagihan, komplain, progres proyek, dan peringatan anggaran, disimpan sebagai
+  percakapan Copilot milik penerima dan diberi notifikasi (tautan `/ai?c=<id>`). Laporan mingguan menambah artefak PDF/XLSX.
+  Angka diambil dari sistem, Claude hanya menarasikan.
+- **Kapan**: briefing setiap hari 06.40 WIB; laporan mingguan Senin 07.10 WIB. Tombol manual: `POST /api/ai/briefing/run-now`
+  `{kind: "pagi"|"mingguan"}` (izin `ai_copilot.use`).
+- **Menyalakan**: `briefing_enabled`, `weekly_report_enabled`; penerima = peran di `briefing_roles` (default owner, manajer
+  penjualan, manajer keuangan, manajer proyek) yang punya izin Copilot.
+- **Biaya**: satu panggilan Claude per penerima per jalan (effort low, tanpa alat). Tidak ada biaya di simulasi.
+- **Batas**: satu briefing per penerima per jenis per hari. Bagian yang 403 bagi penerima (mis. penagihan tanpa izin
+  keuangan) dibuang; fakta dibaca dengan token penerima, bukan token sistem. Percakapan hanya dapat dibuka pemiliknya.
+
+### 14.2 Penjaga anggaran proyek
+- **Apa**: aturan deterministik atas angka halaman anggaran: realisasi melebihi RAB (tinggi), RAB hampir habis padahal progres
+  fisik tertinggal (sedang), lonjakan pengeluaran 7 hari (sedang), kategori melebihi RAB (tinggi). Claude hanya menulis
+  penjelasan dan saran (gagal = templat). Tampil di **RAB/BoQ > Target & Budget** dan sebagai alat Copilot `peringatan_anggaran`.
+- **Kapan**: setiap hari 05.50 WIB. Peringatan berstatus `open` > `ack` ("Tandai ditangani") > `resolved` ("Selesai");
+  peringatan open atau ack tidak dibuat ulang.
+- **Menyalakan**: `budget_guard_enabled`; ambang `budget_near_pct` (0,9), `budget_progress_lag_pct` (0,8), `budget_spike_factor` (3).
+- **Biaya**: satu panggilan kecil per pemindaian yang menemukan pelanggaran baru.
+- **Persetujuan**: penjaga hanya membaca dan menulis `ai_budget_alerts`; tidak pernah mengubah `budget_items` atau RAB.
+
+### 14.3 Cek berkas pra-KPR
+- **Apa**: Claude membaca foto/PDF berkas (KTP, KK, NPWP, slip gaji, rekening koran, SK kerja / berkas wiraswasta), memeriksa
+  keterbacaan, masa berlaku, kecocokan nama, lalu menyusun daftar kekurangan. Dari profil Lead atau Customer
+  (tombol "Cek berkas KPR (AI)") dan dari WhatsApp.
+- **Kapan**: sesuai permintaan (unggah staf atau kiriman foto di WA); tidak ada jadwal.
+- **Menyalakan**: `kpr_precheck_enabled`; daftar berkas wajib `kpr_required_docs`.
+- **Batas**: maksimal 10 berkas, total 8 MB, hanya JPG/PNG/WebP/GIF/PDF. Di WA profil selalu "karyawan".
+- **Privasi**: NIK dan nomor rekening **disamarkan** (hanya digit terakhir) sebelum disimpan. Berkas dari WhatsApp **hanya
+  diproses setelah kontak membalas YA pada permintaan izin dokumen** (opt-in `documents`); tanpa izin AI hanya meminta izin
+  dan berkas tidak dikirim ke model. Hasil WA berupa draf untuk staf, bukan balasan otomatis.
+- **Label wajib**: setiap hasil memuat "Pemeriksaan awal, bukan keputusan bank". Hasil bukan persetujuan atau penolakan KPR.
+
+### 14.4 Analisis progres dari foto
+- **Apa**: Claude menilai foto log konstruksi: tahap terlihat, rentang progres, temuan mutu/K3. Tombol **Analisis AI** pada
+  log berfoto (Pembangunan > Fase) dan daftar analisis di bawahnya.
+- **Kapan**: manual lewat tombol, dan otomatis harian 18.00 WIB untuk log berfoto baru.
+- **Menyalakan**: `photo_progress_enabled`; tombol disembunyikan bila mati.
+- **Biaya/batas**: satu panggilan vision per foto; `photo_progress_daily_limit` (default 30 per hari WIB).
+- **Persetujuan**: bila fase dicatat manual dan selisih perkiraan dengan progres tercatat >= `photo_progress_gap_points` (15),
+  AI membuat **kartu usulan** ubah progres. Fase tidak berubah sebelum penyetuju (izin `construction.update`) menyetujui; satu
+  kartu terbuka per fase. Fase yang dihitung otomatis dari jadwal unit hanya diberi saran. Simulasi tidak membuat usulan.
+
+### 14.5 Gate dan tangkapan layar
+`scripts/verify_ai.py` kini memeriksa 11 invarian (DB gate unik per proses, aman dijalankan paralel). Tambahan: 9 (WA tanpa
+opt-in documents tidak punya precheck), 10 (fase/item anggaran tidak berubah tanpa aksi executed), 11 (briefing hanya milik
+penerima dan tanpa bagian 403).
+Tangkapan layar (mode simulasi): `screens/09-briefing-pagi.png`, `10-peringatan-anggaran.png`, `11-cek-berkas-kpr.png`,
+`12-analisis-foto.png`, `13-pengaturan-operasi.png`.
