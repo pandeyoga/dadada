@@ -28,6 +28,8 @@ LOOKBACK_DAYS = 3
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # batas gambar base64 API
 SIM_LABEL = "Mode simulasi"
 SUPERSEDED = "Digantikan perkiraan foto yang lebih baru."
+MANUAL_UPDATE = "Progres fase sudah diubah setelah usulan ini dibuat; usulan foto ini basi."
+MAX_TRANSIENT = 3  # galat sementara (rate limit, overload, jaringan): coba lagi di tick berikutnya, menyerah setelah 3
 FILE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SCHEMA = {"type": "object", "additionalProperties": False,
           "properties": {"stage_seen": {"type": "string"},
@@ -199,7 +201,7 @@ async def _ready(org_id: str) -> None:
         raise PhotoError(429, "Anggaran Estora AI bulan ini habis.")
 
 
-async def _supersede(org_id: str, phase_id: str, photo_at: str, keep_progress=None) -> tuple:
+async def _supersede(org_id: str, phase_id: str, photo_at: str, keep_progress=None, recorded=None) -> tuple:
     """Kartu usulan pending fase ini: yang nilainya sama dengan perkiraan terbaru dipakai lagi; sisanya ditolak sistem
     (`rejected` + `superseded`, klaim atomik) supaya kartu lama tidak bisa menjalankan angka usang. Kartu dari foto
     yang LEBIH BARU daripada foto ini tidak disentuh. -> (aksi dipakai | None, ada_kartu_lebih_baru)."""
@@ -209,7 +211,7 @@ async def _supersede(org_id: str, phase_id: str, photo_at: str, keep_progress=No
         return None, True
     reuse = None
     for a in pend:
-        if reuse is None and keep_progress is not None and \
+        if reuse is None and keep_progress is not None and a.get("recorded_at_proposal") in (None, recorded) and \
                 ((a.get("payload") or {}).get("json") or {}).get("progress") == keep_progress:
             reuse = a
             continue
@@ -223,6 +225,36 @@ async def _supersede(org_id: str, phase_id: str, photo_at: str, keep_progress=No
     if reuse:
         await db.ai_actions.update_one({"id": reuse["id"]}, {"$set": {"photo_at": photo_at}})
     return reuse, False
+
+
+async def supersede_phase(org_id: str, phase_id: str, reason: str = MANUAL_UPDATE) -> int:
+    """Progres fase diubah (manual atau aksi lain): SEMUA kartu usulan foto yang masih pending untuk fase itu ditolak
+    sistem (`rejected` + `superseded`), supaya kartu basi tidak bisa memundurkan progres. -> jumlah kartu."""
+    n = 0
+    async for a in db.ai_actions.find({"org_id": org_id, "tool": TOOL, "status": "pending", "entity_id": phase_id},
+                                      {"_id": 0, "id": 1}):
+        if await db.ai_actions.find_one_and_update(
+                {"id": a["id"], "status": "pending"},
+                {"$set": {"status": "rejected", "superseded": True, "rejected_by": "ai", "reject_reason": reason,
+                          "updated_at": now_iso()}}):
+            n += 1
+            await audit_log({"org_id": org_id, "email": "ai", "role": "system"}, "ai_action_superseded", "construction",
+                            phase_id, {"actor_type": "ai", "action_id": a["id"], "tool": TOOL, "reason": reason})
+    return n
+
+
+async def _stale_reason(a: dict):
+    """Persetujuan ditolak (409) bila progres fase sekarang berbeda dari progres tercatat saat usulan dibuat."""
+    rec = a.get("recorded_at_proposal")
+    phase = await db.construction_phases.find_one({"id": a.get("entity_id"), "org_id": a["org_id"]}, {"_id": 0, "progress": 1})
+    if rec is None or not phase or int(phase.get("progress") or 0) == int(rec):
+        return None
+    await supersede_phase(a["org_id"], a["entity_id"])
+    return (f"Progres fase sudah berubah sejak usulan dibuat (saat diusulkan {int(rec)}%, sekarang "
+            f"{int(phase.get('progress') or 0)}%). Usulan foto ini basi dan tidak dijalankan; analisis ulang foto terbaru.")
+
+
+actions.FRESHNESS[TOOL] = _stale_reason
 
 
 def _doc(org_id: str, res: dict, *, project_id, phase_id, unit_id, recorded, suggestion, action_id, simulated, trigger,
@@ -262,7 +294,7 @@ async def analyze(*, org_id: str, project_id: str, phase_id: str, photo_b64: str
     elif not simulated and abs(mid - recorded) < gap:
         await _supersede(org_id, phase_id, photo_at)  # foto ini sejalan dengan angka tercatat: usulan lebih lama usang
     elif not simulated:
-        pending, newer = await _supersede(org_id, phase_id, photo_at, keep_progress=mid)
+        pending, newer = await _supersede(org_id, phase_id, photo_at, keep_progress=mid, recorded=recorded)
         if newer:
             suggestion = ("Sudah ada usulan progres dari foto yang lebih baru untuk fase ini. " + suggestion).strip()
         elif pending:  # perkiraan sama dengan kartu yang masih terbuka: pakai kartu itu
@@ -429,7 +461,9 @@ async def _candidates(org: str, cutoff: str, done: set) -> list:
 
 async def daily_tick() -> int:
     """Analisis otomatis foto baru (log fase, buku harian, bukti langkah), maksimum `photo_progress_daily_limit`
-    PERCOBAAN per hari (WIB); percobaan gagal ikut dihitung dan dicatat agar tidak diulang. -> jumlah berhasil."""
+    PERCOBAAN per hari (WIB). Gagal permanen (foto rusak, fase hilang, ditolak/JSON rusak) dicatat dan tidak diulang;
+    gagal sementara (galat layanan Claude/jaringan) menghentikan putaran dan foto itu dicoba lagi di tick berikutnya,
+    menyerah setelah `MAX_TRANSIENT` kali. -> jumlah berhasil."""
     done = 0
     for org in (await db.orgs.distinct("id") or [ORG_ID]):
         try:
@@ -464,10 +498,16 @@ async def daily_tick() -> int:
                     logger.warning("Foto %s dilewati: %s", key, e.message)
                     await _record_failure(org, key, row if kind == "log" else None, e.message)
                     room -= 1
-                except Exception as e:  # noqa: BLE001 — satu foto gagal jangan menghentikan sisanya
-                    logger.exception("Analisis foto %s gagal", key)
-                    await _record_failure(org, key, row if kind == "log" else None, type(e).__name__)
-                    room -= 1
+                except Exception as e:  # noqa: BLE001 — galat sementara (rate limit/overload/jaringan): coba lagi nanti
+                    logger.warning("Analisis foto %s gagal sementara (%s); dicoba lagi di tick berikutnya",
+                                   key, getattr(e, "kind", type(e).__name__))
+                    tries = await db.ai_photo_attempts.find_one_and_update(
+                        {"org_id": org, "source_key": key},
+                        {"$inc": {"attempts": 1}, "$set": {"last_error": type(e).__name__, "updated_at": now_iso()}},
+                        upsert=True, return_document=True, projection={"_id": 0, "attempts": 1})
+                    if (tries or {}).get("attempts", 0) >= MAX_TRANSIENT:
+                        await _record_failure(org, key, row if kind == "log" else None, f"{type(e).__name__} x{MAX_TRANSIENT}")
+                    break  # kemungkinan gangguan layanan: foto lain menunggu tick berikutnya
         except Exception:  # noqa: BLE001
             logger.exception("Analisis foto harian gagal untuk org %s", org)
     return done

@@ -198,19 +198,22 @@ DOCS_ASK = ("Halo, kami bisa membantu memeriksa kelengkapan berkas KPR dari foto
 DOCS_WINDOW = timedelta(hours=24)
 DOCS_MAX = 10
 MEDIA = ("image", "document")
-# Sinyal berkas KPR pada keterangan/nama berkas; tanpa sinyal, foto (mis. foto keluhan) lewat pemilah biasa.
-KPR_HINT = re.compile(r"\b(kpr|berkas|dokumen|ktp|kk|kartu keluarga|npwp|slip|gaji|rekening|koran|sk kerja|"
-                      r"surat (keterangan )?kerja|nikah|siup|nib|persyaratan|syarat)\b", re.I)
+# Sinyal berkas KPR HANYA niat KPR yang eksplisit. Kata umum (rekening, dokumen, syarat, gaji) sengaja tidak dipakai:
+# foto bukti transfer "ke rekening BCA" harus lewat pemilah biasa (tagihan_pembayaran), bukan alur berkas KPR.
+KPR_HINT = re.compile(r"(\b|_)(kpr|slip[ _-]?gaji|rekening[ _-]?koran)(\b|_)", re.I)  # keterangan / nama berkas foto itu sendiri
+# Pesan lain dalam 24 jam: hanya niat mengirim berkas KPR ("ini berkas KPR saya", "syarat KPR"), bukan sekadar "cicilan KPR".
+KPR_DOCS_TALK = re.compile(r"\b(berkas|dokumen|syarat|persyaratan|pengajuan)( untuk)? kpr\b|"
+                           r"(\b|_)(slip[ _-]?gaji|rekening[ _-]?koran)(\b|_)", re.I)
 
 
-def _hinted(m: dict) -> bool:
-    return bool(KPR_HINT.search(str(m.get("body") or "")) or KPR_HINT.search(str((m.get("media") or {}).get("caption") or "")))
+def _hinted(m: dict, pattern=KPR_HINT) -> bool:
+    return bool(pattern.search(str(m.get("body") or "")) or pattern.search(str((m.get("media") or {}).get("caption") or "")))
 
 
 async def _kpr_signal(org: str, conv: dict, msg: dict) -> bool:
-    """Foto/dokumen masuk ke alur berkas KPR hanya bila ada sinyalnya: keterangan/nama berkas (pesan ini atau pesan
-    masuk lain dalam 24 jam, mis. "ini berkas KPR saya" lalu beberapa foto tanpa keterangan), izin dokumen sedang
-    diminta, atau dalam 24 jam terakhir percakapan ini sudah berada di alur berkas KPR."""
+    """Foto/dokumen masuk ke alur berkas KPR hanya bila ada niat KPR eksplisit: keterangan/nama berkas foto ini, pesan
+    masuk lain dalam 24 jam yang menyebut berkas KPR (mis. "ini berkas KPR saya" lalu beberapa foto tanpa keterangan),
+    izin dokumen sedang diminta, atau dalam 24 jam terakhir percakapan ini sudah berada di alur berkas KPR."""
     if _hinted(msg):
         return True
     if (await consent.state(org, conv["contact_phone"])).get("pending_optin") == "documents":
@@ -218,7 +221,7 @@ async def _kpr_signal(org: str, conv: dict, msg: dict) -> bool:
     since = (datetime.now(timezone.utc) - DOCS_WINDOW).isoformat()
     recent = await db.messages.find({"conversation_id": conv["id"], "direction": "in", "created_at": {"$gte": since}},
                                     {"_id": 0, "body": 1, "media": 1}).sort("created_at", -1).limit(DOCS_MAX).to_list(DOCS_MAX)
-    if any(_hinted(m) for m in recent):
+    if any(_hinted(m, KPR_DOCS_TALK) for m in recent):
         return True
     return bool(await db.ai_kpr_prechecks.find_one({"org_id": org, "conversation_id": conv["id"], "created_at": {"$gte": since}},
                                                    {"_id": 1})

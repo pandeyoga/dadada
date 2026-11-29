@@ -345,7 +345,7 @@ async def main():
             f = await storage.save_file(data=PNG, filename="ktp-contoh.png", content_type="image/png", org_id=ORG_ID,
                                         owner_type="kpr_precheck", owner_id="gate", uploaded_by="gate", tag="kpr_precheck",
                                         optimize=False)
-            m = {"id": new_id(), "org_id": ORG_ID, "conversation_id": conv_["id"], "direction": "in", "body": "Ini KTP saya",
+            m = {"id": new_id(), "org_id": ORG_ID, "conversation_id": conv_["id"], "direction": "in", "body": "Berkas KPR: KTP saya",
                  "mtype": "image", "media": {"type": "image", "mime_type": "image/png", "file_id": f["id"]},
                  "sender": "contact", "channel": "cloud", "created_at": now_iso()}
             await db.messages.insert_one(dict(m))

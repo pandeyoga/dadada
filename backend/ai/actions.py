@@ -14,6 +14,10 @@ EDITABLE = {"kirim_pesan_wa": ("body",), "catat_catatan_lead": ("body",), "jadwa
             "ubah_tahap_lead": ("note",), "buat_komplain_atau_balasan": ("message",)}
 
 
+# Pemeriksaan kesegaran per alat sebelum persetujuan: fn(aksi) -> pesan (aksi sudah basi -> 409) atau None.
+FRESHNESS = {}
+
+
 class ActionError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)
@@ -56,6 +60,10 @@ async def approve(action_id: str, approver: dict, token: str, *, edits: dict = N
         raise ActionError(404, "Aksi tidak ditemukan.")
     if not await can(approver.get("role"), a["resource"], a["permission"]):
         raise ActionError(403, f"Anda tidak punya izin '{a['permission']}' pada '{a['resource']}' untuk menyetujui aksi ini.")
+    if a.get("status") == "pending" and a["tool"] in FRESHNESS:
+        stale = await FRESHNESS[a["tool"]](a)
+        if stale:
+            raise ActionError(409, stale)
     setter = {"status": "executing", "approved_by": approver.get("email"), "approved_at": now_iso(),
               "updated_at": now_iso()}
     if edits:

@@ -75,7 +75,7 @@ async def test_wa_document_requires_optin():
 
     async def image_job():
         f = await _file()
-        m = {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "direction": "in", "body": "ini foto KTP saya", "mtype": "image",
+        m = {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "direction": "in", "body": "ini berkas KPR saya (KTP)", "mtype": "image",
              "media": {"type": "image", "mime_type": "image/png", "file_id": f["id"]}, "sender": "contact", "channel": "cloud",
              "created_at": now_iso()}
         await db.messages.insert_one(dict(m))

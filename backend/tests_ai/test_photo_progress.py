@@ -96,3 +96,22 @@ async def test_photo_card_shows_real_action(client, login, auth):
     third = await _run(pid, ph, 45, 55)    # perkiraan sama -> kartu B dipakai lagi
     assert third["action_id"] == second["action_id"]
     assert (await db.construction_phases.find_one({"id": ph}))["progress"] == 20
+
+
+async def test_stale_photo_card_never_regresses(client, login, auth):
+    """Progres diubah manual -> kartu pending basi ditolak sistem; kartu yang progres tercatatnya sudah berubah -> 409."""
+    pid, ph = await _phase(20)
+    await db.projects.update_one({"id": pid}, {"$set": {"members": ["owner@sipro.co.id"]}})
+    first = await _run(pid, ph, 75, 85)  # usulan 20 -> 80
+    tok = await login("owner@sipro.co.id")
+    r = await client.post(f"/api/construction/phases/{ph}/progress", headers=auth(tok), json={"progress": 85})
+    assert r.status_code == 200, r.text
+    a = await db.ai_actions.find_one({"id": first["action_id"]}, {"_id": 0})
+    assert a["status"] == "rejected" and a["superseded"] and "diubah" in a["reject_reason"]
+    assert (await client.post(f"/api/ai/actions/{a['id']}/approve", headers=auth(tok))).status_code == 409
+    second = await _run(pid, ph, 45, 55)  # usulan 85 -> 50
+    await db.construction_phases.update_one({"id": ph}, {"$set": {"progress": 90}})  # berubah lewat jalur lain
+    r = await client.post(f"/api/ai/actions/{second['action_id']}/approve", headers=auth(tok))
+    assert r.status_code == 409 and "basi" in r.json()["detail"]
+    assert (await db.construction_phases.find_one({"id": ph}))["progress"] == 90
+    assert (await db.ai_actions.find_one({"id": second["action_id"]}))["status"] == "rejected"

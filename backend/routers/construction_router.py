@@ -92,6 +92,8 @@ async def update_progress(phase_id: str, payload: ProgressUpdate,
         status = "qc_hold"
     await db.construction_phases.update_one({"id": phase_id}, {"$set": {
         "progress": prog, "status": status, "updated_at": ts}})
+    from ai import photo_progress  # kartu usulan foto yang masih pending untuk fase ini menjadi basi
+    await photo_progress.supersede_phase(org, phase_id)
     await db.construction_logs.insert_one({
         "id": new_id(), "org_id": org, "project_id": phase["project_id"], "phase_id": phase_id,
         "unit_id": None, "type": "progress", "progress": prog, "note": payload.note,

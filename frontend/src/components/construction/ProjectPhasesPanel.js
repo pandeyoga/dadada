@@ -84,16 +84,23 @@ export default function ProjectPhasesPanel({ projectId, onChanged }) {
       toast.error("Foto masih tersimpan di perangkat — tunggu sinyal agar terunggah, atau hapus fotonya.");
       return;
     }
+    // Angka kosong/tidak valid = progres TIDAK diubah (simpan foto saja): kirim progres fase saat ini, bukan NaN/0.
+    const raw = edits[ph.id];
+    const typed = raw === "" || raw == null ? NaN : Number(raw);
+    const current = Number(ph.progress) || 0;
+    const progress = Number.isFinite(typed) ? typed : current;
     setBusy(ph.id);
     try {
-      const res = await api.post(`/construction/phases/${ph.id}/progress`,
-        { progress: Number(edits[ph.id]), ...(photo ? { photo } : {}) });
-      toast.success(`Progres kawasan '${ph.name}' → ${res.data.data.progress}%.`);
+      const res = await api.post(`/construction/phases/${ph.id}/progress`, { progress, ...(photo ? { photo } : {}) });
+      toast.success(photo && progress === current
+        ? `Foto progres '${ph.name}' disimpan; progres tetap ${res.data.data.progress}%.`
+        : `Progres kawasan '${ph.name}' → ${res.data.data.progress}%.`);
       setPhotos((s) => ({ ...s, [ph.id]: [] }));
       load();
       onChanged && onChanged();
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Gagal menyimpan progres.");
+      const d = e?.response?.data?.detail;
+      toast.error(typeof d === "string" ? d : "Gagal menyimpan progres.");
     } finally { setBusy(null); }
   };
 
