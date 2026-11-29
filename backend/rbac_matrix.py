@@ -530,6 +530,7 @@ DEFAULT_PERMISSIONS = {
     # Estora AI (tahap 1)
     "ai_copilot": {
         "sales_manager": ["use"], "marketing_admin": ["use"], "sales": ["use"], "finance": ["use"],
+        "project_manager": ["use"],  # 2b: briefing pagi & laporan mingguan sampai ke PM
     },
     "ai_inbox": {
         "sales_manager": ["use"], "marketing_admin": ["use"], "sales": ["use"],

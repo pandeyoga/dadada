@@ -74,3 +74,25 @@ async def test_photo_daily_limit():
     assert await pp.daily_tick() == 2
     assert await db.ai_photo_insights.count_documents({"log_id": {"$in": ids}}) == 2
     assert await pp.daily_tick() == 0  # batas harian tercapai
+
+
+async def test_photo_card_shows_real_action(client, login, auth):
+    """Kritis: perkiraan baru yang berbeda menggantikan kartu lama; daftar mengirim aksi NYATA (angka & status)."""
+    await ss.set_value("ai.photo_progress_enabled", True, actor="t", reason="uji", org_id=ORG_ID)
+    pid, ph = await _phase(20)
+    first = await _run(pid, ph, 75, 85)    # usulan A: 80%
+    second = await _run(pid, ph, 45, 55)   # usulan B: 50% -> A digantikan, tidak dipakai ulang
+    assert first["action_id"] and second["action_id"] and first["action_id"] != second["action_id"]
+    a = await db.ai_actions.find_one({"id": first["action_id"]}, {"_id": 0})
+    assert a["status"] == "rejected" and a["superseded"] is True
+    tok = await login("owner@sipro.co.id")
+    r = await client.post(f"/api/ai/actions/{first['action_id']}/approve", headers=auth(tok))
+    assert r.status_code == 409  # kartu lama tidak bisa lagi menjalankan 80%
+    rows = (await client.get("/api/ai/photo-progress", headers=auth(tok), params={"phase_id": ph})).json()["data"]
+    by = {x["id"]: x for x in rows}
+    assert by[second["id"]]["action"] == {"id": second["action_id"], "status": "pending", "progress": 50,
+                                          "recorded_at_proposal": 20}
+    assert by[first["id"]]["action"]["status"] == "rejected" and by[first["id"]]["source"] == "construction_log"
+    third = await _run(pid, ph, 45, 55)    # perkiraan sama -> kartu B dipakai lagi
+    assert third["action_id"] == second["action_id"]
+    assert (await db.construction_phases.find_one({"id": ph}))["progress"] == 20

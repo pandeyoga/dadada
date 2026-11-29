@@ -15,10 +15,14 @@ from ai.agent import EXEMPT_ROLES, run_turn
 from ai.client import ClaudeError, get_claude
 from ai.tools.registry import ToolContext
 from db import db, ORG_ID
-from rbac import audit_log, require_permission
+from rbac import audit_log, can, require_permission
+from security import get_current_user
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 _use = require_permission("ai_copilot", "use")
+# Aksi pada resource ini disetujui/ditolak dengan izin aksinya sendiri (mis. construction.update), TANPA izin Copilot:
+# usulan progres dari foto (2e) diputuskan PM/site engineer yang punya construction.update.
+OWN_PERMISSION_RESOURCES = ("construction",)
 _manage = require_permission("ai_settings", "manage")
 ROLES = ("copilot", "sales", "cs")
 MAX_UPLOAD = 8 * 1024 * 1024
@@ -52,7 +56,8 @@ async def status(user: dict = Depends(_use)):
     b["exempt"] = user.get("role") in EXEMPT_ROLES
     return {"data": {"effective_mode": s["effective_mode"], "budget": b,
                      "web_research_enabled": bool(s.get("web_research_enabled")),
-                     "photo_progress_enabled": bool(s.get("photo_progress_enabled"))}}
+                     "photo_progress_enabled": bool(s.get("photo_progress_enabled")),
+                     "kpr_precheck_enabled": bool(s.get("kpr_precheck_enabled"))}}
 
 
 class ConvIn(BaseModel):
@@ -189,9 +194,20 @@ def _action_error(e: actions.ActionError):
     raise HTTPException(e.status, e.message)
 
 
+async def _decider(action_id: str, user: dict = Depends(get_current_user)) -> dict:
+    a = await db.ai_actions.find_one({"id": action_id}, {"_id": 0, "resource": 1, "permission": 1})
+    if (a or {}).get("resource") in OWN_PERMISSION_RESOURCES:
+        if await can(user.get("role"), a["resource"], a.get("permission") or "update"):
+            return user
+        raise HTTPException(403, f"Akses ditolak: tidak memiliki izin '{a.get('permission')}' pada '{a['resource']}'")
+    if await can(user.get("role"), "ai_copilot", "use"):
+        return user
+    raise HTTPException(403, "Akses ditolak: tidak memiliki izin 'use' pada 'ai_copilot'")
+
+
 @router.post("/actions/{action_id}/approve")
 async def approve_action(action_id: str, request: Request, body: ApproveIn = ApproveIn(),
-                         user: dict = Depends(_use)):
+                         user: dict = Depends(_decider)):
     try:
         a = await actions.approve(action_id, user, _token(request), edits=body.edits)
     except actions.ActionError as e:
@@ -200,7 +216,7 @@ async def approve_action(action_id: str, request: Request, body: ApproveIn = App
 
 
 @router.post("/actions/{action_id}/reject")
-async def reject_action(action_id: str, body: RejectIn = RejectIn(), user: dict = Depends(_use)):
+async def reject_action(action_id: str, body: RejectIn = RejectIn(), user: dict = Depends(_decider)):
     try:
         a = await actions.reject(action_id, user, body.reason or "")
     except actions.ActionError as e:

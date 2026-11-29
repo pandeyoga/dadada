@@ -243,6 +243,8 @@ MATRIX_MIGRATIONS = {
                        ("ai_copilot", "sales", "use"), ("ai_copilot", "finance", "use"),
                        ("ai_inbox", "sales_manager", "use"), ("ai_inbox", "marketing_admin", "use"),
                        ("ai_inbox", "sales", "use")],
+    # Estora AI 2b-2e: PM menerima briefing (butuh Copilot); usulan foto disetujui dengan izin konstruksi.
+    "2026-11-ai-pm-use": [("ai_copilot", "project_manager", "use")],
     "2026-09-delete-master": [("projects", "project_manager", "delete"),
                               ("units", "project_manager", "delete"),
                               ("units", "project_manager", "create"),
