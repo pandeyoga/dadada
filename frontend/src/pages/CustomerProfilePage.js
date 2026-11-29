@@ -11,6 +11,7 @@ import EntityHeader from "@/components/patterns/EntityHeader";
 import TabPage from "@/components/patterns/TabPage";
 import StatusPill from "@/components/patterns/StatusPill";
 import MoneyText from "@/components/patterns/MoneyText";
+import { KprPrecheckButton } from "@/components/ai/ops/KprPrecheckDialog";
 import DocChecklist from "@/components/patterns/DocChecklist";
 import ContractPanel from "@/components/contracts/ContractPanel";
 import TimelineFeed from "@/components/patterns/TimelineFeed";
@@ -266,7 +267,12 @@ export default function CustomerProfilePage() {
           key: "dokumen", label: "Dokumen & Legal", icon: FileText,
           badge: honestBadge(panels.submissions,
             subs.filter((s) => s.status === "verified").length),
-          content: <DocChecklist entityType="customer" entityId={id} onChanged={load} />,
+          content: (
+            <div className="space-y-4">
+              <KprPrecheckButton customerId={id} />
+              <DocChecklist entityType="customer" entityId={id} onChanged={load} />
+            </div>
+          ),
         },
         {
           key: "terbit", label: "Dokumen Terbit", icon: FileOutput,

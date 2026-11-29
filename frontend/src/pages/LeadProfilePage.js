@@ -12,6 +12,7 @@ import AgingCell from "@/components/patterns/AgingCell";
 import StatusPill from "@/components/patterns/StatusPill";
 import DocChecklist from "@/components/patterns/DocChecklist";
 import IssuedDocsTab from "@/components/docs/IssuedDocsTab";
+import { KprPrecheckButton } from "@/components/ai/ops/KprPrecheckDialog";
 import LeadWaPanel from "@/components/sales/LeadWaPanel";
 import LeadSummaryTab from "@/components/leads/LeadSummaryTab";
 import EditLeadDialog from "@/components/leads/EditLeadDialog";
@@ -251,7 +252,12 @@ export default function LeadProfilePage() {
         {
           key: "dokumen", label: "Dokumen", icon: FileText,
           badge: honestBadge(panels.submissions, docCount),
-          content: <DocChecklist entityType="lead" entityId={id} onChanged={refresh} />,
+          content: (
+            <div className="space-y-4">
+              <KprPrecheckButton leadId={id} />
+              <DocChecklist entityType="lead" entityId={id} onChanged={refresh} />
+            </div>
+          ),
         },
         {
           key: "terbit", label: "Dokumen Terbit", icon: FileOutput,

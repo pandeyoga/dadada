@@ -7,7 +7,7 @@ import AiSidebar from "@/components/ai/AiSidebar";
 import AiChat from "@/components/ai/AiChat";
 import AiArtifactPanel from "@/components/ai/AiArtifactPanel";
 import {
-  getStatus, listConversations, createConversation, deleteConversation, friendlyError,
+  getStatus, getConversation, listConversations, createConversation, deleteConversation, friendlyError,
 } from "@/components/ai/aiApi";
 
 export function AiBanners({ status }) {
@@ -57,6 +57,12 @@ export default function AiCopilotPage() {
     try { setConvs((await listConversations(q)) || []); } catch { setConvs([]); }
   }, []);
 
+  const convParam = new URLSearchParams(location.search).get("c");
+  useEffect(() => {
+    if (!convParam) return;
+    getConversation(convParam).then((c) => { if (c) { setActiveId(c.id || convParam); setArtifact(null); } })
+      .catch((e) => toast.error(friendlyError(e, "Percakapan tidak ditemukan.")));
+  }, [convParam]);
   useEffect(() => {
     getStatus().then(setStatus).catch((e) => setStatusErr(friendlyError(e)));
   }, []);

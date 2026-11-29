@@ -19,6 +19,7 @@ import RabSummaryPanel from "@/components/boq/RabSummaryPanel";
 import HppUnitPanel from "@/components/boq/HppUnitPanel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { P80 } from "@/constants/testIds";
+import BudgetAlertsPanel from "@/components/ai/ops/BudgetAlertsPanel";
 import BudgetItemsPanel from "@/components/budget/BudgetItemsPanel";
 import RealizationPanel from "@/components/budget/RealizationPanel";
 import TargetPanel from "@/components/budget/TargetPanel";
@@ -251,6 +252,7 @@ export default function BoQPage() {
           key: "target", label: "Target & Budget", icon: Target,
           content: (
             <div className="space-y-6">
+              <BudgetAlertsPanel projectId={projectId} />
               {canTarget ? <TargetPanel projectId={projectId} /> : null}
               {canBudget ? (
                 <BudgetItemsPanel key={reloadKey} projectId={projectId}
