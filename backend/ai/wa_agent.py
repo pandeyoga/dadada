@@ -197,30 +197,68 @@ DOCS_ASK = ("Halo, kami bisa membantu memeriksa kelengkapan berkas KPR dari foto
             "dan disimpan bersama data Anda. Balas YA bila Anda setuju. Abaikan pesan ini bila tidak setuju; foto belum kami proses.")
 DOCS_WINDOW = timedelta(hours=24)
 DOCS_MAX = 10
+MEDIA = ("image", "document")
+# Sinyal berkas KPR pada keterangan/nama berkas; tanpa sinyal, foto (mis. foto keluhan) lewat pemilah biasa.
+KPR_HINT = re.compile(r"\b(kpr|berkas|dokumen|ktp|kk|kartu keluarga|npwp|slip|gaji|rekening|koran|sk kerja|"
+                      r"surat (keterangan )?kerja|nikah|siup|nib|persyaratan|syarat)\b", re.I)
+
+
+def _hinted(m: dict) -> bool:
+    return bool(KPR_HINT.search(str(m.get("body") or "")) or KPR_HINT.search(str((m.get("media") or {}).get("caption") or "")))
+
+
+async def _kpr_signal(org: str, conv: dict, msg: dict) -> bool:
+    """Foto/dokumen masuk ke alur berkas KPR hanya bila ada sinyalnya: keterangan/nama berkas (pesan ini atau pesan
+    masuk lain dalam 24 jam, mis. "ini berkas KPR saya" lalu beberapa foto tanpa keterangan), izin dokumen sedang
+    diminta, atau dalam 24 jam terakhir percakapan ini sudah berada di alur berkas KPR."""
+    if _hinted(msg):
+        return True
+    if (await consent.state(org, conv["contact_phone"])).get("pending_optin") == "documents":
+        return True
+    since = (datetime.now(timezone.utc) - DOCS_WINDOW).isoformat()
+    recent = await db.messages.find({"conversation_id": conv["id"], "direction": "in", "created_at": {"$gte": since}},
+                                    {"_id": 0, "body": 1, "media": 1}).sort("created_at", -1).limit(DOCS_MAX).to_list(DOCS_MAX)
+    if any(_hinted(m) for m in recent):
+        return True
+    return bool(await db.ai_kpr_prechecks.find_one({"org_id": org, "conversation_id": conv["id"], "created_at": {"$gte": since}},
+                                                   {"_id": 1})
+                or await db.ai_drafts.find_one({"conversation_id": conv["id"], "category": "berkas_kpr", "at": {"$gte": since}},
+                                               {"_id": 1}))
 
 
 async def _documents(org: str, conv: dict, job: dict, lead_id, simulated: bool) -> dict:
-    """Foto/dokumen masuk: tanpa opt-in -> draf minta izin (berkas tidak diproses); dengan opt-in -> pemeriksaan + draf kekurangan."""
+    """Foto/dokumen masuk: tanpa opt-in -> draf minta izin (berkas tidak diproses); dengan opt-in -> pemeriksaan + draf kekurangan.
+    Kiriman beruntun diringkas: hanya job dari berkas TERAKHIR yang memeriksa seluruh berkas 24 jam, dan berkas yang
+    semuanya sudah diperiksa tidak diperiksa ulang."""
     phone = conv["contact_phone"]
     cat = "berkas_kpr"
+    msg = await db.messages.find_one({"id": job.get("message_id")}, {"_id": 0, "created_at": 1}) or {}
+    if msg.get("created_at") and await db.messages.find_one(
+            {"conversation_id": conv["id"], "direction": "in", "mtype": {"$in": list(MEDIA)}, "media.file_id": {"$ne": None},
+             "created_at": {"$gt": msg["created_at"]}}, {"_id": 1}):
+        return {"status": "skipped", "category": cat, "reason": "berkas berikutnya menyusul; diperiksa bersama"}
     channel = await drafts.last_inbound_channel(conv["id"])
     if not (await consent.state(org, phone))["optins"]["documents"]:
         await consent.ask_optin(org, phone, "documents")
-        d = await drafts.create(org, conv, category=cat, mode="draft", text=DOCS_ASK, basis=[accuracy.TEMPLATE_BASIS],
+        text = (kpr_precheck.SIM_PREFIX if simulated else "") + DOCS_ASK
+        d = await drafts.create(org, conv, category=cat, mode="draft", text=text, basis=[accuracy.TEMPLATE_BASIS],
                                 flags=[], channel=channel, source_message_id=job.get("message_id"), simulated=simulated)
         await drafts.set_label(conv["id"], "draft_ready", triage.CATEGORY_INFO[cat][0])
         return {"status": "draft", "category": cat, "draft_id": d["id"], "pending_optin": "documents"}
     since = (datetime.now(timezone.utc) - DOCS_WINDOW).isoformat()
-    rows = await db.messages.find({"conversation_id": conv["id"], "direction": "in", "mtype": {"$in": ["image", "document"]},
+    rows = await db.messages.find({"conversation_id": conv["id"], "direction": "in", "mtype": {"$in": list(MEDIA)},
                                    "media.file_id": {"$ne": None}, "created_at": {"$gte": since}}, {"_id": 0, "media": 1}) \
         .sort("created_at", -1).limit(DOCS_MAX).to_list(DOCS_MAX)
     files = [{"file_id": r["media"]["file_id"], "content_type": r["media"].get("mime_type") or ""} for r in reversed(rows)]
+    last = (await kpr_precheck.history(org, conversation_id=conv["id"], limit=1) or [None])[0]
+    if last and {f["file_id"] for f in files} <= {d.get("file_id") for d in last.get("documents") or []}:
+        return {"status": "skipped", "category": cat, "reason": "berkas ini sudah diperiksa", "precheck_id": last["id"]}
     try:
         res = await kpr_precheck.run(org_id=org, files=files, profile="karyawan", lead_id=lead_id, source="wa",
                                      actor="ai-wa", conversation_id=conv["id"])
     except kpr_precheck.PrecheckError as e:
         return await _handoff(org, conv, cat, e.message)
-    d = await drafts.create(org, conv, category=cat, mode="draft", text=kpr_precheck.reply_text(res),
+    d = await drafts.create(org, conv, category=cat, mode="draft", text=kpr_precheck.reply_text(res, simulated=simulated),
                             basis=[accuracy.TEMPLATE_BASIS], flags=[], channel=channel,
                             source_message_id=job.get("message_id"), simulated=simulated)
     await drafts.set_label(conv["id"], "draft_ready", triage.CATEGORY_INFO[cat][0])
@@ -251,8 +289,9 @@ async def process_job(job: dict) -> dict:
         return {"status": "budget_stop"}
 
     lead_id = job.get("lead_id") or conv.get("lead_id")
-    if (msg.get("mtype") in ("image", "document") and (msg.get("media") or {}).get("file_id")
-            and await ss.get("ai.kpr_precheck_enabled", org_id=org)):
+    is_media = msg.get("mtype") in MEDIA and bool((msg.get("media") or {}).get("file_id"))
+    kpr_on = is_media and bool(await ss.get("ai.kpr_precheck_enabled", org_id=org))
+    if kpr_on and await _kpr_signal(org, conv, msg):
         return await _documents(org, conv, job, lead_id, simulated)
     pending = conv.get("ai_pending_verify")
     if pending and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
@@ -278,6 +317,8 @@ async def process_job(job: dict) -> dict:
         tri = await triage.classify(org, text, list(reversed(hist)))
 
     cat = tri["category"]
+    if kpr_on and cat == "berkas_kpr":  # pemilah mengenali foto ini sebagai berkas KPR
+        return await _documents(org, conv, job, lead_id, simulated)
     await insights.update(org, lead_id, tri, conv, simulated=simulated)
     if tri["sentiment"] == "negatif":  # sinyal negatif setelah balasan otomatis -> turunkan kategorinya
         await demote_after_negative(org, conv["id"])

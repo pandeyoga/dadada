@@ -37,6 +37,10 @@ INDEXES = [
     ("ai_photo_insights", [("org_id", 1), ("project_id", 1), ("phase_id", 1), ("created_at", -1)], {}),  # 2e
     ("ai_photo_insights", [("org_id", 1), ("log_id", 1)], {}),
     ("ai_photo_insights", [("org_id", 1), ("source_key", 1)], {}),
+    # 2d: riwayat cek berkas KPR per lead / pelanggan / percakapan WA
+    ("ai_kpr_prechecks", [("org_id", 1), ("lead_id", 1), ("created_at", -1)], {}),
+    ("ai_kpr_prechecks", [("org_id", 1), ("customer_id", 1), ("created_at", -1)], {}),
+    ("ai_kpr_prechecks", [("org_id", 1), ("conversation_id", 1), ("created_at", -1)], {}),
     ("complaints", [("ai_conversation_id", 1), ("created_at", -1)],  # tiket chat portal per percakapan (Tanya Estora)
      {"partialFilterExpression": {"kind": "pertanyaan_chat"}, "name": "ix_complaints_chat_conv"}),
 ]

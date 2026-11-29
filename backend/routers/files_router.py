@@ -19,6 +19,14 @@ from rbac import require_permission
 from security import get_current_user
 
 router = APIRouter(prefix="/files", tags=["files"])
+KPR_OWNER = "kpr_precheck"  # berkas asli cek KPR (KTP/KK): hanya untuk yang boleh melihat lead/pelanggannya
+
+
+async def _guard_kpr(rec: dict, user: dict) -> None:
+    if rec.get("owner_type") == KPR_OWNER:
+        from ai import kpr_precheck
+        if not await kpr_precheck.can_view_original(user, rec):
+            raise HTTPException(status_code=404, detail="File tidak ditemukan")
 
 
 @router.get("")
@@ -30,6 +38,12 @@ async def list_files(owner_type: str = None, owner_id: str = None, skip: int = 0
         q["owner_type"] = owner_type
     if owner_id:
         q["owner_id"] = owner_id
+    if owner_type == KPR_OWNER:
+        if not owner_id:
+            raise HTTPException(status_code=400, detail="owner_id wajib untuk berkas cek KPR")
+        await _guard_kpr({"owner_type": KPR_OWNER, "owner_id": owner_id, "org_id": q["org_id"]}, user)
+    elif not owner_type:
+        q["owner_type"] = {"$ne": KPR_OWNER}
     total = await db.files.count_documents(q)
     rows = await db.files.find(q, {"_id": 0, "data_b64": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     return {"data": serialize_doc(rows), "total": total}
@@ -121,6 +135,7 @@ async def file_meta(file_id: str, user: dict = Depends(require_permission("files
                                    "is_deleted": False}, {"_id": 0, "data_b64": 0})
     if not rec:
         raise HTTPException(status_code=404, detail="File tidak ditemukan")
+    await _guard_kpr(rec, user)
     return {"data": serialize_doc(rec)}
 
 
@@ -140,6 +155,7 @@ async def download_file(file_id: str, request: Request, auth: str = Query(None),
                                    "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(status_code=404, detail="File tidak ditemukan")
+    await _guard_kpr(rec, user)
     path, want_type = await storage.variant_source(rec, variant)
     try:
         data, ctype = await storage.get_file_bytes(path, rec.get("provider"))
