@@ -49,7 +49,7 @@ async def stats(org_id: str, category: str) -> dict:
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     rows = await db.ai_drafts.aggregate([
         {"$match": {"org_id": org_id, "category": category, "correct": {"$in": [True, False]}, "outcome_at": {"$gte": since},
-                    "basis": {"$ne": TEMPLATE_BASIS}, "simulated": {"$ne": True}}},  # hanya bukti dari mode live
+                    "basis": {"$ne": TEMPLATE_BASIS}, "flags": {"$ne": "pesan_suara"}, "simulated": {"$ne": True}}},  # hanya bukti dari mode live
         {"$group": {"_id": "$correct", "n": {"$sum": 1}}}]).to_list(2)
     n = {bool(r["_id"]): r["n"] for r in rows}
     total = n.get(True, 0) + n.get(False, 0)

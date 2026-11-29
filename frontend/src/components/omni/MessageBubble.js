@@ -27,7 +27,7 @@ function Media({ media }) {
   }
   if (media.type === "audio") {
     return url ? <audio data-testid={P94.msgMedia} controls src={url} className="mb-1 h-8 w-full" />
-      : <span data-testid={P94.msgMedia} className="mb-1 inline-flex items-center gap-1 text-xs opacity-80"><Mic className="h-3.5 w-3.5" /> Pesan suara</span>;
+      : <span data-testid={P94.msgMedia} className="mb-1 inline-flex items-center gap-1 text-xs opacity-80"><Mic className="h-3.5 w-3.5" /> Pesan suara — dengarkan di HP/WA Business</span>;
   }
   if (media.type === "location") {
     const href = `https://maps.google.com/?q=${media.latitude},${media.longitude}`;
