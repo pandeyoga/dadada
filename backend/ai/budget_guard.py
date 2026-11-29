@@ -2,7 +2,8 @@
 
 Angka dihitung kode lewat `budget_engine` (sumber yang sama dengan halaman anggaran); Claude hanya
 menulis penjelasan + saran dari angka itu (tanpa alat, effort `low`). Tidak pernah menulis ke
-`budget_items`/realisasi. Koleksi `ai_budget_alerts` berbagi nama dengan penanda peringatan biaya AI
+`budget_items`/realisasi. Aturan (a)/(b) memakai EKSPOSUR = realisasi + komitmen (seperti halaman anggaran),
+dan kedua angkanya ditampilkan. Koleksi `ai_budget_alerts` berbagi nama dengan penanda peringatan biaya AI
 bulanan (`ai/budget.py`, dokumen tanpa `rule`); semua kueri di sini memakai `rule` yang ada."""
 import json
 import logging
@@ -55,30 +56,38 @@ def _wib_date(iso: str):
 
 
 def weekly_figures(docs: list, today) -> tuple:
-    """(realisasi 7 hari terakhir, rata-rata mingguan 8 minggu sebelumnya) dari dokumen realisasi ber-tanggal."""
+    """(realisasi 7 hari terakhir, rata-rata mingguan sebelumnya) dari dokumen realisasi ber-tanggal. Pembagi = jumlah
+    minggu sejak dokumen ber-tanggal PERTAMA item (maks 8), supaya item muda tidak memicu "lonjakan" palsu."""
     last_from = today - timedelta(days=6)
     prior_from = last_from - timedelta(weeks=SPIKE_WEEKS)
     last7 = prior = 0
+    first = None
     for d in docs:
         if d.get("kind") != "realisasi":
             continue
         day = _wib_date(d.get("date"))
         if day is None:
             continue
+        first = day if first is None or day < first else first
         if last_from <= day <= today:
             last7 += d["amount"]
         elif prior_from <= day < last_from:
             prior += d["amount"]
-    return last7, prior / SPIKE_WEEKS
+    if first is None or first >= last_from:
+        return last7, 0
+    weeks = min(SPIKE_WEEKS, max(1, -(-(last_from - first).days // 7)))
+    return last7, prior / weeks
 
 
 def _template(rule: str, name: str, n: dict) -> tuple:
     """Penjelasan + saran bawaan (deterministik); dipakai bila Claude gagal / mode simulasi."""
     if rule == "over_rab":
-        return (f"Realisasi {name} {rp(n['realisasi'])} melewati RAB {rp(n['rab'])} ({n['pct']}%).",
+        return (f"Realisasi + komitmen {name} {rp(n['eksposur'])} (realisasi {rp(n['realisasi'])}, komitmen "
+                f"{rp(n['komitmen'])}) melewati RAB {rp(n['rab'])} ({n['pct']}%).",
                 "Tinjau penyebabnya dan ajukan revisi anggaran beralasan atau change order.")
     if rule == "near_exhausted":
-        return (f"Realisasi {name} sudah {n['pct']}% dari RAB, padahal progres fisik baru {n['progress_pct']}%.",
+        return (f"Realisasi + komitmen {name} sudah {n['pct']}% dari RAB (realisasi {rp(n['realisasi'])}, komitmen "
+                f"{rp(n['komitmen'])}), padahal progres fisik baru {n['progress_pct']}%.",
                 "Periksa apakah ada pembayaran di muka atau pemborosan sebelum biaya berikutnya disetujui.")
     if rule == "spike":
         return (f"Realisasi {name} 7 hari terakhir {rp(n['last7'])}, jauh di atas rata-rata mingguan {rp(n['weekly_avg'])}.",
@@ -96,13 +105,14 @@ def find_violations(project: dict, th: dict, today, progress: float) -> list:
         planned = be._i(it.get("planned"))
         if planned <= 0:
             continue
-        real = be._i(it["realized"])
-        pct = round(real / planned * 100, 1)
+        real, committed = be._i(it["realized"]), be._i(it.get("committed"))
+        exposure = real + committed  # sama dengan halaman anggaran
+        pct = round(exposure / planned * 100, 1)
         base = {"item_id": it["id"], "item_name": it.get("name") or it.get("code"), "category": it["category"]}
-        nums = {"rab": planned, "realisasi": real, "pct": pct}
-        if real > planned:
+        nums = {"rab": planned, "realisasi": real, "komitmen": committed, "eksposur": exposure, "pct": pct}
+        if exposure > planned:
             out.append({**base, "rule": "over_rab", "numbers": nums})
-        elif real >= th["near"] * planned and progress < th["lag"] * 100:
+        elif exposure >= th["near"] * planned and progress < th["lag"] * 100:
             out.append({**base, "rule": "near_exhausted", "numbers": {**nums, "progress_pct": round(progress, 1)}})
         last7, avg = weekly_figures(it["documents"], today)
         if avg > 0 and last7 > th["spike"] * avg:
@@ -165,9 +175,15 @@ async def scan_project(org_id: str, project_id: str) -> list:
     live = {(a.get("item_id") or f"cat:{a['category']}", a["rule"]) async for a in db.ai_budget_alerts.find(
         {"org_id": org_id, "project_id": project_id, "rule": {"$exists": True}, "status": {"$in": list(LIVE_STATUS)}},
         {"_id": 0, "item_id": 1, "category": 1, "rule": 1})}
+    closed = {}  # peringatan yang ditutup "Selesai": muncul lagi hanya bila angkanya berubah
+    async for a in db.ai_budget_alerts.find(
+            {"org_id": org_id, "project_id": project_id, "rule": {"$exists": True}, "status": "resolved"},
+            {"_id": 0, "item_id": 1, "category": 1, "rule": 1, "numbers": 1}).sort("created_at", 1):
+        closed[(a.get("item_id") or f"cat:{a['category']}", a["rule"])] = a.get("numbers")
     new = []
     for v in found:
-        if (v["item_id"] or f"cat:{v['category']}", v["rule"]) in live:
+        key = (v["item_id"] or f"cat:{v['category']}", v["rule"])
+        if key in live or closed.get(key) == v["numbers"]:  # masih terbuka / sudah ditutup dengan angka yang sama
             continue
         expl, sug = _template(v["rule"], v["item_name"] or v["category"], v["numbers"])
         new.append({"id": new_id(), "org_id": org_id, "project_id": project_id, "project_name": project.get("project_name"),
@@ -183,7 +199,7 @@ async def scan_project(org_id: str, project_id: str) -> list:
     from engine import create_notification
     body = "; ".join(f"{RULE_LABEL[a['rule']]}: {a.get('item_name') or a['category']}" for a in new)[:300]
     for email in await _recipients(org_id, project_id):
-        await create_notification(user_email=email, type="budget", related_entity_type="budget_item",
+        await create_notification(user_email=email, type="budget", related_entity_type="project",
                                   related_entity_id=project_id, org_id=org_id,
                                   title=f"{len(new)} peringatan anggaran baru: {project.get('project_name')}", body=body)
     return new
@@ -210,6 +226,8 @@ async def daily_tick() -> int:
                 if not await ai_ready(org, "budget_guard_enabled"):
                     continue
                 for pid in await db.budget_items.distinct("project_id", {"org_id": org}):
+                    if (await budget.budget_state(org))["state"] == "stop":
+                        break  # anggaran AI habis di tengah putaran: proyek berikutnya tidak memanggil Claude
                     try:
                         total += len(await scan_project(org, pid))
                     except Exception:  # noqa: BLE001

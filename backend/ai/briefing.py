@@ -8,7 +8,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 
-from ai import budget_guard, config, conversations
+from ai import budget, budget_guard, config, conversations
 from ai.budget_guard import WIB, rp
 from ai.tools import internal_api as api
 from core_utils import now_iso
@@ -18,6 +18,7 @@ logger = logging.getLogger("estora.ai.briefing")
 KINDS = ("pagi", "mingguan")
 TITLE = {"pagi": "Briefing pagi", "mingguan": "Laporan mingguan"}
 MAX_PROJECTS = 8
+MAX_TOKENS = 4000  # dibagi dengan adaptive thinking; narasi sendiri pendek
 SYSTEM = ("Anda menulis {judul} untuk staf perusahaan properti. Tulis 3 sampai 6 poin singkat dalam Bahasa "
           "Indonesia dari data JSON yang diberikan; sebut hal yang perlu perhatian lebih dulu. Gunakan HANYA angka "
           "yang ada pada data: jangan menambah, menghitung ulang, membulatkan, atau mengarang angka. Bagian yang "
@@ -119,12 +120,14 @@ async def _narrate(org_id: str, kind: str, facts: dict) -> str:
         s = await config.get_ai_settings(org_id)
         res = await (await get_claude(org_id)).turn(
             model=s["model_main"], system=[{"type": "text", "text": SYSTEM.format(judul=TITLE[kind].lower())}],
-            tools=[], effort="low", max_tokens=1200,
+            tools=[], effort="low", max_tokens=MAX_TOKENS,
             messages=[{"role": "user", "content": [{"type": "text", "text": json.dumps(facts, ensure_ascii=False)}]}],
             on_text=None, context={"purpose": "briefing", "kind": kind, "org_id": org_id})
         text = "\n".join(b.get("text", "") for b in res["content"] if b.get("type") == "text").strip()
-        if text:
+        if text and res.get("stop_reason") == "end_turn":  # terpotong (max_tokens) / ditolak -> pakai ringkasan angka
             return text
+        if text:
+            logger.warning("Narasi briefing berhenti (%s); memakai ringkasan angka", res.get("stop_reason"))
     except Exception:  # noqa: BLE001
         logger.warning("Narasi briefing gagal; memakai ringkasan angka", exc_info=True)
     return "Narasi AI tidak tersedia saat ini. Berikut angka dari sistem:\n" + facts_text(facts)
@@ -172,21 +175,29 @@ async def run_for_user(user: dict, *, kind: str) -> dict:
     narrative = await _narrate(org, kind, facts)
     date = datetime.now(WIB).strftime("%d-%m-%Y")
     conv = await conversations.create(org, user["id"], role="copilot", channel="web", title=f"{TITLE[kind]} {date}")
-    await db.ai_conversations.update_one({"id": conv["id"]}, {"$set": {"briefing": {"kind": kind, "date": datetime.now(WIB).date().isoformat()}}})
-    head = f"{TITLE[kind]} {facts['periode']} (angka dari sistem):\n{facts_text(facts)}"
-    await conversations.append(conv["id"], {"role": "user", "content": [{"type": "text", "text": head}],
-                                            "facts": facts, "meta": {"kind": "briefing_facts", "briefing": kind}})
-    if kind == "mingguan":
-        from ai import reports
-        art = await reports.build_report(org_id=org, conversation_id=conv["id"], created_by=user["id"],
-                                         spec=report_spec(facts, narrative))
-        tid = "toolu_briefing_" + art["id"][:12]
-        await conversations.append(conv["id"], {"role": "assistant", "content": [
-            {"type": "tool_use", "id": tid, "name": "buat_laporan", "input": art["spec"]}]})
-        await conversations.append(conv["id"], {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": tid, "content": json.dumps(
-                {"ok": True, "data": {"artifact_id": art["id"]}, "summary": f"Laporan '{art['title']}' dibuat"})}]})
-    await conversations.append(conv["id"], {"role": "assistant", "content": [{"type": "text", "text": narrative}]})
+    try:  # gagal di tengah -> percakapan setengah jadi dihapus supaya dedup harian tidak menghalangi pengulangan
+        head = f"{TITLE[kind]} {facts['periode']} (angka dari sistem):\n{facts_text(facts)}"
+        await conversations.append(conv["id"], {"role": "user", "content": [{"type": "text", "text": head}],
+                                                "facts": facts, "meta": {"kind": "briefing_facts", "briefing": kind}})
+        text, art_ids = narrative, []
+        if kind == "mingguan":  # laporan = teks + RUJUKAN artefak (tanpa pasangan tool_use/tool_result sintetis)
+            try:
+                from ai import reports
+                art = await reports.build_report(org_id=org, conversation_id=conv["id"], created_by=user["id"],
+                                                 spec=report_spec(facts, narrative))
+                art_ids = [art["id"]]
+                text += f"\n\nLaporan '{art['title']}' terlampir (unduh PDF/Excel)."
+            except Exception:  # noqa: BLE001 — narasi & angka tetap dikirim tanpa berkas
+                logger.exception("Berkas laporan mingguan gagal dibuat")
+                text += "\n\nBerkas laporan PDF/Excel gagal dibuat; angka di atas tetap berlaku."
+        await conversations.append(conv["id"], {"role": "assistant", "content": [{"type": "text", "text": text}],
+                                                "artifact_ids": art_ids})
+        await db.ai_conversations.update_one({"id": conv["id"]}, {"$set": {"briefing": {
+            "kind": kind, "date": datetime.now(WIB).date().isoformat()}}})
+    except Exception:
+        await db.ai_messages.delete_many({"conversation_id": conv["id"]})
+        await db.ai_conversations.delete_one({"id": conv["id"]})
+        raise
     from engine import create_notification
     link = f"/ai?c={conv['id']}"
     n = await create_notification(user_email=user["email"], type="ai_briefing", related_entity_type="ai_conversation",
@@ -209,6 +220,13 @@ async def recipients(org_id: str) -> list:
     return out
 
 
+async def already_today(org: str, owner_id: str, kind: str, today: str = None):
+    """Briefing jenis ini untuk penerima ini sudah ada hari ini (WIB)? Bidang bertitik -> memakai indeks briefing."""
+    return await db.ai_conversations.find_one(
+        {"org_id": org, "owner_id": owner_id, "briefing.kind": kind,
+         "briefing.date": today or datetime.now(WIB).date().isoformat()}, {"_id": 0, "id": 1})
+
+
 async def _tick(kind: str, flag: str) -> int:
     done = 0
     try:
@@ -219,9 +237,10 @@ async def _tick(kind: str, flag: str) -> int:
                 today = datetime.now(WIB).date().isoformat()
                 for u in await recipients(org):
                     try:
-                        if await db.ai_conversations.find_one(
-                                {"org_id": org, "owner_id": u["id"], "briefing": {"kind": kind, "date": today}}, {"_id": 1}):
+                        if await already_today(org, u["id"], kind, today):
                             continue  # sudah dibuat hari ini (mis. job terpicu ulang)
+                        if (await budget.budget_state(org))["state"] == "stop":
+                            break  # anggaran habis di tengah putaran: penerima berikutnya tidak memanggil Claude
                         await run_for_user(u, kind=kind)
                         done += 1
                     except Exception:  # noqa: BLE001

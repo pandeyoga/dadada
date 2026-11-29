@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import settings_store as ss
 from ai import briefing, budget, config
 from core_utils import now_iso
 from db import db, ORG_ID
@@ -20,13 +21,23 @@ class RunIn(BaseModel):
     kind: Literal["pagi", "mingguan"]
 
 
+FLAG = {"pagi": "ai.briefing_enabled", "mingguan": "ai.weekly_report_enabled"}
+
+
 @router.post("/briefing/run-now")
 async def run_now(body: RunIn, user: dict = Depends(_use)):
+    """Buat briefing sekarang untuk diri sendiri: hanya bila fiturnya menyala; satu per jenis per hari (WIB) —
+    panggilan berikutnya mengembalikan percakapan yang sudah ada (tanpa memanggil Claude lagi)."""
     org = user.get("org_id", ORG_ID)
+    if not await ss.get(FLAG[body.kind], org_id=org):
+        raise HTTPException(409, "Fitur briefing ini belum diaktifkan di Pengaturan AI.")
     if (await config.get_ai_settings(org))["effective_mode"] == "off":
         raise HTTPException(409, "Estora AI sedang nonaktif.")
     if (await budget.budget_state(org))["state"] == "stop":
         raise HTTPException(409, "Anggaran AI bulan ini sudah habis.")
+    done = await briefing.already_today(org, user["id"], body.kind)
+    if done:
+        return {"data": {"conversation_id": done["id"], "existing": True}}
     return {"data": await briefing.run_for_user(user, kind=body.kind)}
 
 

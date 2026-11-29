@@ -47,6 +47,10 @@ async def ui_messages(raw: list) -> list:
             out.append(cur)
         if m["role"] == "assistant":
             cur["id"] = m["id"]
+            for aid in m.get("artifact_ids") or []:  # rujukan artefak tanpa tool_use (laporan mingguan 2b)
+                art = await db.ai_artifacts.find_one({"id": aid}, {"_id": 0})
+                if art:
+                    cur["artifacts"].append(artifact_view(art))
             for b in blocks:
                 if b.get("type") == "text" and b.get("text"):
                     cur["text"] += ("\n\n" if cur["text"] else "") + b["text"]

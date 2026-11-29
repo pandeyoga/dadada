@@ -40,7 +40,7 @@ async def _project_with_items(name: str) -> str:
         return iid
     await item("Alpha", 1_000_000, [(1_200_000, 0)])                       # lewat RAB (+ kategori lewat RAB)
     await item("Beta", 1_000_000, [(920_000, 0)])                          # 92%, progres fisik 50%
-    await item("Gamma", 100_000_000, [(8_000_000, 30), (5_000_000, 0)])    # 7 hari 5jt > 3x rata-rata mingguan 1jt
+    await item("Gamma", 100_000_000, [(8_000_000, 60), (5_000_000, 0)])    # 7 hari 5jt > 3x rata-rata mingguan 1jt (8 minggu)
     return pid
 
 
