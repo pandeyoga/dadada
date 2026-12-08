@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Estora logo motion</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+body.grad{background:linear-gradient(135deg,#00454D 0%,#006284 100%)}
+body.grad::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 45%,rgba(32,159,89,.16),transparent 70%)}
+#stage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--tg)}
+#lockup{position:relative;display:flex;align-items:center;gap:var(--lg);flex-direction:var(--dir)}
+.part{position:relative;display:block}
+.part img{display:block;width:100%;height:100%}
+.sweep{position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.85) 50%,transparent 65%);background-size:420px 100%;background-repeat:no-repeat;-webkit-mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center}
+#mark{width:var(--mw);height:var(--mw)}
+#word{width:var(--ww);height:calc(var(--ww)*182/739)}
+#tag{font:500 var(--ts) 'Space Grotesk','Inter',sans-serif;letter-spacing:.14em;color:#fff;text-transform:lowercase;white-space:nowrap;opacity:0}
+#fade{position:absolute;inset:0;background:#00454D;opacity:0;display:none}
+body.grad #fade{display:block}
+</style></head><body>
+<div id="stage"><div id="lockup">
+ <div class="part" id="mark"><img src="assets/estora_mark.png"><div class="sweep" style="-webkit-mask-image:url(assets/estora_mark.png)"></div></div>
+ <div class="part" id="word"><img src="assets/estora_wordmark_white.png"><div class="sweep" style="-webkit-mask-image:url(assets/estora_wordmark_white.png)"></div></div>
+</div><div id="tag">a better way to live</div></div>
+<div id="fade"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const MODE=q.get('mode')||'intro', W=+q.get('w')||1920, H=+q.get('h')||1080;
+document.body.classList.toggle('grad',q.get('bg')!=='alpha');
+const port=H>W, r=document.documentElement.style;
+if(port){r.setProperty('--dir','column');r.setProperty('--lg','40px');r.setProperty('--tg','70px');r.setProperty('--mw','300px');r.setProperty('--ww','760px');r.setProperty('--ts','38px')}
+else{r.setProperty('--dir','row');r.setProperty('--lg','36px');r.setProperty('--tg','64px');r.setProperty('--mw','230px');r.setProperty('--ww','560px');r.setProperty('--ts','40px')}
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const prog=(t,a,b)=>clamp((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3);
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const back=x=>{const c=2.2;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const mark=$('mark'),word=$('word'),tag=$('tag'),lock=$('lockup'),fade=$('fade');
+const sweeps=[...document.querySelectorAll('.sweep')];
+function setT(t){
+  const intro=MODE==='intro';
+  // mark
+  let m,mo,wp,wo,wx,tp,to,ty,ls=1,swA,swB,out=0;
+  if(intro){
+    const p=prog(t,.25,1.15); m=p===0?0:back(p); mo=clamp(p*4);
+    wp=eo(prog(t,.85,1.6)); wo=wp; wx=(1-wp)*-70;
+    tp=eo(prog(t,1.75,2.55)); to=tp; ty=(1-tp)*18;
+    swA=2.7;swB=3.7;
+  } else {
+    const p=eo(prog(t,0,1.1)); m=.92+.08*p; mo=clamp(prog(t,0,.6));
+    wp=eo(prog(t,.15,1.1)); wo=wp; wx=(1-wp)*-24;
+    tp=eo(prog(t,.7,1.5)); to=tp; ty=(1-tp)*12;
+    ls=1+.02*(1-eo(prog(t,0,3.6)));
+    swA=2.0;swB=3.0; out=eio(prog(t,3.9,5.0));
+  }
+  const pulse=intro?Math.sin(Math.PI*prog(t,.4,2.2)):.5;
+  const gl=.35+.65*pulse;
+  mark.style.transform=`scale(${m})`; mark.style.opacity=mo;
+  mark.style.filter=`drop-shadow(0 0 ${30+50*gl}px rgba(32,159,89,${.35+.4*gl}))`;
+  word.style.opacity=wo; word.style.transform=`translateX(${wx}px)`;
+  tag.style.opacity=to; tag.style.transform=`translateY(${ty}px)`;
+  $('stage').style.transform=`scale(${ls})`;
+  $('stage').style.opacity=1-out;
+  fade.style.opacity=out;
+  const sp=eio(prog(t,swA,swB)); const lw=lock.offsetWidth;
+  const sx=-250+sp*(lw+500);
+  sweeps.forEach(s=>{const par=s.parentElement; s.style.opacity=(sp>0&&sp<1)?1:0;
+    s.style.backgroundPositionX=(sx-par.offsetLeft-210)+'px';});
+}
+window.setT=setT; setT(0);
+</script></body></html>
