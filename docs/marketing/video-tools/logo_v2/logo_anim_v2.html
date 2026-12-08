@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Estora logo v2</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  body.bg { background: radial-gradient(120% 90% at 30% 20%, #00545E 0%, #00454D 45%, #003B43 100%); }
+  svg { display: block; }
+  .tag { font-family: "Inter", "Inter Display", sans-serif; font-weight: 500; }
+</style>
+</head>
+<body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// Animasi logo Estora v2 (vektor). Parameter URL: w, h, variant=white|teal, bg=0|1, kind=intro|outro.
+// window.renderAt(t) menggambar frame pada detik t (deterministik, untuk dirender per-frame).
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 1080), H = +(q.get('h') || 1440);
+const VARIANT = q.get('variant') || 'white';
+const KIND = q.get('kind') || 'intro';
+if (q.get('bg') === '1') document.body.classList.add('bg');
+const WORD_FILL = VARIANT === 'white' ? '#FFFFFF' : '#0B4D52';
+const TAG_FILL = VARIANT === 'white' ? 'rgba(255,255,255,0.92)' : '#0B4D52';
+const NS = 'http://www.w3.org/2000/svg';
+const el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+
+window.setup = async function (paths) {
+  const svg = document.getElementById('stage');
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const portrait = H >= W;
+  // --- ukuran lockup (tumpuk: mark, estora, tagline) ---
+  const wordW = portrait ? W * 0.70 : W * 0.36;
+  const wordH = wordW * paths.word.h / paths.word.w;
+  const markH = wordH * 1.62;
+  const markW = markH * paths.mark.w / paths.mark.h;
+  const gapMW = wordH * 0.30;           // mark → estora
+  const gapWT = wordH * 0.20;           // estora → tagline (rapat)
+  // tagline: lebar = lebar "estora"
+  const defs = el('defs', {}, svg);
+  const probe = el('text', { class: 'tag', 'font-size': 100, x: 0, y: -1000, 'letter-spacing': '0.04em' }, svg);
+  probe.textContent = 'a better way to live';
+  await document.fonts.ready;
+  let fs = 100;
+  for (let i = 0; i < 4; i++) { const tw = probe.getComputedTextLength(); fs = fs * wordW / tw; probe.setAttribute('font-size', fs); }
+  const tagH = fs * 0.78;
+  probe.remove();
+  const totalH = markH + gapMW + wordH + gapWT + tagH;
+  const top = (H - totalH) / 2;
+  const cx = W / 2;
+  const markX = cx - markW / 2, markY = top;
+  const wordX = cx - wordW / 2, wordY = markY + markH + gapMW;
+  const tagBase = wordY + wordH + gapWT + tagH;
+  const sM = markH / paths.mark.h, sW = wordW / paths.word.w;
+
+  // --- defs: gradasi, bayangan, highlight, kilau, mask wipe ---
+  const mg = el('linearGradient', { id: 'markGrad', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
+  [['0', '#58B841'], ['0.30', '#2DA54F'], ['0.55', '#049079'], ['0.80', '#007A86'], ['1', '#00638A']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, mg));
+  const hi = el('linearGradient', { id: 'markHi', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  [['0', 'rgba(255,255,255,0.26)'], ['0.42', 'rgba(255,255,255,0.05)'], ['0.62', 'rgba(255,255,255,0)'], ['1', 'rgba(0,35,45,0.16)']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hi));
+  const sh = el('filter', { id: 'shadow', x: '-30%', y: '-30%', width: '160%', height: '170%' }, defs);
+  window._shadow = el('feDropShadow', { dx: 0, dy: markH * 0.035, stdDeviation: markH * 0.045, 'flood-color': '#00222A', 'flood-opacity': 0.0 }, sh);
+  const bl = el('filter', { id: 'blurIn', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
+  window._blur = el('feGaussianBlur', { stdDeviation: 0 }, bl);
+  const glowG = el('radialGradient', { id: 'glowG' }, defs);
+  [['0', 'rgba(28,170,120,1)'], ['0.45', 'rgba(16,140,125,0.45)'], ['1', 'rgba(0,100,120,0)']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, glowG));
+  // kilau specular: pita lembut, sedikit kehijauan, tepi memudar
+  const sg = el('linearGradient', { id: 'sheenG', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+  [['0', 'rgba(255,255,255,0)'], ['0.30', 'rgba(220,255,240,0.10)'], ['0.47', 'rgba(240,255,248,0.55)'], ['0.50', 'rgba(255,255,255,0.80)'], ['0.53', 'rgba(240,255,248,0.55)'], ['0.70', 'rgba(220,255,240,0.10)'], ['1', 'rgba(255,255,255,0)']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, sg));
+  const cm = el('clipPath', { id: 'clipMark' }, defs);
+  el('path', { d: paths.mark.d, transform: `translate(${markX},${markY}) scale(${sM})` }, cm);
+  const cw = el('clipPath', { id: 'clipWord' }, defs);
+  el('path', { d: paths.word.d, transform: `translate(${wordX},${wordY}) scale(${sW})` }, cw);
+  const wipe = el('linearGradient', { id: 'wipe', x1: 0, y1: 0, x2: 1, y2: 0, gradientUnits: 'objectBoundingBox' }, defs);
+  window._w0 = el('stop', { offset: 0, 'stop-color': '#fff' }, wipe);
+  window._w1 = el('stop', { offset: 0, 'stop-color': '#000' }, wipe);
+  const wm = el('mask', { id: 'wordMask', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H }, defs);
+  el('rect', { x: wordX - 20, y: wordY - 20, width: wordW + 40, height: wordH + 40, fill: 'url(#wipe)' }, wm);
+
+  // --- lapisan ---
+  const root = el('g', { style: 'isolation:isolate' }, svg);
+  window._glow = el('ellipse', { cx: cx, cy: markY + markH * 0.52, rx: markW * 1.05, ry: markH * 0.95, fill: 'url(#glowG)', opacity: 0 }, root);
+  window._markWrap = el('g', {}, root);
+  const markInner = el('g', { filter: 'url(#shadow)' }, window._markWrap);
+  const markBlur = el('g', { filter: 'url(#blurIn)' }, markInner);
+  el('path', { d: paths.mark.d, transform: `translate(${markX},${markY}) scale(${sM})`, fill: 'url(#markGrad)' }, markBlur);
+  el('rect', { x: markX, y: markY, width: markW, height: markH, fill: 'url(#markHi)', 'clip-path': 'url(#clipMark)' }, markBlur);
+  // kilau di mark (overlay = mencerahkan warna, bukan mengecat putih)
+  const sheenMark = el('g', { 'clip-path': 'url(#clipMark)', style: 'mix-blend-mode:overlay' }, window._markWrap);
+  const sheenMark2 = el('g', { 'clip-path': 'url(#clipMark)', style: 'mix-blend-mode:screen', opacity: 0.35 }, window._markWrap);
+  const bandW = wordW * 0.42, bandH = H * 1.2;
+  window._bands = [sheenMark, sheenMark2].map(g => el('rect', { x: 0, y: -H * 0.1, width: bandW, height: bandH, fill: 'url(#sheenG)' }, g));
+  // wordmark
+  window._wordWrap = el('g', { mask: 'url(#wordMask)' }, root);
+  el('path', { d: paths.word.d, transform: `translate(${wordX},${wordY}) scale(${sW})`, fill: WORD_FILL }, window._wordWrap);
+  if (VARIANT !== 'white') {  // tulisan putih tidak perlu kilau (putih tetap putih); varian teal diberi kilau overlay
+    const sheenWord = el('g', { 'clip-path': 'url(#clipWord)', style: 'mix-blend-mode:overlay', opacity: 0.9 }, window._wordWrap);
+    window._bands.push(el('rect', { x: 0, y: -H * 0.1, width: bandW, height: bandH, fill: 'url(#sheenG)' }, sheenWord));
+  }
+  // tagline (lebar = "estora")
+  window._tag = el('text', { class: 'tag', x: cx, y: tagBase, 'text-anchor': 'middle', 'font-size': fs, 'letter-spacing': '0.04em', fill: TAG_FILL, opacity: 0 }, root);
+  window._tag.textContent = 'a better way to live';
+  window._geo = { cx, markX, markY, markW, markH, wordX, wordY, wordW, wordH, tagBase, bandW, lockLeft: wordX - bandW, lockRight: wordX + wordW + bandW };
+};
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
+const easeOutBack = (x, s = 1.25) => 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2);
+
+window.renderAt = function (t) {
+  const g = window._geo;
+  const out = KIND === 'outro';
+  // outro: lockup sudah terbentuk lebih cepat, lalu memudar di akhir
+  const T = out ? t + 1.2 : t;
+  // mark
+  const pm = prog(T, 0.15, 1.05);
+  const sc = 0.90 + 0.10 * easeOutBack(pm, 1.1);
+  const op = easeOutCubic(prog(T, 0.15, 0.75));
+  window._markWrap.setAttribute('transform', `translate(${g.cx},${g.markY + g.markH / 2}) scale(${sc}) translate(${-g.cx},${-(g.markY + g.markH / 2)})`);
+  window._markWrap.setAttribute('opacity', op);
+  window._blur.setAttribute('stdDeviation', (1 - easeOutCubic(prog(T, 0.15, 0.85))) * g.markH * 0.035);
+  window._shadow.setAttribute('flood-opacity', 0.30 * op);
+  // glow halus (bukan terang)
+  const gl = 0.16 * easeOutCubic(prog(T, 0.3, 1.2)) - 0.06 * easeInOutSine(prog(T, 1.2, 2.2));
+  window._glow.setAttribute('opacity', Math.max(0, gl));
+  // estora: wipe lembut dari kiri + naik sedikit
+  const pw = easeOutCubic(prog(T, 0.75, 1.6));
+  window._w0.setAttribute('offset', clamp(pw * 1.25 - 0.15));
+  window._w1.setAttribute('offset', clamp(pw * 1.25 + 0.05));
+  window._wordWrap.setAttribute('transform', `translate(0,${(1 - pw) * g.wordH * 0.10})`);
+  // tagline
+  const pt = easeOutCubic(prog(T, 1.35, 2.05));
+  window._tag.setAttribute('opacity', pt);
+  window._tag.setAttribute('y', g.tagBase + (1 - pt) * g.wordH * 0.07);
+  // kilau specular menyapu diagonal
+  const ps = easeInOutSine(prog(T, 2.3, 3.4));
+  const x = g.lockLeft + (g.lockRight - g.lockLeft) * ps - g.bandW / 2;
+  for (const b of window._bands) b.setAttribute('transform', `translate(${x},0) rotate(18 ${g.bandW / 2} ${g.markY + g.markH})`);
+  for (const b of window._bands) b.setAttribute('visibility', ps > 0 && ps < 1 ? 'visible' : 'hidden');
+  // outro: pudar di 1 detik terakhir
+  const fade = out ? 1 - easeInOutSine(prog(t, 4.0, 5.0)) : 1;
+  document.getElementById('stage').style.opacity = fade;
+};
+</script>
+</body>
+</html>
