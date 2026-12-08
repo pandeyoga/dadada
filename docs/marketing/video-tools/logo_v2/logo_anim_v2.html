@@ -19,7 +19,10 @@ const q = new URLSearchParams(location.search);
 const W = +(q.get('w') || 1080), H = +(q.get('h') || 1440);
 const VARIANT = q.get('variant') || 'white';
 const KIND = q.get('kind') || 'intro';
-if (q.get('bg') === '1') document.body.classList.add('bg');
+const BG = q.get('bg') || '0';
+if (BG === '1') document.body.classList.add('bg');
+else if (/^[0-9a-fA-F]{6}$/.test(BG)) document.body.style.background = '#' + BG;  // latar solid untuk Chroma Key
+const KEYSAFE = /^[0-9a-fA-F]{6}$/.test(BG);  // tanpa bayangan agar tepi bersih saat di-key
 const WORD_FILL = VARIANT === 'white' ? '#FFFFFF' : '#0B4D52';
 const TAG_FILL = VARIANT === 'white' ? 'rgba(255,255,255,0.92)' : '#0B4D52';
 const NS = 'http://www.w3.org/2000/svg';
@@ -122,7 +125,7 @@ window.renderAt = function (t) {
   window._markWrap.setAttribute('transform', `translate(${g.cx},${g.markY + g.markH / 2}) scale(${sc}) translate(${-g.cx},${-(g.markY + g.markH / 2)})`);
   window._markWrap.setAttribute('opacity', op);
   window._blur.setAttribute('stdDeviation', (1 - easeOutCubic(prog(T, 0.15, 0.85))) * g.markH * 0.035);
-  window._shadow.setAttribute('flood-opacity', 0.30 * op);
+  window._shadow.setAttribute('flood-opacity', KEYSAFE ? 0 : 0.30 * op);
   // estora: wipe lembut dari kiri + naik sedikit
   const pw = easeOutCubic(prog(T, 0.75, 1.6));
   // mask 1.7× lebar tulisan, mulai 0.35× di kiri: posisi huruf = 0.206..0.794 dalam gradien

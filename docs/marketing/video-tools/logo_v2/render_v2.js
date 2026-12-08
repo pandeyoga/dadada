@@ -13,7 +13,7 @@ const fs = require('fs'); const path = require('path');
   const times = timesArg ? timesArg.split(',').map(Number) : Array.from({ length: Math.round(+dur * fps) }, (_, i) => i / fps);
   for (let i = 0; i < times.length; i++) {
     await page.evaluate((t) => window.renderAt(t), times[i]);
-    await page.screenshot({ path: path.join(outDir, `f${String(i).padStart(4, '0')}.png`), omitBackground: bg !== '1' });
+    await page.screenshot({ path: path.join(outDir, `f${String(i).padStart(4, '0')}.png`), omitBackground: bg === '0' });
   }
   await browser.close();
   console.log('frames', times.length);

@@ -58,19 +58,19 @@ def shadow_under(canvas, box, radius, blur=34, dy=22, alpha=130):
     canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur)))
 
 
-def device(kind, in_w, in_h):
+def device(kind, in_w, in_h, shadow=True):
     """Return (frame.png, mask.png, screen_x, screen_y, screen_w, screen_h)."""
     if kind == "mobile":
         sw, sh, bez, rs, rb = 576, 1248, 10, 46, 56
         bx, by = (W - sw - 2 * bez) // 2, 112
-        key = f"mobile_{sw}x{sh}"
+        key = f"mobile_{sw}x{sh}" + ("" if shadow else "_ns")
     else:
         sw = 1000
         sh = max(420, min(880, round(sw * in_h / in_w)))
         sh -= sh % 2
         top = 46
         bx, by = (W - sw) // 2, (H - (sh + top)) // 2 + 10
-        key = f"desktop_{sw}x{sh}"
+        key = f"desktop_{sw}x{sh}" + ("" if shadow else "_ns")
     fp, mp = os.path.join(ASSETS, key + "_frame.png"), os.path.join(ASSETS, key + "_mask.png")
     if kind == "mobile":
         sx, sy = bx + bez, by + bez
@@ -81,7 +81,8 @@ def device(kind, in_w, in_h):
         fr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         if kind == "mobile":
             bw, bh = sw + 2 * bez, sh + 2 * bez
-            shadow_under(fr, (bx, by, bx + bw, by + bh), rb)
+            if shadow:
+                shadow_under(fr, (bx, by, bx + bw, by + bh), rb)
             body = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
             # outer metal rim + dark bezel
             body.paste(Image.new("RGBA", (bw, bh), (58, 66, 72, 255)), (0, 0), rrect_mask(bw, bh, rb))
@@ -99,7 +100,8 @@ def device(kind, in_w, in_h):
             mask.paste(hole, (0, 0))
         else:
             tw, th, r = sw, sh + top, 18
-            shadow_under(fr, (bx, by, bx + tw, by + th), r)
+            if shadow:
+                shadow_under(fr, (bx, by, bx + tw, by + th), r)
             win = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
             bar = Image.new("RGBA", (tw, th), (30, 38, 44, 255))
             d = ImageDraw.Draw(bar)
@@ -131,7 +133,7 @@ def wrap(draw, text, fnt, maxw):
 
 
 def labels(label, sub, kind, pill_y, sub_y, solid=False):
-    key = hashlib.md5(json.dumps([label, sub, kind, pill_y, sub_y, solid]).encode()).hexdigest()[:10]
+    key = hashlib.md5(json.dumps([label, sub, kind, pill_y, sub_y, solid, 'opaque-v2']).encode()).hexdigest()[:10]
     p = os.path.join(ASSETS, f"label_{key}.png")
     if os.path.exists(p):
         return p
@@ -143,9 +145,9 @@ def labels(label, sub, kind, pill_y, sub_y, solid=False):
     ph, padx, dot = 56, 30, 14
     pw = int(min(W - 80, tw + padx * 2 + dot + 16))
     px, py = (W - pw) // 2, pill_y
-    pill_fill = (0, 69, 77, 225) if solid else (255, 255, 255, 40)  # solid: terbaca di atas latar video apa pun
+    pill_fill = (0, 69, 77, 255) if solid else (255, 255, 255, 40)  # solid & opak: terbaca di atas video & aman untuk Chroma Key
     d.rounded_rectangle([px * SS, py * SS, (px + pw) * SS, (py + ph) * SS], ph // 2 * SS,
-                        fill=pill_fill, outline=(255, 255, 255, 90), width=2 * SS)
+                        fill=pill_fill, outline=(255, 255, 255, 255) if solid else (255, 255, 255, 90), width=2 * SS)
     cy = py + ph / 2
     dx = px + padx - 2 + dot / 2
     d.ellipse([(dx - dot / 2) * SS, (cy - dot / 2) * SS, (dx + dot / 2) * SS, (cy + dot / 2) * SS], fill=GREEN + (255,))
@@ -155,7 +157,7 @@ def labels(label, sub, kind, pill_y, sub_y, solid=False):
         if solid:  # pil kecil gelap di belakang keterangan bawah
             sw_ = d.textlength(sub, font=f2) / SS + 36
             d.rounded_rectangle([(W / 2 - sw_ / 2) * SS, (sub_y - 20) * SS, (W / 2 + sw_ / 2) * SS, (sub_y + 20) * SS],
-                                20 * SS, fill=(0, 69, 77, 200))
+                                20 * SS, fill=(0, 69, 77, 255))
         d.text((W // 2 * SS, sub_y * SS), sub, font=f2,
                fill=(255, 255, 255, 235 if solid else 200), anchor="mm")
     big.resize((W, H), Image.LANCZOS).save(p)
@@ -191,6 +193,8 @@ def main():
     ap.add_argument("raw"); ap.add_argument("out")
     ap.add_argument("--kind", choices=["mobile", "desktop"], required=True)
     ap.add_argument("--label", required=True); ap.add_argument("--sub", default="")
+    ap.add_argument("--key-color", default="",
+                    help="latar warna solid untuk Chroma Key (mis. FF00FF), tanpa bayangan; keluaran .mp4")
     ap.add_argument("--transparent", action="store_true",
                     help="latar transparan: keluaran .webm VP9 dengan alpha (bingkai + label tetap ada)")
     a = ap.parse_args()
@@ -199,12 +203,12 @@ def main():
     bgp = os.path.join(ASSETS, "bg.png")
     if not os.path.exists(bgp):
         background(bgp)
-    fp, mp, sx, sy, sw, sh = device(a.kind, iw, ih)
+    fp, mp, sx, sy, sw, sh = device(a.kind, iw, ih, shadow=not a.key_color)
     if a.kind == "mobile":
         pill_y, sub_y = 34, H - 30
     else:
         pill_y, sub_y = sy - 46 - 90, sy + sh + 56
-    lp = labels(a.label, a.sub, a.kind, pill_y, sub_y, solid=a.transparent)
+    lp = labels(a.label, a.sub, a.kind, pill_y, sub_y, solid=a.transparent or bool(a.key_color))
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     fmt = "rgb" if a.transparent else "auto"
     final = "format=yuva420p" if a.transparent else "format=yuv420p"
@@ -213,8 +217,12 @@ def main():
           f"[3:v]format=gray[m];[v][m]alphamerge[vm];"
           f"[0:v]format=rgba[bg];[bg][vm]overlay={sx}:{sy}:shortest=1:format={fmt}[a];"
           f"[a][2:v]overlay=0:0:format={fmt}[b];[b][4:v]overlay=0:0:format={fmt},{final}[o]")
-    bg_in = (["-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r=30,format=rgba"] if a.transparent
-             else ["-loop", "1", "-framerate", "30", "-i", bgp])
+    if a.transparent:
+        bg_in = ["-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r=30,format=rgba"]
+    elif a.key_color:
+        bg_in = ["-f", "lavfi", "-i", f"color=c=0x{a.key_color}:s={W}x{H}:r=30"]
+    else:
+        bg_in = ["-loop", "1", "-framerate", "30", "-i", bgp]
     enc = (["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30", "-row-mt", "1",
             "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "2"] if a.transparent
            else ["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
