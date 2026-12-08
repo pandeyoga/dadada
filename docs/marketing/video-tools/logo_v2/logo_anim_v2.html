@@ -76,11 +76,11 @@ window.setup = async function (paths) {
   window._w0 = el('stop', { offset: 0, 'stop-color': '#fff' }, wipe);
   window._w1 = el('stop', { offset: 0, 'stop-color': '#000' }, wipe);
   const wm = el('mask', { id: 'wordMask', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H }, defs);
-  el('rect', { x: wordX - 20, y: wordY - 20, width: wordW + 40, height: wordH + 40, fill: 'url(#wipe)' }, wm);
+  // area mask diperlebar ke kiri: tepi lembut wipe mulai di luar huruf pertama (tidak ada sisa 'e' di frame awal)
+  el('rect', { x: wordX - wordW * 0.35, y: wordY - 20, width: wordW * 1.7, height: wordH + 40, fill: 'url(#wipe)' }, wm);
 
   // --- lapisan ---
   const root = el('g', { style: 'isolation:isolate' }, svg);
-  window._glow = el('ellipse', { cx: cx, cy: markY + markH * 0.52, rx: markW * 1.05, ry: markH * 0.95, fill: 'url(#glowG)', opacity: 0 }, root);
   window._markWrap = el('g', {}, root);
   const markInner = el('g', { filter: 'url(#shadow)' }, window._markWrap);
   const markBlur = el('g', { filter: 'url(#blurIn)' }, markInner);
@@ -123,14 +123,13 @@ window.renderAt = function (t) {
   window._markWrap.setAttribute('opacity', op);
   window._blur.setAttribute('stdDeviation', (1 - easeOutCubic(prog(T, 0.15, 0.85))) * g.markH * 0.035);
   window._shadow.setAttribute('flood-opacity', 0.30 * op);
-  // glow halus (bukan terang)
-  const gl = 0.16 * easeOutCubic(prog(T, 0.3, 1.2)) - 0.06 * easeInOutSine(prog(T, 1.2, 2.2));
-  window._glow.setAttribute('opacity', Math.max(0, gl));
   // estora: wipe lembut dari kiri + naik sedikit
   const pw = easeOutCubic(prog(T, 0.75, 1.6));
-  window._w0.setAttribute('offset', clamp(pw * 1.25 - 0.15));
-  window._w1.setAttribute('offset', clamp(pw * 1.25 + 0.05));
+  // mask 1.7× lebar tulisan, mulai 0.35× di kiri: posisi huruf = 0.206..0.794 dalam gradien
+  window._w0.setAttribute('offset', clamp(pw * 0.80 + 0.0));
+  window._w1.setAttribute('offset', clamp(pw * 0.80 + 0.12));
   window._wordWrap.setAttribute('transform', `translate(0,${(1 - pw) * g.wordH * 0.10})`);
+  window._wordWrap.setAttribute('opacity', T < 0.75 ? 0 : 1);
   // tagline
   const pt = easeOutCubic(prog(T, 1.35, 2.05));
   window._tag.setAttribute('opacity', pt);

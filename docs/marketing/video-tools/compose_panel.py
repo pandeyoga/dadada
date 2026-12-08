@@ -130,8 +130,8 @@ def wrap(draw, text, fnt, maxw):
     return lines + [cur]
 
 
-def labels(label, sub, kind, pill_y, sub_y):
-    key = hashlib.md5(json.dumps([label, sub, kind, pill_y, sub_y]).encode()).hexdigest()[:10]
+def labels(label, sub, kind, pill_y, sub_y, solid=False):
+    key = hashlib.md5(json.dumps([label, sub, kind, pill_y, sub_y, solid]).encode()).hexdigest()[:10]
     p = os.path.join(ASSETS, f"label_{key}.png")
     if os.path.exists(p):
         return p
@@ -143,16 +143,21 @@ def labels(label, sub, kind, pill_y, sub_y):
     ph, padx, dot = 56, 30, 14
     pw = int(min(W - 80, tw + padx * 2 + dot + 16))
     px, py = (W - pw) // 2, pill_y
+    pill_fill = (0, 69, 77, 225) if solid else (255, 255, 255, 40)  # solid: terbaca di atas latar video apa pun
     d.rounded_rectangle([px * SS, py * SS, (px + pw) * SS, (py + ph) * SS], ph // 2 * SS,
-                        fill=(255, 255, 255, 40), outline=(255, 255, 255, 90), width=2 * SS)
+                        fill=pill_fill, outline=(255, 255, 255, 90), width=2 * SS)
     cy = py + ph / 2
     dx = px + padx - 2 + dot / 2
     d.ellipse([(dx - dot / 2) * SS, (cy - dot / 2) * SS, (dx + dot / 2) * SS, (cy + dot / 2) * SS], fill=GREEN + (255,))
     d.text(((px + padx + dot + 10) * SS, cy * SS), label, font=f, fill=(255, 255, 255, 255), anchor="lm")
     if sub:
         f2 = font("Medium", 24 * SS)
+        if solid:  # pil kecil gelap di belakang keterangan bawah
+            sw_ = d.textlength(sub, font=f2) / SS + 36
+            d.rounded_rectangle([(W / 2 - sw_ / 2) * SS, (sub_y - 20) * SS, (W / 2 + sw_ / 2) * SS, (sub_y + 20) * SS],
+                                20 * SS, fill=(0, 69, 77, 200))
         d.text((W // 2 * SS, sub_y * SS), sub, font=f2,
-               fill=(255, 255, 255, 200), anchor="mm")
+               fill=(255, 255, 255, 235 if solid else 200), anchor="mm")
     big.resize((W, H), Image.LANCZOS).save(p)
     return p
 
@@ -186,6 +191,8 @@ def main():
     ap.add_argument("raw"); ap.add_argument("out")
     ap.add_argument("--kind", choices=["mobile", "desktop"], required=True)
     ap.add_argument("--label", required=True); ap.add_argument("--sub", default="")
+    ap.add_argument("--transparent", action="store_true",
+                    help="latar transparan: keluaran .webm VP9 dengan alpha (bingkai + label tetap ada)")
     a = ap.parse_args()
     iw, ih = probe(a.raw)
     os.makedirs(ASSETS, exist_ok=True)
@@ -197,18 +204,24 @@ def main():
         pill_y, sub_y = 34, H - 30
     else:
         pill_y, sub_y = sy - 46 - 90, sy + sh + 56
-    lp = labels(a.label, a.sub, a.kind, pill_y, sub_y)
+    lp = labels(a.label, a.sub, a.kind, pill_y, sub_y, solid=a.transparent)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    fmt = "rgb" if a.transparent else "auto"
+    final = "format=yuva420p" if a.transparent else "format=yuv420p"
     fc = (f"[1:v]fps=30,scale={sw}:{sh}:force_original_aspect_ratio=decrease:flags=lanczos,"
           f"pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2:color=0x0b1114,format=rgba[v];"
           f"[3:v]format=gray[m];[v][m]alphamerge[vm];"
-          f"[0:v][vm]overlay={sx}:{sy}:shortest=1:format=auto[a];"
-          f"[a][2:v]overlay=0:0:format=auto[b];[b][4:v]overlay=0:0:format=auto,format=yuv420p[o]")
-    cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", "-loop", "1", "-framerate", "30", "-i", bgp, "-i", a.raw,
+          f"[0:v]format=rgba[bg];[bg][vm]overlay={sx}:{sy}:shortest=1:format={fmt}[a];"
+          f"[a][2:v]overlay=0:0:format={fmt}[b];[b][4:v]overlay=0:0:format={fmt},{final}[o]")
+    bg_in = (["-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r=30,format=rgba"] if a.transparent
+             else ["-loop", "1", "-framerate", "30", "-i", bgp])
+    enc = (["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30", "-row-mt", "1",
+            "-auto-alt-ref", "0", "-deadline", "good", "-cpu-used", "2"] if a.transparent
+           else ["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+    cmd = (["ffmpeg", "-nostdin", "-y", "-v", "error"] + bg_in + ["-i", a.raw,
            "-loop", "1", "-framerate", "30", "-i", fp, "-loop", "1", "-framerate", "30", "-i", mp,
            "-loop", "1", "-framerate", "30", "-i", lp,
-           "-filter_complex", fc, "-map", "[o]", "-t", f"{duration(a.raw):.3f}", "-an", "-r", "30", "-c:v", "libx264", "-crf", "17",
-           "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.out]
+           "-filter_complex", fc, "-map", "[o]", "-t", f"{duration(a.raw):.3f}", "-an", "-r", "30"] + enc + [a.out])
     subprocess.check_call(cmd)
 
 
