@@ -116,3 +116,6 @@ deploy/.env.legacy
 # Worktree subagen lokal
 .claude/worktrees/
 reports/deck_src/package-lock.json
+# cache aset hasil compose_panel.py (dibuat ulang otomatis)
+docs/marketing/video-tools/assets/label_*.png
+docs/marketing/video-tools/assets/bg.png
