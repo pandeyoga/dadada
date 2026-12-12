@@ -204,7 +204,7 @@ async def test_portal_quota_and_budget(client, auth):
 
 async def test_portal_disabled(client, auth, login):
     await _enable(False)
-    pu, tok, _ = await _buyer("Foxtrot")
+    pu, tok, _ = await _buyer("Cost" + uuid.uuid4().hex[:6])
     st = (await client.get("/api/portal/ai/status", headers=auth(tok))).json()["data"]
     assert st["enabled"] is False and st["noticed"] is False and st["stopped"] is False and st["notice_text"]
     conv = await conversations.create(ORG_ID, pu["id"], role="buyer_cs", channel="portal")
@@ -311,3 +311,17 @@ async def test_reservation_buyer_sees_own_chat_ticket_without_deal(client, auth)
     assert k["ok"] and t["id"] in [x.get("id") for x in k["data"]["komplain"]], k
     _o, other, _d = await _buyer("Juliet")
     assert t["id"] not in [x["id"] for x in (await client.get("/api/portal/complaints", headers=auth(other))).json()["data"]]
+
+
+async def test_portal_never_exposes_ai_cost(client, auth):
+    await _enable()
+    pu, tok, _ = await _buyer("Cost" + uuid.uuid4().hex[:6])
+    usage = {"input_tokens": 500, "output_tokens": 300}
+    set_override(FakeClaude([_tri("sapaan_umum"), {"content": [{"type": "text", "text": "Halo!"}], "usage": usage}]))
+    cid = await _new_conv(client, auth, tok)
+    r = await client.post(f"/api/portal/ai/conversations/{cid}/messages", headers=auth(tok), json={"text": "Halo"})
+    done = _events(r)[-1]
+    assert done["type"] == "done" and not done.get("usage") and "cost_idr" not in r.text
+    assert await db.ai_messages.find_one({"conversation_id": cid, "usage_summary": {"$exists": True}})  # tetap tersimpan
+    v = await client.get(f"/api/portal/ai/conversations/{cid}", headers=auth(tok))
+    assert "usage_summary" not in v.text and "cost_idr" not in v.text

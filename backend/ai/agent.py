@@ -41,6 +41,12 @@ def _add_usage(total: dict, resp: dict) -> None:
     total["_usd"] = total.get("_usd", 0.0) + budget.cost_usd(resp.get("model"), u)
 
 
+async def _save_partial(org: str, total: dict, message_id) -> None:
+    """Jalur galat/berhenti: biaya panggilan yang sudah terjadi tetap tersimpan di pesan asisten terakhir giliran ini."""
+    if total.get("calls") and message_id:
+        await _finish_usage(org, total, message_id)
+
+
 async def _finish_usage(org: str, total: dict, message_id: str) -> dict:
     """Ringkasan giliran (tanpa kunci internal) + biaya Rupiah, disimpan di pesan asisten terakhir giliran ini."""
     rate = await settings_store.get("ai.usd_idr", org_id=org)
@@ -106,7 +112,8 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
     for _round in range(MAX_ROUNDS):
         if _round and await _budget_stopped(ctx):
             msg = "Saya berhenti karena anggaran AI bulan ini habis."
-            await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
+            sm = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
+            await _save_partial(org, usage_total, sm["id"])
             yield {"type": "error", "message": BUDGET_MSG}
             return
         q: asyncio.Queue = asyncio.Queue()
@@ -130,10 +137,12 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
         try:
             resp = task.result()
         except ClaudeError as e:
+            await _save_partial(org, usage_total, last_id)
             yield {"type": "error", "message": ERR_MSG.get(e.kind, "Layanan AI bermasalah. Coba lagi.")}
             return
         except Exception:  # noqa: BLE001
             logger.exception("Giliran agen gagal")
+            await _save_partial(org, usage_total, last_id)
             yield {"type": "error", "message": "Terjadi kesalahan pada layanan AI. Coba lagi."}
             return
         _add_usage(usage_total, resp)
@@ -202,5 +211,6 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
 
     msg = "Saya berhenti karena terlalu banyak langkah. Mohon persempit permintaan Anda."
     m = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
+    await _save_partial(org, usage_total, m["id"])
     yield {"type": "text_delta", "text": msg}
     yield {"type": "error", "message": "Batas langkah tercapai (12 putaran alat)."}

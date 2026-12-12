@@ -258,8 +258,10 @@ async def handle_message(portal_user: dict, token: str, conv_id: str, text: str)
             ev = {**ev, "action": action_view(ev.get("action"))}
         elif kind == "error":
             ev = {**ev, "message": _buyer_error(ev.get("message"))}
-        elif kind == "done" and ticket and ev.get("message_id"):
-            await db.ai_messages.update_one({"id": ev["message_id"]}, {"$set": {"ticket": ticket}})
+        elif kind == "done":
+            ev = {**ev, "usage": {}}  # biaya AI internal tidak pernah sampai ke pembeli
+            if ticket and ev.get("message_id"):
+                await db.ai_messages.update_one({"id": ev["message_id"]}, {"$set": {"ticket": ticket}})
         yield ev
         if kind == "step_done" and ev.get("ok") and ev.get("id") in handoff_steps:
             doc = await db.complaints.find_one({"org_id": org, "kind": CHAT_KIND, "ai_conversation_id": conv_id},

@@ -105,9 +105,8 @@ async def delete_conversation(conv_id: str, user: dict = Depends(_use)):
 async def get_conversation(conv_id: str, user: dict = Depends(_use)):
     c = await _own_conv(conv_id, user)
     raw = c.pop("messages")
-    c["messages"] = await api_views.ui_messages(raw)
-    if not await can(user.get("role"), "ai_settings", "manage"):
-        api_views.strip_cost(c["messages"])  # biaya AI hanya untuk pengelola
+    # biaya AI hanya untuk pengelola (ai_settings.manage); tampilan lain (portal) tidak pernah menyertakannya
+    c["messages"] = await api_views.ui_messages(raw, include_cost=await can(user.get("role"), "ai_settings", "manage"))
     return {"data": c}
 
 

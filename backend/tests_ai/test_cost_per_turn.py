@@ -5,7 +5,7 @@ import pytest
 
 import settings_store as ss
 from ai import agent, budget, conversations
-from ai.client import set_override
+from ai.client import ClaudeError, set_override
 from ai.fake import FakeClaude
 from core_utils import new_id, now_iso
 from db import db, ORG_ID
@@ -140,3 +140,13 @@ async def test_usage_turns_sorted_org_scoped_and_limited(client, login, auth):
     assert (await client.get(f"/api/ai/usage?detail=turns", headers=auth(stok))).status_code == 403
     await db.ai_messages.delete_many({"conversation_id": {"$in": [own_c, other_c]}})
     await db.ai_conversations.delete_many({"id": {"$in": [own_c, other_c]}})
+
+
+async def test_error_after_successful_call_still_stores_cost(login):
+    ctx = await ctx_for(OWNER, await login(OWNER))
+    set_override(FakeClaude([{"content": [_tu(1)], "stop_reason": "tool_use", "usage": U1}, ClaudeError("overloaded", "x")]))
+    conv, ev = await _run(ctx)
+    assert ev[-1]["type"] == "error" and "usage" not in ev[-1] and "cost_idr" not in json.dumps(ev)
+    last = await db.ai_messages.find_one({"conversation_id": conv["id"], "role": "assistant"}, sort=[("seq", -1)])
+    assert last["usage_summary"]["calls"] == 1
+    assert last["usage_summary"]["cost_idr"] == await _idr(("claude-opus-5-5", U1))
