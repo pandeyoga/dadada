@@ -9,6 +9,7 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from scripts.gates import common  # noqa: E402
 from scripts.gates import (  # noqa: E402
     g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g14_file_size, g19_adapter_allowlist, ratchet,
 )
@@ -38,16 +39,27 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(2)
     root = Path(a.root)
     only = {g.strip() for g in a.only.split(",") if g.strip()}
+    unknown = only - {g.GATE for g in GATES}
+    if unknown:
+        print(f"id gerbang tidak dikenal: {', '.join(sorted(unknown))}", file=sys.stderr)
+        raise SystemExit(2)
     files = {_norm(root, f) for f in a.files} if a.files else None
     base_path, log_path = root / "quality/ratchet-baseline.json", root / "quality/ratchet-log.md"
 
     blocking, current = [], {}
+    common.PARSE_ERRORS.clear()
     for g in GATES:
         if only and g.GATE not in only:
             continue
         r = g.check(root)
         blocking += r.blocking
         current[g.GATE] = dict(r.ratchet)
+    seen = set()
+    for pth, line in common.PARSE_ERRORS:
+        key = (_norm(root, str(pth)), line)
+        if key not in seen:
+            seen.add(key)
+            blocking.append(common.Violation("PARSE", key[0], line, "berkas tidak bisa di-parse"))
     baseline = ratchet.load(base_path)
     if only:
         baseline = {k: v for k, v in baseline.items() if k in only}

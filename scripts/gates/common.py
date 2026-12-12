@@ -68,8 +68,17 @@ def module_name(root: Path, p: Path) -> str:
     return ".".join(parts)
 
 
+# Berkas yang gagal di-parse: (path, baris). Dikosongkan dan dibaca oleh run.py.
+PARSE_ERRORS: list[tuple[Path, int]] = []
+
+
 def parse(p: Path) -> ast.Module:
-    return ast.parse(Path(p).read_text(encoding="utf-8"), filename=str(p))
+    """Parse berkas; bila gagal, catat di PARSE_ERRORS dan kembalikan modul kosong (gerbang lain tetap jalan)."""
+    try:
+        return ast.parse(Path(p).read_text(encoding="utf-8"), filename=str(p))
+    except (SyntaxError, UnicodeDecodeError, ValueError) as e:
+        PARSE_ERRORS.append((Path(p), getattr(e, "lineno", None) or 1))
+        return ast.Module(body=[], type_ignores=[])
 
 
 def imports(tree: ast.Module, module: str, is_pkg: bool = False) -> list[tuple[str, int]]:
