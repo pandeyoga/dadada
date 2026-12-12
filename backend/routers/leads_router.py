@@ -8,7 +8,7 @@ from core_utils import normalize_phone_e164
 from denorm import cascade_master_change
 from db import db, ORG_ID
 from core_utils import new_id, now_iso, serialize_doc, parse_pagination, due_in, now
-from rbac import require_permission, scope_query, is_scoped_sales, can, FULL_ACCESS_ROLES
+from rbac import require_permission, scope_query, is_scoped_sales, can, FULL_ACCESS_ROLES, PLATFORM_ROLES
 import lead_lifecycle as lc
 from engine import (emit, dispatch_pending, add_activity, auto_assign_lead,
                     compute_lead_score, auto_create_task)
@@ -517,7 +517,9 @@ async def appointment_staff(user: dict = Depends(require_permission("appointment
     CATATAN URUTAN RUTE: harus di ATAS `/appointments/{appt_id}`.
     """
     org = user.get("org_id", ORG_ID)
-    people = await db.users.find({"org_id": org, "is_active": {"$ne": False}},
+    # Akun platform (super admin) bukan staf tenant: tidak ditawarkan sebagai peserta (D5).
+    people = await db.users.find({"org_id": org, "is_active": {"$ne": False},
+                                  "role": {"$nin": sorted(PLATFORM_ROLES)}},
                                  {"_id": 0, "email": 1, "name": 1, "role": 1}
                                  ).sort("name", 1).to_list(200)
     return {"data": [{"value": p["email"], "label": p.get("name") or p["email"],

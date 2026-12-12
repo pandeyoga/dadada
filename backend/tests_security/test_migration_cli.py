@@ -300,3 +300,24 @@ async def test_cli_reads_password_from_stdin_and_never_prints_it(client, capsys,
     keluar = capsys.readouterr()
     assert pendek not in keluar.out and pendek not in keluar.err
     assert await ms.run_cli(["subperintah-tak-dikenal"], io.StringIO("")) != 0
+
+
+async def test_security_migration_reports_orgs_and_leftover_demo_org(bersihkan, capsys, caplog):
+    import logging
+    bersihkan("migration_runs", {"name": mig.MIGRATION_NAME, "id": {"$nin": await _run_ids()}})
+    caplog.set_level(logging.WARNING, logger="sipro.migrations_security_p0")
+    rep = await mig.run_security_p0(force=True)
+    assert rep["orgs_total"] == await db.orgs.count_documents({}) == 2
+    assert rep["orgs_active"] == 2 and rep["demo_org_present"] is True
+    assert "demo_org_present" in caplog.text                 # ikut di peringatan "perlu ditinjau"
+    sebelum = (await db.orgs.find_one({"id": "org-nusa"}))["status"]
+    await db.orgs.update_one({"id": "org-nusa"}, {"$set": {"status": "suspended"}})
+    try:
+        rep = await mig.run_security_p0(force=True)
+    finally:
+        await db.orgs.update_one({"id": "org-nusa"}, {"$set": {"status": sebelum}})
+    assert rep["orgs_total"] == 2 and rep["orgs_active"] == 1 and rep["demo_org_present"] is False
+    capsys.readouterr()
+    assert await ms.run_cli(["report"], io.StringIO("")) == 0
+    out = capsys.readouterr().out
+    assert all(f'"{k}"' in out for k in ("orgs_total", "orgs_active", "demo_org_present"))

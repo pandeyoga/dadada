@@ -1,4 +1,5 @@
 """Auth routes: login, register, me, logout, refresh."""
+import logging
 import os
 import time
 
@@ -21,6 +22,9 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger("sipro.auth")
+WEAK_DEFAULT_PASSWORD_MSG = ("Sandi akun ini adalah sandi bawaan yang sudah tidak diizinkan. "
+                             "Minta Owner atau admin platform menggantinya.")
 
 # Umur cookie dibaca dari SATU sumber (`security.ACCESS_TTL`/`REFRESH_TTL`) supaya cookie
 # tidak pernah lagi hidup lebih lama/pendek daripada token di dalamnya. Dulu angka 86400 &
@@ -106,6 +110,13 @@ async def login(payload: LoginRequest, response: Response, request: Request):
     user = await db.users.find_one({"email": email})
     if not user or not verify_password(payload.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Email atau kata sandi salah")
+    # I4: sandi bawaan lama yang publik ditolak di produksi tanpa DEMO_MODE. Dicek SETELAH sandi
+    # terbukti benar, SEBELUM `clear`: percobaan ini tetap terhitung di pembatas login (tidak
+    # me-reset hitungan gagal), sama seperti login yang tidak berhasil. Sandi tidak pernah dicatat.
+    if not rc.demo_shortcuts_allowed() and rc.is_blocklisted(payload.password):
+        logger.warning("Login ditolak: akun %s masih memakai sandi bawaan (ganti lewat CLI set-password)",
+                       user.get("email"))
+        raise HTTPException(status_code=403, detail=WEAK_DEFAULT_PASSWORD_MSG)
     rate_limit.clear("login_fail", lkey)
     if not user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Akun nonaktif, hubungi admin")

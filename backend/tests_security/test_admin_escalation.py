@@ -131,3 +131,79 @@ async def test_super_admin_can_edit_matrix_multi_org(client, login, auth):
     h = auth(await login(seed.SUPERADMIN_EMAIL))
     m = (await client.get("/api/admin/permissions", headers=h)).json()["data"]["matrix"]
     assert (await client.put("/api/admin/permissions", json={"matrix": m}, headers=h)).status_code == 200
+
+
+async def _beri_manager_users_update():
+    await db.permission_settings.update_one(
+        {"key": "rbac_matrix"},
+        {"$set": {"key": "rbac_matrix", "matrix": {"users": {"sales_manager": ["view", "create", "update"]}}}},
+        upsert=True)
+
+
+async def _user_sementara(role: str) -> dict:
+    doc = {"id": f"u-sem-{secrets.token_hex(4)}", "org_id": ORG_ID, "name": "Uji Sementara",
+           "email": f"sem{secrets.token_hex(3)}@uji.example.com", "role": role, "is_active": True}
+    await db.users.insert_one(dict(doc))
+    return doc
+
+
+async def test_i2_non_owner_cannot_deactivate_owner(client, login, auth):
+    await _beri_manager_users_update()
+    o = await uid("owner@sipro.co.id")
+    biasa = await _user_sementara("sales")
+    try:
+        h = auth(await login("manager@sipro.co.id"))
+        r = await client.put(f"/api/admin/users/{o}", json={"is_active": False}, headers=h)
+        assert r.status_code == 403 and "status aktif" in r.json()["detail"]
+        assert (await db.users.find_one({"id": o}))["is_active"] is not False
+        # kontrol positif: izin users:update tetap berlaku untuk akun biasa
+        r = await client.put(f"/api/admin/users/{biasa['id']}", json={"is_active": False}, headers=h)
+        assert r.status_code == 200 and (await db.users.find_one({"id": biasa["id"]}))["is_active"] is False
+    finally:
+        await db.users.update_one({"id": o}, {"$set": {"is_active": True}})
+        await db.users.delete_one({"id": biasa["id"]})
+
+
+async def test_i2_owner_can_still_deactivate_owner_level_account(client, login, auth):
+    lain = await _user_sementara("owner")
+    try:
+        h = auth(await login("owner@sipro.co.id"))
+        r = await client.put(f"/api/admin/users/{lain['id']}", json={"is_active": False}, headers=h)
+        assert r.status_code == 200 and (await db.users.find_one({"id": lain["id"]}))["is_active"] is False
+    finally:
+        await db.users.delete_one({"id": lain["id"]})
+
+
+async def test_i3_suspended_org_not_counted_for_global_matrix(client, login, auth):
+    h = auth(await login("owner@sipro.co.id"))
+    hn = auth(await login(OWNER_NUSA))                 # token didapat sebelum org-nusa disuspend
+    m = (await client.get("/api/admin/permissions", headers=h)).json()["data"]["matrix"]
+    assert (await client.put("/api/admin/permissions", json={"matrix": m}, headers=h)).status_code == 403
+    sebelum = (await db.orgs.find_one({"id": "org-nusa"}))["status"]
+    await db.orgs.update_one({"id": "org-nusa"}, {"$set": {"status": "suspended"}})
+    try:
+        assert (await client.put("/api/admin/permissions", json={"matrix": m}, headers=h)).status_code == 200
+        # satu-satunya org aktif bukan org pemanggil → tetap ditolak
+        assert (await client.put("/api/admin/permissions", json={"matrix": m}, headers=hn)).status_code == 403
+    finally:
+        await db.orgs.update_one({"id": "org-nusa"}, {"$set": {"status": sebelum}})
+    assert (await client.put("/api/admin/permissions", json={"matrix": m}, headers=h)).status_code == 403
+
+
+async def test_platform_accounts_hidden_from_appointment_staff(client, login, auth):
+    sa = await db.users.find_one({"email": seed.SUPERADMIN_EMAIL})
+    assert sa["org_id"] == ORG_ID and sa.get("is_active", True)  # tanpa ini uji kosong makna
+    r = await client.get("/api/appointments/staff", headers=auth(await login("owner@sipro.co.id")))
+    assert r.status_code == 200
+    emails = {p["value"] for p in r.json()["data"]}
+    assert "owner@sipro.co.id" in emails
+    assert sa["email"] not in emails
+    assert all(p["hint"] != "super_admin" for p in r.json()["data"])
+
+
+async def test_platform_accounts_not_counted_in_role_list(client, login, auth):
+    assert await db.users.count_documents({"org_id": ORG_ID, "role": "super_admin"}) >= 1
+    r = await client.get("/api/admin/roles", headers=auth(await login("owner@sipro.co.id")))
+    assert r.status_code == 200
+    users = {row["code"]: row["users"] for row in r.json()["data"]}
+    assert users["super_admin"] == 0 and users["owner"] >= 1

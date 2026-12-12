@@ -483,18 +483,20 @@ def assert_can_edit_user(actor: dict, target: dict, fields: set) -> None:
             raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
         if target.get("id") != actor.get("id") and fields & {"password", "is_active"}:
             raise HTTPException(status_code=403, detail=PLATFORM_ROLE_MSG)
-    if "password" in fields and target.get("role") in FULL_ACCESS_ROLES \
+    if fields & {"password", "is_active"} and target.get("role") in FULL_ACCESS_ROLES \
             and actor.get("role") not in FULL_ACCESS_ROLES:
         raise HTTPException(status_code=403,
-                            detail="Hanya Owner yang bisa mengatur sandi akun Owner.")
+                            detail="Hanya Owner yang bisa mengatur sandi atau status aktif akun Owner.")
 
 
 async def require_global_rbac_writer(user: dict) -> None:
-    """Matriks izin & peran bersifat global (D7): saat multi-org hanya peran platform yang boleh."""
+    """Matriks izin & peran bersifat global (D7): saat multi-org hanya peran platform yang boleh.
+    Org yang disuspend tidak dihitung: penggunanya tidak bisa masuk maupun memperpanjang sesi."""
     if user.get("role") in PLATFORM_ROLES:
         return
-    if await db.orgs.count_documents({}) == 1:
-        only = await db.orgs.find_one({}, {"_id": 0, "id": 1})
+    active = {"status": {"$ne": "suspended"}}
+    if await db.orgs.count_documents(active) == 1:
+        only = await db.orgs.find_one(active, {"_id": 0, "id": 1})
         if only and only.get("id") == user.get("org_id"):
             return
     raise HTTPException(status_code=403, detail=(

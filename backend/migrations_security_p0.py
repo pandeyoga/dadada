@@ -11,8 +11,9 @@ Yang DIUBAH:
 
 Yang hanya DILAPORKAN: portal user yang org-nya beda dengan org customer-nya, akun peran
 platform yang tidak dibuat lewat seed/CLI, jejak pemberian peran platform di audit log, akun
-demo yang masih aktif di produksi tanpa DEMO_MODE, dan dokumen tanpa `org_id` (tidak lagi
-ditemukan lookup portal sejak D4).
+demo yang masih aktif di produksi tanpa DEMO_MODE, dokumen tanpa `org_id` (tidak lagi
+ditemukan lookup portal sejak D4), serta jumlah org (total/aktif) dan apakah org demo
+`org-nusa` masih aktif (`demo_org_present`; org kedua membuat matriks izin terkunci, D7).
 """
 import logging
 import os
@@ -31,6 +32,8 @@ LEGACY_OTP_BODY_RE = re.compile(r"^Kode OTP Portal (Estora|SIPRO) Anda: \d{4,8}"
 EMAIL_COLLECTIONS = ("customers", "leads", "portal_users")
 # Akun demo org kedua yang dibuat seed (lihat seed.seed_if_empty).
 EXTRA_DEMO_EMAILS = ("owner@nusaproperti.co.id",)
+DEMO_ORG_ID = "org-nusa"  # org kedua yang dibuat seed demo lama (SEED_DEMO_USERS dulu bawaannya menyala)
+_ORG_ACTIVE = {"status": {"$ne": "suspended"}}
 _NO_ORG = {"org_id": {"$in": [None, ""]}}  # cocok juga untuk field yang tidak ada
 
 
@@ -139,10 +142,15 @@ async def run_security_p0(force: bool = False) -> dict:
         "superadmin_grants_in_audit": await _superadmin_grants_in_audit(),
         "demo_accounts_active": await _demo_accounts_active(),
         "docs_without_org_id": {c: await db[c].count_documents(_NO_ORG) for c in EMAIL_COLLECTIONS},
+        "orgs_total": await db.orgs.count_documents({}),
+        "orgs_active": await db.orgs.count_documents(_ORG_ACTIVE),
+        "demo_org_present": bool(await db.orgs.find_one({"id": DEMO_ORG_ID, **_ORG_ACTIVE}, {"_id": 1})),
     }
     await db.migration_runs.insert_one({"id": new_id(), "name": MIGRATION_NAME, "at": now_iso(), **report})
     perlu = {k: len(v) for k, v in report.items() if isinstance(v, list) and v}
     perlu.update({f"docs_without_org_id.{k}": n for k, n in report["docs_without_org_id"].items() if n})
+    if report["demo_org_present"]:
+        perlu["demo_org_present"] = True
     if perlu:
         logger.warning("Migrasi %s: perlu ditinjau pemilik %s. Lihat: python manage_security.py report",
                        MIGRATION_NAME, perlu)

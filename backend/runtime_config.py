@@ -87,10 +87,15 @@ def master_otp_matches(code: str) -> bool:
     return hmac.compare_digest(str(code).strip().encode(), m.encode())
 
 
+def is_blocklisted(value) -> bool:
+    """True bila sha256(value) ada di `KNOWN_WEAK_SHA256` (nilai bawaan/contoh lama yang publik)."""
+    return bool(value) and hashlib.sha256(value.encode()).hexdigest() in KNOWN_WEAK_SHA256
+
+
 def is_weak_secret(value, min_len: int) -> bool:
     if not value or len(value) < min_len or len(set(value)) < 4:
         return True
-    return hashlib.sha256(value.encode()).hexdigest() in KNOWN_WEAK_SHA256
+    return is_blocklisted(value)
 
 
 def validate_startup() -> list:

@@ -71,8 +71,10 @@ async def list_roles(user: dict = Depends(require_permission("permissions", "vie
     """Semua peran: bawaan (dari kode) + kustom (koleksi `roles`), beserta jumlah pemakainya."""
     await load_custom_roles(force=True)
     org = user.get("org_id", ORG_ID)
+    # Akun platform (super admin) bukan pengguna tenant, jadi tidak ikut dihitung (D5).
     counts = {r["_id"]: r["n"] for r in await db.users.aggregate([
-        {"$match": {"org_id": org}}, {"$group": {"_id": "$role", "n": {"$sum": 1}}}]).to_list(200)}
+        {"$match": {"org_id": org, "role": {"$nin": sorted(PLATFORM_ROLES)}}},
+        {"$group": {"_id": "$role", "n": {"$sum": 1}}}]).to_list(200)}
     rows = []
     for code, meta in _role_meta().items():
         c = custom_roles().get(code) or {}
