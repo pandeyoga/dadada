@@ -12,6 +12,9 @@ from ai.tools.registry import ToolContext, wrap_untrusted
 
 import secrets
 
+import settings_store
+from db import db
+
 catalog.load()
 logger = logging.getLogger("estora.ai.agent")
 
@@ -27,10 +30,24 @@ ERR_MSG = {"rate_limit": "Layanan AI sedang sibuk (batas laju). Coba lagi sebent
            "bad_request": "Permintaan ke layanan AI ditolak. Hubungi admin bila terus terjadi."}
 
 
-def _add_usage(total: dict, u: dict) -> None:
-    for k, v in (u or {}).items():
-        if isinstance(v, (int, float)):
-            total[k] = total.get(k, 0) + v
+def _add_usage(total: dict, resp: dict) -> None:
+    """Jumlahkan pemakaian satu panggilan ke ringkasan giliran; USD dihitung dengan tarif model yang MENJAWAB."""
+    u = resp.get("usage") or {}
+    total["calls"] = total.get("calls", 0) + 1
+    total["input_tokens"] = total.get("input_tokens", 0) + (u.get("input_tokens") or 0)
+    total["output_tokens"] = total.get("output_tokens", 0) + (u.get("output_tokens") or 0)
+    total["cache_read_tokens"] = total.get("cache_read_tokens", 0) + (u.get("cache_read_input_tokens") or 0)
+    total["web_searches"] = total.get("web_searches", 0) + ((u.get("server_tool_use") or {}).get("web_search_requests") or 0)
+    total["_usd"] = total.get("_usd", 0.0) + budget.cost_usd(resp.get("model"), u)
+
+
+async def _finish_usage(org: str, total: dict, message_id: str) -> dict:
+    """Ringkasan giliran (tanpa kunci internal) + biaya Rupiah, disimpan di pesan asisten terakhir giliran ini."""
+    rate = await settings_store.get("ai.usd_idr", org_id=org)
+    summary = {k: total.get(k, 0) for k in ("calls", "input_tokens", "output_tokens", "cache_read_tokens", "web_searches")}
+    summary["cost_idr"] = round(total.get("_usd", 0.0) * rate)
+    await db.ai_messages.update_one({"id": message_id}, {"$set": {"usage_summary": summary}})
+    return summary
 
 
 def _result_block(tu: dict, res: dict) -> dict:
@@ -119,19 +136,19 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
             logger.exception("Giliran agen gagal")
             yield {"type": "error", "message": "Terjadi kesalahan pada layanan AI. Coba lagi."}
             return
-        _add_usage(usage_total, resp.get("usage"))
+        _add_usage(usage_total, resp)
         stop = resp.get("stop_reason")  # periksa SEBELUM membaca konten
         if stop == "refusal":
             m = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": REFUSAL_MSG}]})
             yield {"type": "text_delta", "text": REFUSAL_MSG}
-            yield {"type": "done", "message_id": m["id"], "usage": usage_total, "stop": "refusal"}
+            yield {"type": "done", "message_id": m["id"], "usage": await _finish_usage(org, usage_total, m["id"]), "stop": "refusal"}
             return
         content = resp.get("content") or []
         if stop == "max_tokens" and any(b.get("type") == "tool_use" for b in content):
             msg = "Jawaban terpotong sebelum alat selesai dipanggil. Coba pertanyaan yang lebih spesifik."
             m = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
             yield {"type": "text_delta", "text": msg}
-            yield {"type": "done", "message_id": m["id"], "usage": usage_total, "stop": "truncated"}
+            yield {"type": "done", "message_id": m["id"], "usage": await _finish_usage(org, usage_total, m["id"]), "stop": "truncated"}
             return
         await web_research.record(ctx, conv_id, content)
         m = await conversations.append(conv_id, {"role": "assistant", "content": content, "model": resp.get("model"),
@@ -150,11 +167,11 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
             msg = "\n\n(Jawaban dipotong karena terlalu panjang.)"
             await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg.strip()}]})
             yield {"type": "text_delta", "text": msg}
-            yield {"type": "done", "message_id": last_id, "usage": usage_total, "stop": "truncated"}
+            yield {"type": "done", "message_id": last_id, "usage": await _finish_usage(org, usage_total, last_id), "stop": "truncated"}
             return
         uses = [b for b in content if b.get("type") == "tool_use"]
         if stop != "tool_use" or not uses:
-            yield {"type": "done", "message_id": last_id, "usage": usage_total, "stop": "ok"}
+            yield {"type": "done", "message_id": last_id, "usage": await _finish_usage(org, usage_total, last_id), "stop": "ok"}
             return
         # --- alat: jalankan paralel, semua tool_result dalam SATU pesan user
         by_id = {tu["id"]: registry.get(tu["name"]) for tu in uses}

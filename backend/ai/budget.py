@@ -57,6 +57,23 @@ async def month_spend_idr(org_id: str = ORG_ID) -> int:
     return int(rows[0]["t"]) if rows else 0
 
 
+async def top_turns(org_id: str, month: str, limit: int = 50) -> list:
+    """Giliran Copilot termahal bulan `month` (YYYY-MM) milik org ini. Pesan tak membawa org_id: gabung via percakapan."""
+    rows = await db.ai_messages.aggregate([
+        {"$match": {"usage_summary": {"$exists": True}, "created_at": {"$regex": f"^{month}"}}},
+        {"$lookup": {"from": "ai_conversations", "localField": "conversation_id", "foreignField": "id", "as": "c"}},
+        {"$unwind": "$c"},
+        {"$match": {"c.org_id": org_id}},
+        {"$sort": {"usage_summary.cost_idr": -1}},
+        {"$limit": limit},
+        {"$project": {"_id": 0, "conversation_id": 1, "message_id": "$id", "at": "$created_at", "title": "$c.title",
+                      "channel": {"$ifNull": ["$c.channel", "web"]}, "u": "$usage_summary"}}]).to_list(limit)
+    return [{"conversation_id": r["conversation_id"], "title": r["title"], "message_id": r["message_id"],
+             "at": r["at"], "channel": r["channel"], "cost_idr": int(r["u"].get("cost_idr") or 0),
+             "calls": r["u"].get("calls") or 0, "input_tokens": r["u"].get("input_tokens") or 0,
+             "output_tokens": r["u"].get("output_tokens") or 0} for r in rows]
+
+
 async def budget_state(org_id: str = ORG_ID) -> dict:
     limit = int(await ss.get("ai.budget_idr_month", org_id=org_id))
     spent = await month_spend_idr(org_id)

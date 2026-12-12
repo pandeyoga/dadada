@@ -16,6 +16,13 @@ def action_view(a: dict) -> dict:
     return {**a, "preview": prev, "editable": list(actions.EDITABLE.get(a.get("tool"), ()))}
 
 
+def strip_cost(msgs: list) -> list:
+    """Buang biaya AI dari pesan tampilan (untuk pengguna tanpa izin ai_settings.manage)."""
+    for m in msgs:
+        m.pop("usage_summary", None)
+    return msgs
+
+
 async def _result_data(content):
     try:
         return json.loads(content) if isinstance(content, str) else None
@@ -47,6 +54,8 @@ async def ui_messages(raw: list) -> list:
             out.append(cur)
         if m["role"] == "assistant":
             cur["id"] = m["id"]
+            if m.get("usage_summary"):
+                cur["usage_summary"] = m["usage_summary"]
             for aid in m.get("artifact_ids") or []:  # rujukan artefak tanpa tool_use (laporan mingguan 2b)
                 art = await db.ai_artifacts.find_one({"id": aid}, {"_id": 0})
                 if art:

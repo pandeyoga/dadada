@@ -4,7 +4,7 @@ import json
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -106,6 +106,8 @@ async def get_conversation(conv_id: str, user: dict = Depends(_use)):
     c = await _own_conv(conv_id, user)
     raw = c.pop("messages")
     c["messages"] = await api_views.ui_messages(raw)
+    if not await can(user.get("role"), "ai_settings", "manage"):
+        api_views.strip_cost(c["messages"])  # biaya AI hanya untuk pengelola
     return {"data": c}
 
 
@@ -154,6 +156,8 @@ async def send_message(conv_id: str, body: MessageIn, request: Request, user: di
     content = [{"type": "text", "text": text}] + [attachments.marker(r) for r in recs]
     att_ids = [r["id"] for r in recs]
 
+    show_cost = await can(user.get("role"), "ai_settings", "manage")
+
     async def stream():
         gen = run_turn(ctx, conv_id, content, att_ids)
         partial, finished = [], False
@@ -165,6 +169,8 @@ async def send_message(conv_id: str, body: MessageIn, request: Request, user: di
                     partial.clear()  # teks putaran ini sudah tersimpan bersama tool_use-nya
                 elif ev.get("type") in ("done", "error"):
                     finished = True
+                if ev.get("type") == "done" and not show_cost:
+                    ev = {k: v for k, v in ev.items() if k != "usage"}
                 yield _sse(ev)
         except (asyncio.CancelledError, GeneratorExit):
             raise
@@ -311,7 +317,8 @@ async def test_connection(user: dict = Depends(_manage)):
 
 
 @router.get("/usage")
-async def usage(month: Optional[str] = None, user: dict = Depends(_manage)):
+async def usage(month: Optional[str] = None, detail: Optional[str] = None, limit: int = Query(50, ge=1, le=100),
+                user: dict = Depends(_manage)):
     org = _org(user)
     if month and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
         raise HTTPException(400, "Format bulan harus YYYY-MM.")
@@ -333,4 +340,6 @@ async def usage(month: Optional[str] = None, user: dict = Depends(_manage)):
     for r in ch:
         c = r["_id"].get("c") or ("wa" if r["_id"].get("p") in ("triage", "rewrite", "summary", "wa_summary") else "web")
         b["by_channel"][c if c in b["by_channel"] else "web"] += int(r["t"])
+    if detail == "turns":
+        b["turns"] = await budget.top_turns(org, b["month"], limit)
     return {"data": b}

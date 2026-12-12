@@ -93,7 +93,11 @@ export function applyEvent(msg, ev) {
     case "text_delta": m.text = (m.text || "") + (ev.text || ""); break;
     case "action_proposed": if (ev.action) m.actions.push(ev.action); break;
     case "artifact": if (ev.artifact) m.artifacts.push(ev.artifact); break;
-    case "done": m.id = ev.message_id || m.id; m.streaming = false; break;
+    case "done":
+      m.id = ev.message_id || m.id;
+      m.streaming = false;
+      if (ev.usage && typeof ev.usage.cost_idr === "number") m.usage_summary = ev.usage; // hanya dikirim ke pengelola
+      break;
     case "error": m.error = ev.message || "Terjadi kesalahan."; m.streaming = false; break;
     default: break;
   }

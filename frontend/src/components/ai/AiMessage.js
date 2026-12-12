@@ -11,6 +11,9 @@ export const AiLogo = ({ size = 30 }) => (
   </svg>
 );
 
+/** "≈ Rp2.900" — pemisah ribuan Indonesia. */
+export const formatCostIdr = (n) => `≈ Rp${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+
 export default function AiMessage({ message, onOpenArtifact }) {
   const html = useMemo(() => renderMarkdown(message.text), [message.text]);
   if (message.role === "user") {
@@ -40,6 +43,9 @@ export default function AiMessage({ message, onOpenArtifact }) {
             <FileText className="h-4 w-4" aria-hidden="true" /> Buka laporan: {a.title || "Laporan"}
           </button>
         ))}
+        {!message.streaming && typeof message.usage_summary?.cost_idr === "number" ? (
+          <p className="m-0 text-xs text-[#3E5653]" data-testid="ai-turn-cost">{formatCostIdr(message.usage_summary.cost_idr)}</p>
+        ) : null}
         {message.error ? (
           <p role="alert" className="m-0 rounded-lg border border-[#E8C4C0] bg-[#FDF2F1] px-3 py-2 text-sm text-[#9B1C1C]">
             {message.error}
