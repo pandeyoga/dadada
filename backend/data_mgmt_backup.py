@@ -111,17 +111,26 @@ async def save_snapshot(org: str, actor: str, include_files: bool, label: str,
 
 
 async def prune_snapshots(org: str) -> int:
-    """Hapus snapshot (berkas + rekaman) yang lebih tua dari BACKUP_RETENTION_DAYS (bawaan 30)."""
+    """Hapus snapshot (berkas + rekaman) yang lebih tua dari BACKUP_RETENTION_DAYS (bawaan 30,
+    maks 36500; <= 0 mematikan). Tidak pernah melempar: kegagalan per rekaman hanya dicatat."""
     try:
         days = int(os.environ.get("BACKUP_RETENTION_DAYS") or 30)
     except ValueError:
         days = 30
     if days <= 0:
         return 0
+    days = min(days, 36500)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     n = 0
     async for rec in db.data_backups.find({"org_id": org, "created_at": {"$lt": cutoff}}):
-        (backup_dir(org) / rec["filename"]).unlink(missing_ok=True)
+        fname = rec.get("filename")
+        if fname:
+            try:
+                (backup_dir(org) / fname).unlink(missing_ok=True)
+            except OSError as e:
+                logger.warning("prune: gagal menghapus berkas snapshot %s: %s", fname, e)
+        else:
+            logger.warning("prune: rekaman snapshot %s tanpa filename", rec.get("id"))
         await db.data_backups.delete_one({"_id": rec["_id"]})
         n += 1
     return n
@@ -183,6 +192,18 @@ async def _carry_secrets(coll: str, docs: list, org: str) -> None:
                 d[f] = ex[f]
 
 
+async def _classify(coll: str, d: dict, org: str) -> str:
+    """'ok' | 'rejected_org' | 'skipped_foreign_id' untuk satu dokumen arsip (R7)."""
+    if coll == "file_blobs":
+        return "ok" if f"/{org}/" in str(d.get("path", "")) else "rejected_org"
+    if "org_id" in d and d["org_id"] != org:
+        return "rejected_org"
+    if d.get("id") and await db[coll].find_one(
+            {"id": d["id"], "org_id": {"$ne": org}}, {"_id": 1}):
+        return "skipped_foreign_id"
+    return "ok"
+
+
 async def _screen(coll: str, docs: list, org: str, rep: dict) -> list:
     """Lapis per dokumen (R7): org asing ditolak, tanpa org diberi org, id milik org lain dilewati."""
     ok = []
@@ -190,23 +211,26 @@ async def _screen(coll: str, docs: list, org: str, rep: dict) -> list:
         if not isinstance(d, dict):
             continue
         d = {k: v for k, v in d.items() if k != "_id"}
-        if coll == "file_blobs":
-            if f"/{org}/" not in str(d.get("path", "")):
-                rep["rejected_org"] += 1
-                continue
-            ok.append(d)
+        verdict = await _classify(coll, d, org)
+        if verdict != "ok":
+            rep[verdict] += 1
             continue
-        if "org_id" in d and d["org_id"] != org:
-            rep["rejected_org"] += 1
-            continue
-        d["org_id"] = org
-        if d.get("id") and await db[coll].find_one(
-                {"id": d["id"], "org_id": {"$ne": org}}, {"_id": 1}):
-            rep["skipped_foreign_id"] += 1
-            continue
-        d.pop("password_hash", None)
+        if coll != "file_blobs":
+            d["org_id"] = org
+            d.pop("password_hash", None)
         ok.append(d)
     return ok
+
+
+async def _prescan_replace(payload: dict, org: str) -> None:
+    for coll, docs in payload["data"].items():
+        if coll in SYSTEM_COLLS or not isinstance(docs, list):
+            continue
+        if not is_tenant_collection(coll) and coll != "file_blobs":
+            continue
+        for d in docs:
+            if isinstance(d, dict) and await _classify(coll, d, org) != "ok":
+                raise ValueError("Arsip memuat data organisasi lain; restore dibatalkan.")
 
 
 def _foreign_archive_error(payload: dict, org: str) -> None:
@@ -221,6 +245,8 @@ async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: di
     if mode not in ("replace", "merge"):
         raise ValueError("Mode restore harus 'replace' atau 'merge'.")
     _foreign_archive_error(payload, org)  # sebelum snapshot: tidak ada yang ditulis
+    if mode == "replace":
+        await _prescan_replace(payload, org)  # replace tak boleh menghapus lalu menolak
     src_org = payload["meta"].get("org_id")
     pre = await save_snapshot(org, actor, include_files=True, label="pra-restore", kind="auto")
     report = {}

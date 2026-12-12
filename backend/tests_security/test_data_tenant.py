@@ -83,15 +83,17 @@ async def test_t23_restore_replace_cannot_wipe_audit_logs(client, login, auth, r
 
 
 async def test_t24_restore_replace_cannot_touch_permission_settings(client, login, auth, rapikan_snapshot, pulihkan_izin):
-    await restore(client, await owner(login, auth),
+    r = await restore(client, await owner(login, auth),
                   arsip(ORG_ID, {"permission_settings": [{"key": "rbac_matrix", "matrix": {"users": {"sales": ["view"]}}}]}),
                   "replace")
+    assert r.status_code == 200, r.text
     assert (await client.get("/api/admin/users", headers=auth(await login("sales@sipro.co.id")))).status_code == 403
 
 
 async def test_t26_restore_merge_cannot_rewrite_audit_actor(client, login, auth, rapikan_snapshot):
     log = await db.audit_logs.find_one({}, {"_id": 0})
-    await restore(client, await owner(login, auth), arsip(ORG_ID, {"audit_logs": [{**log, "actor": "palsu@uji.local"}]}), "merge")
+    r = await restore(client, await owner(login, auth), arsip(ORG_ID, {"audit_logs": [{**log, "actor": "palsu@uji.local"}]}), "merge")
+    assert r.status_code == 200, r.text
     assert (await db.audit_logs.find_one({"id": log["id"]}))["actor"] == log["actor"]
 
 
@@ -105,24 +107,51 @@ async def test_t27_restore_merge_cannot_move_other_org_project(client, login, au
     assert await db.projects.count_documents({"id": p["id"]}) == 1
 
 
-async def test_restore_foreign_org_archive_rejected(client, login, auth, proyek_sipro, rapikan_snapshot):
-    before = await db.projects.count_documents({})
-    before_sipro = await db.projects.count_documents({"org_id": ORG_ID})
-    nusa_before = await db.projects.count_documents({"org_id": "org-nusa"})
-    h = await owner(login, auth, NUSA)
-    # (a) meta.org_id milik org lain, mode replace
-    r = await restore(client, h, arsip(ORG_ID, {"projects": []}), "replace")
+@pytest_asyncio.fixture
+async def proyek_nusa():
+    d = {"id": f"p-{secrets.token_hex(3)}", "org_id": "org-nusa", "code": f"N{secrets.token_hex(2)}",
+         "name": "Proyek nusa uji"}
+    await db.projects.insert_one(dict(d))
+    yield d
+    await db.projects.delete_many({"id": d["id"]})
+
+
+async def _keadaan():
+    return {"sipro": await db.projects.find({"org_id": ORG_ID}, {"_id": 0}).sort("id", 1).to_list(None),
+            "nusa": await db.projects.find({"org_id": "org-nusa"}, {"_id": 0}).sort("id", 1).to_list(None),
+            "snap": await db.data_backups.count_documents({})}
+
+
+async def test_restore_foreign_org_archive_rejected(client, login, auth, proyek_sipro, proyek_nusa, rapikan_snapshot):
+    sebelum = await _keadaan()
+    assert sebelum["sipro"] and sebelum["nusa"]
+    h_nusa = await owner(login, auth, NUSA)
+    p, n = proyek_sipro, proyek_nusa
+    # (a) meta.org_id milik org lain
+    r = await restore(client, h_nusa, arsip(ORG_ID, {"projects": []}), "replace")
     assert r.status_code == 400 and "organisasi lain" in r.json()["detail"]
-    # (b) meta cocok, tetapi semua dokumen yang diselipkan milik org lain: replace tak boleh mengubah apa pun di org lain
-    p = proyek_sipro
-    r = await restore(client, h, arsip("org-nusa", {"projects": [{**p, "name": "DIBAJAK"}]}), "replace")
-    assert r.status_code == 200
+    assert await _keadaan() == sebelum
+    # (b) meta cocok, semua dokumen milik org lain; (c) campuran dokumen sendiri dan asing
+    for docs in ([{**p, "name": "DIBAJAK"}], [{**n, "name": "SENDIRI"}, {**p, "name": "DIBAJAK"}]):
+        r = await restore(client, h_nusa, arsip("org-nusa", {"projects": docs}), "replace")
+        assert r.status_code == 400 and r.json()["detail"] == "Arsip memuat data organisasi lain; restore dibatalkan."
+        assert await _keadaan() == sebelum
+    # (d) id milik org lain tanpa org_id di dokumen
+    r = await restore(client, h_nusa, arsip("org-nusa", {"projects": [{"id": p["id"], "name": "DIBAJAK"}]}), "replace")
+    assert r.status_code == 400
+    assert await _keadaan() == sebelum
+
+
+async def test_restore_merge_rejects_per_document_and_keeps_rows(client, login, auth, proyek_sipro, proyek_nusa, rapikan_snapshot):
+    h = await owner(login, auth, NUSA)
+    p, n = proyek_sipro, proyek_nusa
+    sipro_sebelum = await db.projects.find({"org_id": ORG_ID}, {"_id": 0}).sort("id", 1).to_list(None)
+    r = await restore(client, h, arsip("org-nusa", {"projects": [{**n, "name": "BARU"}, {**p, "name": "DIBAJAK"}]}), "merge")
+    assert r.status_code == 200, r.text
     rep = r.json()["collections"]["projects"]
-    assert rep["rejected_org"] == 1 and rep["inserted"] == 0
-    assert await db.projects.count_documents({"org_id": ORG_ID}) == before_sipro
-    assert (await db.projects.find_one({"id": p["id"]}))["name"] == p["name"]
-    assert await db.projects.count_documents({"org_id": "org-nusa"}) == nusa_before
-    assert await db.projects.count_documents({}) == before
+    assert rep["rejected_org"] == 1 and rep["updated"] == 1
+    assert (await db.projects.find_one({"id": n["id"]}))["name"] == "BARU"
+    assert await db.projects.find({"org_id": ORG_ID}, {"_id": 0}).sort("id", 1).to_list(None) == sipro_sebelum
 
 
 async def test_restore_replace_keeps_channel_secrets(client, login, auth, kanal, rapikan_snapshot):
@@ -226,3 +255,26 @@ async def test_excel_import_users_inactive_random_password_and_no_platform_role(
                 await h_users(Ctx(ORG_ID, "uji", "upsert", False), bad, [])
     finally:
         await db.users.delete_many({"email": e})
+
+
+async def test_prune_never_raises(monkeypatch, rapikan_snapshot):
+    old = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat()
+    monkeypatch.setenv("BACKUP_RETENTION_DAYS", "99999999999")
+    assert await bk.prune_snapshots(ORG_ID) == 0  # tidak OverflowError
+    monkeypatch.setenv("BACKUP_RETENTION_DAYS", "abc")
+    await db.data_backups.insert_many([
+        {"id": "uji-hilang", "org_id": ORG_ID, "filename": "tidak-ada.json", "created_at": old},
+        {"id": "uji-tanpa-nama", "org_id": ORG_ID, "created_at": old},
+        {"id": "uji-kosong", "org_id": ORG_ID, "filename": "", "created_at": old}])
+    assert await bk.prune_snapshots(ORG_ID) == 3
+    assert await db.data_backups.count_documents({"id": {"$in": ["uji-hilang", "uji-tanpa-nama", "uji-kosong"]}}) == 0
+
+
+async def test_prune_tolerates_oserror(monkeypatch, rapikan_snapshot):
+    from pathlib import Path
+    old = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat()
+    await db.data_backups.insert_one({"id": "uji-oserr", "org_id": ORG_ID, "filename": "x.json", "created_at": old})
+    def boom(self, missing_ok=False):
+        raise PermissionError("uji")
+    monkeypatch.setattr(Path, "unlink", boom)
+    assert await bk.prune_snapshots(ORG_ID) == 1

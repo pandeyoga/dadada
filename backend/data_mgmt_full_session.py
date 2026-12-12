@@ -168,6 +168,13 @@ async def commit(org: str, sid: str, actor: str, mode: str, sheets: list, skip_e
         raise ValueError("Tidak ada sheet yang bisa diimpor.")
     if not skip_errors and any(s["counts"]["error"] for s in chosen):
         raise ValueError("Masih ada baris error. Perbaiki dulu, atau centang 'lewati baris error'.")
+    if mode == "replace":  # replace menghapus baris; tolak utuh bila ada id milik org lain
+        for s in chosen:
+            for row in s["rows"]:
+                kind, key = row_key(row["cells"])
+                if (row["status"] == "insert" and kind == "id" and await db[s["collection"]].find_one(
+                        {"id": key, "org_id": {"$ne": org}}, {"_id": 1})):
+                    raise ValueError("Arsip memuat data organisasi lain; impor dibatalkan.")
     snap = await save_snapshot(org, actor, True, "pra-impor-semua-data", kind="auto")
     result, touched_projects = {}, False
     for s in chosen:
