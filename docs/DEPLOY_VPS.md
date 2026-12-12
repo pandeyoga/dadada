@@ -37,13 +37,13 @@ ssh root@187.77.116.100 'apt-get update -qq && apt-get install -y -qq git && \
   DOMAIN=hl5.portalsipro.com ACME_EMAIL=email-anda@gmail.com bash deploy/install_vps.sh'
 ```
 
-Skrip melakukan: paket dasar → Docker → firewall → cek DNS → buat `.env` (JWT_SECRET & OTP acak)
-→ build & up → tunggu backend sehat → tunggu HTTPS → cron backup harian. Di akhir tercetak URL,
-login awal, dan langkah WhatsApp.
+Skrip melakukan: paket dasar → Docker → firewall → cek DNS → buat `.env` (JWT_SECRET, sandi Super Admin, pepper OTP & token webhook acak)
+→ build & up → tunggu backend sehat → tunggu HTTPS → cron backup harian. Di akhir tercetak URL
+dan letak kredensial (sandi tidak dicetak), lalu langkah WhatsApp.
 
 ## 3. Setelah terpasang
 
-1. Buka `https://hl5.portalsipro.com`, login `superadmin@sipro.co.id / Sipro#2026` → **ganti sandi semua akun demo**.
+1. Buka `https://hl5.portalsipro.com`, login Super Admin: email dan sandi lihat `.env` instance (dibuat acak, `deploy/instances/<nama>.env`; tidak dicetak skrip). Ganti sandi lewat `bash deploy/set_superadmin.sh`. Langkah keamanan sesudah update: `docs/RUNBOOK_KEAMANAN_P0.md`.
 2. Pusat Konfigurasi → **Integrasi WhatsApp**: isi 5 kredensial Meta → Simpan → **Tes koneksi** → **Diagnosa**.
 3. **Uji handshake URL publik** → harus hijau (membuktikan Caddy/DNS benar).
 4. **Daftarkan nomor** (PIN 6 digit) → **Langganankan app**.

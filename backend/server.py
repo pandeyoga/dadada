@@ -213,6 +213,11 @@ async def lifespan(app: FastAPI):
     if mig["enums"] or mig["denorm"]:
         logger.info("Migrasi data: %s nilai enum dikanonikalisasi, %s field kopi disinkronkan.",
                     len(mig["enums"]), len(mig["denorm"]))
+    from migrations_security_p0 import run_security_p0
+    try:  # perbaikan data keamanan P0 (sekali jalan); kegagalannya tak boleh menggagalkan startup
+        await run_security_p0()
+    except Exception:  # noqa: BLE001
+        logger.exception("Migrasi keamanan P0 gagal; startup dilanjutkan.")
     import data_mgmt_backup as _bk
     try:
         for org_id in await db.orgs.distinct("id"):

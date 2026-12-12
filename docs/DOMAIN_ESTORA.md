@@ -70,7 +70,7 @@ Ketik `YA` saat diminta. Yang dilakukan skrip, berurutan:
    Bila ada yang berkurang atau backend gagal start → **rollback otomatis** ke situs lama.
 6. Membuat instance **demo** & **trial** (database kosong + akun demo), memasang cron backup harian 02:00.
 
-Di akhir tercetak URL dan sandi Super Admin tiap instance (juga tersimpan di `deploy/instances/<nama>.env`).
+Di akhir tercetak URL tiap instance. Kredensial Super Admin tidak dicetak; lihat `.env` instance (dibuat acak, `deploy/instances/<nama>.env`).
 
 ## Langkah 4 — Sesudah migrasi
 
@@ -78,9 +78,9 @@ Di akhir tercetak URL dan sandi Super Admin tiap instance (juga tersimpan di `de
 2. **Meta / WhatsApp**: Dashboard Meta → WhatsApp → Configuration → Webhook → ganti Callback URL ke
    `https://hl5.estora.id/api/webhooks/wa` → *Verify and save*. (Domain lama tetap meneruskan webhook, tetapi sebaiknya diganti.)
 3. Bila memakai Meta Pixel / Google Ads / form lead di website lain: ganti URL ke `hl5.estora.id`.
-4. **demo & trial**: login Super Admin dengan sandi yang dicetak skrip; akun demo per peran
-   (`owner@ manager@ marketing@ sales@ sales2@ finance@ pm@ site@sipro.co.id`) bersandi `Sipro#2026` —
-   **ganti sandinya** bila domain ini dibuka untuk umum.
+4. **demo & trial**: login Super Admin dengan kredensial di `.env` instance (dibuat acak); akun demo per peran
+   (`owner@ manager@ marketing@ sales@ sales2@ finance@ pm@ site@sipro.co.id`) memakai `DEMO_USER_PASSWORD` di berkas yang sama
+   (dibuat acak, hanya untuk instance `--demo-users`). Jangan isi data pelanggan nyata di instance demo.
 
 ## Operasional sehari-hari
 

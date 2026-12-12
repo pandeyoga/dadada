@@ -161,7 +161,7 @@ fi
 say "6/6 Instance tambahan"
 for spec in $EXTRA_INSTANCES; do
   name="${spec%%:*}"; dom="${spec#*:}"
-  bash "$DEPLOY_DIR/add_instance.sh" "$name" "$dom" --empty
+  bash "$DEPLOY_DIR/add_instance.sh" "$name" "$dom" --empty --demo-users
 done
 
 install_backup_cron
@@ -169,16 +169,15 @@ ok "Cron backup harian 02:00 untuk semua instance"
 
 say "SELESAI"
 for inst in $(inst_list); do
-  f="$(inst_env "$inst")"
-  printf '  %-6s https://%-22s superadmin: %s / %s\n' "$inst" "$(envget "$f" DOMAIN)" \
-    "$(envget "$f" SUPERADMIN_EMAIL)" "$(envget "$f" SUPERADMIN_PASSWORD)"
+  printf '  %-6s https://%s\n' "$inst" "$(envget "$(inst_env "$inst")" DOMAIN)"
 done
+echo "  Kredensial Super Admin ada di deploy/instances/<nama>.env (tidak dicetak)."
 cat <<EOF
 
 Langkah manual sesudah migrasi:
   1. Meta (WhatsApp) → Configuration → Webhook → ganti Callback URL ke https://$NEW_DOMAIN/api/webhooks/wa
      (domain lama tetap meneruskan webhook, tapi sebaiknya diganti).
   2. Pengguna perlu login ulang sekali di https://$NEW_DOMAIN (cookie terikat domain).
-  3. Ganti sandi akun demo (Sipro#2026) di demo & trial bila diakses publik.
+  3. demo & trial: akun demo bersandi DEMO_USER_PASSWORD acak di deploy/instances/<nama>.env; jangan isi data pelanggan nyata.
 Rollback kapan saja: bash deploy/migrate_estora.sh rollback
 EOF

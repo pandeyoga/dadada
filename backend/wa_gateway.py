@@ -33,9 +33,13 @@ RETRY_DELAYS = (0.5, 1.0, 2.0)
 
 
 # ------------------------------------------------------------------ enkripsi
+def fernet_for(secret: str) -> Fernet:
+    """Kunci Fernet turunan `secret`. Satu-satunya tempat derivasi (dipakai juga rekey CLI)."""
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
+
+
 def _fernet() -> Fernet:
-    secret = os.environ["JWT_SECRET"].encode()
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret).digest()))
+    return fernet_for(os.environ["JWT_SECRET"])
 
 
 def encrypt(value: str) -> str:

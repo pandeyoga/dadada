@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Update SIPRO di VPS: tarik kode baru → build image SEKALI → ganti container tiap instance → reload Caddy.
 # Data (volume mongo), sertifikat (caddy) dan env instance TIDAK disentuh. Backup otomatis sebelum update.
+# Preflight: konfigurasi tiap instance divalidasi dengan image baru SEBELUM ada container yang diganti
+# (JWT_SECRET/SUPERADMIN_PASSWORD lemah atau kosong di produksi → berhenti, instance lama tetap jalan).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+PREFLIGHT_PY='import runtime_config as rc; [print("PERINGATAN:", w) for w in rc.validate_startup()]'
 
 if [ "${1:-}" != "--no-pull" ]; then
   say "Tarik kode terbaru dari GitHub"
@@ -22,6 +26,9 @@ if [ -z "$(inst_list)" ]; then
   grep -q '^COMPOSE_PROJECT_NAME=' "$ENV_FILE" || printf '\nCOMPOSE_PROJECT_NAME=sipro\n' >> "$ENV_FILE"
   cd "$DEPLOY_DIR"
   docker compose build --pull
+  say "Preflight konfigurasi"
+  docker compose run --rm --no-deps -T backend python -c "$PREFLIGHT_PY" \
+    || die "konfigurasi deploy/.env belum aman — container tidak diganti (lihat docs/RUNBOOK_KEAMANAN_P0.md)"
   docker compose up -d --remove-orphans
   for i in $(seq 1 60); do
     status="$(docker compose ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$1=="backend"{print $2}')"
@@ -42,6 +49,12 @@ bash "$DEPLOY_DIR/backup.sh" || warn "backup gagal — update tetap dilanjutkan"
 FIRST="$(inst_list | head -1)"
 say "Build image (sekali untuk semua instance)"
 dc "$FIRST" build --pull
+
+say "Preflight konfigurasi semua instance"
+for inst in $(inst_list); do
+  dc "$inst" run --rm --no-deps -T backend python -c "$PREFLIGHT_PY" \
+    || die "konfigurasi '$inst' belum aman — tidak ada instance yang diganti (lihat docs/RUNBOOK_KEAMANAN_P0.md)"
+done
 
 for inst in $(inst_list); do
   say "Ganti container '$inst'"
