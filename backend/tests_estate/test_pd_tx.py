@@ -100,7 +100,8 @@ async def test_on_commit_not_duplicated_by_retry():
 
     async def fn(s):
         calls.append(1)
-        tx.on_commit(s, lambda n=len(calls): seen.append(n))
+        n = len(calls)
+        tx.on_commit(s, lambda: seen.append(n))
         await collections.raw(PROBE).insert_one({"i": 1}, session=s)
 
     async with fail_command(["insert"], error_code=112, labels=["TransientTransactionError"], times=1):
