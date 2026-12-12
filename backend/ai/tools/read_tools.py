@@ -228,12 +228,14 @@ async def lead_teratas(ctx, inp):
         d = await _get(ctx, "/deals", {"sort": "price", "direction": "desc", "limit": 100})
         rows, seen = [], set()
         for x in d.get("data", []):
-            if x.get("status") == "cancelled" or x.get("lead_id") in seen:
+            if x.get("status") == "cancelled" or x.get("lead_id") in seen or not x.get("price"):
                 continue
             seen.add(x.get("lead_id"))
-            rows.append({k: x.get(k) for k in ("lead_id", "lead_name", "status", "price", "unit_code", "assigned_to") if x.get(k) is not None})
+            rows.append(wrap_fields({k: x.get(k) for k in ("lead_id", "lead_name", "status", "price", "unit_code", "assigned_to")
+                                     if x.get(k) is not None}, ("lead_name",) + LEAD_TEXT))
+        note = "" if len(rows) >= batas else f" (hanya {len(rows)} dari {batas} diminta; dihitung dari 100 deal bernilai tertinggi)"
         return {"leads": rows[:batas], "urut": urut,
-                "summary": f"{min(len(rows), batas)} lead dengan nilai deal tertinggi (nilai = harga deal; lead tanpa deal tidak punya nilai)"}
+                "summary": f"{min(len(rows), batas)} lead dengan nilai deal tertinggi (nilai = harga deal; lead tanpa deal tidak punya nilai){note}"}
     if urut not in ("skor", "terbaru"):
         raise ToolError("urut harus skor, terbaru, atau nilai.")
     d = await _get(ctx, "/leads", {"sort": "score" if urut == "skor" else "created_at", "direction": "desc",

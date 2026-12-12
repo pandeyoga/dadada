@@ -96,3 +96,48 @@ async def test_summary_tools_are_read_nonstrict():
     for n in ("lead_teratas", "ringkasan_stok", "funnel_penjualan"):
         assert not registry.get(n).kind in registry.STRICT_KINDS
     assert "api_get" in registry.get("lead_teratas").description
+
+
+async def _deal(lead, price, status, email, name=None):
+    from core_utils import new_id
+    did = new_id()
+    await db.deals.insert_one({"id": did, "org_id": ORG_ID, "lead_id": lead["id"], "unit_id": None, "price": price,
+                               "status": status, "assigned_to": email, "created_at": "2099-01-01T00:00:00+00:00"})
+    return did
+
+
+async def test_lead_teratas_nilai_order_cancelled_dedupe_wrapped(client, login, auth):
+    t = await login("owner@sipro.co.id")
+    cancelled = await make_lead(client, auth, t, "Batal Mahal")
+    dup = await make_lead(client, auth, t, "Dua Deal")
+    low = await make_lead(client, auth, t, "Deal Murah")
+    await _deal(cancelled, 9_900_000_000_000, "cancelled", "owner@sipro.co.id")
+    await _deal(dup, 8_800_000_000_000, "booked", "owner@sipro.co.id")
+    await _deal(dup, 7_700_000_000_000, "reserved", "owner@sipro.co.id")
+    await _deal(low, 6_600_000_000_000, "reserved", "owner@sipro.co.id")
+    ctx = await ctx_for("owner@sipro.co.id", t)
+    r = await registry.run(ctx, "lead_teratas", {"urut": "nilai", "batas": 20})
+    assert r["ok"], r
+    rows = r["data"]["leads"]
+    ids = [x["lead_id"] for x in rows]
+    assert cancelled["id"] not in ids and ids.count(dup["id"]) == 1
+    assert ids.index(dup["id"]) < ids.index(low["id"])
+    prices = [x["price"] for x in rows]
+    assert prices == sorted(prices, reverse=True)
+    assert next(x for x in rows if x["lead_id"] == dup["id"])["price"] == 8_800_000_000_000
+    assert all(x["lead_name"].startswith("<data_tak_tepercaya") for x in rows)
+
+
+async def test_lead_teratas_nilai_sales_view_own(client, login, auth):
+    t1, t2 = await login("sales@sipro.co.id"), await login("sales2@sipro.co.id")
+    mine = await make_lead(client, auth, t1, "Deal Saya")
+    other = await make_lead(client, auth, t2, "Deal Orang Lain")
+    await _deal(mine, 1_100_000_000, "booked", "sales@sipro.co.id")
+    await _deal(other, 5_500_000_000_000, "booked", "sales2@sipro.co.id")
+    ctx = await ctx_for("sales@sipro.co.id", t1)
+    r = await registry.run(ctx, "lead_teratas", {"urut": "nilai", "batas": 20})
+    assert r["ok"], r
+    ids = [x["lead_id"] for x in r["data"]["leads"]]
+    assert mine["id"] in ids and other["id"] not in ids
+    deals = await db.deals.find({"lead_id": {"$in": ids}}, {"_id": 0, "assigned_to": 1}).to_list(100)
+    assert deals and all(d.get("assigned_to") == "sales@sipro.co.id" for d in deals)
