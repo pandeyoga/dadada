@@ -327,13 +327,13 @@ async def revoke_optout(oid: str, user: dict = Depends(require_permission("setti
 
 # ------------------------------------------------------------------ dashboard pengiriman (98B)
 @router.get("/stats")
-async def stats(days: int = 14, user: dict = Depends(require_permission("inbox", "view"))):
+async def stats(days: int = 14, user: dict = Depends(require_permission("inbox", "view_all"))):
     return {"data": await wa_stats.summary(user.get("org_id", ORG_ID), days=max(1, min(days, 90)))}
 
 
 @router.get("/messages")
 async def messages(days: int = 14, day: str = "", kind: str = "", status: str = "", code: str = "", skip: int = 0,
-                   limit: int = 100, user: dict = Depends(require_permission("inbox", "view"))):
+                   limit: int = 100, user: dict = Depends(require_permission("inbox", "view_all"))):
     return await wa_stats.messages(user.get("org_id", ORG_ID), days=max(1, min(days, 90)), day=day or None,
                                    kind=kind or None, status=status or None, code=code or None,
                                    skip=max(0, skip), limit=max(1, min(limit, 500)))

@@ -268,6 +268,11 @@ async def _notify_failure(org_id: str, msg: dict) -> None:
                               related_entity_id=lead_id or msg.get("conversation_id"), org_id=org_id)
 
 
+# Isi pesan OTP tidak boleh tersimpan di `messages` (log bisa dibaca banyak peran). Adapter tetap
+# menerima teks asli; hanya dokumen log yang disamarkan.
+REDACTED_OTP_BODY = "Kode OTP Portal Estora (disembunyikan)"
+
+
 def _template_payload(to: str, template: dict, params: list, document: dict = None) -> dict:
     """Payload template Meta. `document` → komponen HEADER berformat dokumen (template UTILITY
     berheader dokumen, Fase 99) sehingga PDF tetap lolos di luar sesi 24 jam."""
@@ -281,6 +286,10 @@ def _template_payload(to: str, template: dict, params: list, document: dict = No
         comps.append({"type": "header", "parameters": [{"type": "document", "document": media}]})
     if params:
         comps.append({"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in params]})
+    if params and template.get("category") == "authentication":
+        # Template authentication Meta: tombol salin-kode wajib memuat kodenya.
+        comps.append({"type": "button", "sub_type": "url", "index": "0",
+                      "parameters": [{"type": "text", "text": str(params[0])}]})
     if comps:
         body["template"]["components"] = comps
     return body
@@ -307,7 +316,7 @@ async def send(org_id: str, to: str, *, kind: str, body: str = None, template: d
     category = category or wcomp.category_for(kind, template)
     msg = {
         "id": new_id(), "org_id": org_id, "conversation_id": conversation_id, "direction": "out",
-        "body": text, "sender": actor, "is_template": bool(template),
+        "body": REDACTED_OTP_BODY if kind == "otp" else text, "redacted": kind == "otp", "sender": actor, "is_template": bool(template),
         "template_id": (template or {}).get("id"), "template_code": (template or {}).get("code"),
         "kind": kind, "category": category, "to": dest or to, "mode": adapter.mode,
         "channel": getattr(adapter, "channel", "simulation"), "ref": ref or {},
