@@ -31,7 +31,7 @@ async def ui_messages(raw: list, include_cost: bool = False) -> list:
         if isinstance(blocks, str):
             blocks = [{"type": "text", "text": blocks}]
         blocks = blocks or []
-        is_results = m["role"] == "user" and blocks and all(b.get("type") == "tool_result" for b in blocks)
+        is_results = m["role"] == "user" and blocks and (m.get("limit_note") or all(b.get("type") == "tool_result" for b in blocks))
         if m["role"] == "user" and not is_results:
             for b in blocks:  # tool_result sintetis yang diperbaiki ke depan pesan pengguna (langkah dibatalkan)
                 st = steps.get(b.get("tool_use_id")) if b.get("type") == "tool_result" else None

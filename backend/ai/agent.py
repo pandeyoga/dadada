@@ -20,6 +20,9 @@ logger = logging.getLogger("estora.ai.agent")
 
 MAX_ROUNDS = 12
 MAX_TOKENS = 8192
+LIMIT_NOTE = ("Batas langkah untuk pertanyaan ini tercapai. Jangan memanggil alat lagi. Jawab sekarang hanya dengan "
+              "data yang sudah terbaca, dan sebutkan singkat bagian yang belum sempat dibaca.")
+LIMIT_STOP_MSG = "Saya berhenti karena batas langkah tercapai. Mohon persempit permintaan Anda."
 REFUSAL_MSG = "Permintaan ini tidak bisa saya bantu."
 EXEMPT_ROLES = ("owner", "super_admin")
 PORTAL_EFFORT = "medium"  # agen portal pembeli: Opus effort medium (keputusan pemilik, tahap 2a)
@@ -108,8 +111,13 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
     usage_total: dict = {}
     last_id = None
     continued = False
+    # Batas putaran ALAT hanya untuk Copilot staf (web): setelah N putaran, satu panggilan akhir tanpa alat (tool_choice none).
+    # WA/portal tetap memakai MAX_ROUNDS. Putaran pause_turn & "Lanjutkan." tidak dihitung.
+    max_tool_rounds = s["copilot_max_tool_rounds"] if ctx.channel == "web" else None
+    tool_rounds = 0
 
-    for _round in range(MAX_ROUNDS):
+    for _round in range(MAX_ROUNDS + (1 if max_tool_rounds else 0)):
+        final = max_tool_rounds is not None and tool_rounds >= max_tool_rounds
         if _round and await _budget_stopped(ctx):
             msg = "Saya berhenti karena anggaran AI bulan ini habis."
             sm = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
@@ -123,7 +131,8 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
 
         task = asyncio.create_task(claude.turn(
             model=model, system=system, messages=list(messages), tools=turn_tools, effort=effort, max_tokens=MAX_TOKENS,
-            on_text=on_text, context={"conversation_id": conv_id, "role": ctx.role, "channel": ctx.channel}))
+            on_text=on_text, context={"conversation_id": conv_id, "role": ctx.role, "channel": ctx.channel},
+            **({"tool_choice": {"type": "none"}} if final else {})))
         while True:
             getter = asyncio.ensure_future(q.get())
             await asyncio.wait({getter, task}, return_when=asyncio.FIRST_COMPLETED)
@@ -159,6 +168,11 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
             yield {"type": "text_delta", "text": msg}
             yield {"type": "done", "message_id": m["id"], "usage": await _finish_usage(org, usage_total, m["id"]), "stop": "truncated"}
             return
+        if final and any(b.get("type") == "tool_use" for b in content):
+            # Model tetap minta alat: tidak dijalankan, dan tidak boleh ada tool_use yatim di riwayat.
+            content = [b for b in content if b.get("type") != "tool_use"] + [{"type": "text", "text": LIMIT_STOP_MSG}]
+            yield {"type": "text_delta", "text": LIMIT_STOP_MSG}
+            stop = "end_turn"
         await web_research.record(ctx, conv_id, content)
         m = await conversations.append(conv_id, {"role": "assistant", "content": content, "model": resp.get("model"),
                                                  "usage": resp.get("usage")})
@@ -206,7 +220,13 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
                 if isinstance(d, dict) and d.get("artifact"):
                     yield {"type": "artifact", "artifact": d["artifact"]}
         results = [_result_block(tu, done_res[tu["id"]]) for tu in uses]
-        await conversations.append(conv_id, {"role": "user", "content": results})
+        tool_rounds += 1
+        extra = {}
+        if max_tool_rounds is not None and tool_rounds >= max_tool_rounds:
+            # catatan batas: blok teks SETELAH tool_result (system & tools tidak boleh berubah); bendera di luar content
+            results = results + [{"type": "text", "text": LIMIT_NOTE}]
+            extra = {"limit_note": True}
+        await conversations.append(conv_id, {"role": "user", "content": results, **extra})
         messages.append({"role": "user", "content": results})
 
     msg = "Saya berhenti karena terlalu banyak langkah. Mohon persempit permintaan Anda."

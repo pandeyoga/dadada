@@ -108,3 +108,129 @@ async def test_budget_stop_blocks_non_owner(login, monkeypatch):
     owner = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
     _, ev = await _run(owner)
     assert ev[-1]["type"] == "done"
+
+
+# ---------------------------------------------------------------- batas langkah Copilot (Task 3)
+LIMIT_NOTE_START = "Batas langkah untuk pertanyaan ini tercapai."
+
+
+def _tool_loop(n, final_text="Ringkasan dari data yang ada."):
+    """n putaran alat, lalu jawaban teks."""
+    script = [{"content": [_tu(i, "cari_unit")], "stop_reason": "tool_use", "usage": {"input_tokens": 100, "output_tokens": 10}}
+              for i in range(1, n + 1)]
+    return script + [{"content": [{"type": "text", "text": final_text}], "usage": {"input_tokens": 100, "output_tokens": 10}}]
+
+
+async def _set_rounds(n):
+    import settings_store as ss
+    from db import ORG_ID
+    await ss.set_value("ai.copilot_max_tool_rounds", n, actor="uji", reason="uji", org_id=ORG_ID)
+
+
+async def test_tool_round_limit_default_final_call_without_tools_use(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    fake = FakeClaude(_tool_loop(6))
+    set_override(fake)
+    conv, ev = await _run(ctx)
+    assert len(fake.calls) == 7  # 6 putaran alat + 1 panggilan akhir
+    assert [c.get("tool_choice") for c in fake.calls[:6]] == [None] * 6
+    assert fake.calls[6]["tool_choice"] == {"type": "none"}
+    assert ev[-1]["type"] == "done" and ev[-1]["stop"] == "ok" and not any(e["type"] == "error" for e in ev)
+    assert sum(1 for e in ev if e["type"] == "step_done") == 6
+    # system & tools identik (preserved-thinking), tidak ada alat dilepas
+    assert all(c["tools"] == fake.calls[0]["tools"] and c["system"] == fake.calls[0]["system"] for c in fake.calls)
+    assert fake.calls[6]["tools"]
+    # catatan batas: teks SETELAH tool_result di pesan user terakhir
+    last = fake.calls[6]["messages"][-1]
+    assert last["role"] == "user"
+    assert [b["type"] for b in last["content"]] == ["tool_result", "text"]
+    assert last["content"][1]["text"].startswith(LIMIT_NOTE_START)
+    # panggilan sebelum batas tidak membawa catatan
+    assert [b["type"] for b in fake.calls[5]["messages"][-1]["content"]] == ["tool_result"]
+    # tersimpan, bendera tingkat-pesan di luar content; tidak bocor ke API
+    stored = [m for m in (await conversations.get(conv["id"], None))["messages"] if m.get("limit_note")]
+    assert len(stored) == 1 and [b["type"] for b in stored[0]["content"]] == ["tool_result", "text"]
+    hist = await conversations.history_for_api(conv["id"])
+    assert all(set(m) == {"role", "content"} for m in hist)
+    # bukan gelembung pengguna di UI
+    from ai import api_views
+    ui = await api_views.ui_messages((await conversations.get(conv["id"], None))["messages"])
+    assert [m["role"] for m in ui] == ["user", "assistant"]
+    assert "Batas langkah" not in ui[0]["text"] and ui[1]["text"] == "Ringkasan dari data yang ada."
+    # biaya panggilan akhir ikut dihitung (7 panggilan)
+    assert ev[-1]["usage"]["calls"] == 7 and ev[-1]["usage"]["input_tokens"] == 700
+
+
+async def test_tool_round_limit_follows_setting(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    await _set_rounds(3)
+    try:
+        fake = FakeClaude(_tool_loop(3))
+        set_override(fake)
+        _, ev = await _run(ctx)
+        assert len(fake.calls) == 4 and fake.calls[3]["tool_choice"] == {"type": "none"}
+        assert fake.calls[2].get("tool_choice") is None
+        assert ev[-1]["type"] == "done"
+    finally:
+        await _set_rounds(6)
+
+
+async def test_tool_round_limit_rejects_out_of_range():
+    import settings_store as ss
+    from db import ORG_ID
+    for bad in (1, 13):
+        with pytest.raises(ValueError):
+            await ss.set_value("ai.copilot_max_tool_rounds", bad, actor="uji", reason="uji", org_id=ORG_ID)
+    from ai import config
+    assert (await config.get_ai_settings(ORG_ID))["copilot_max_tool_rounds"] == 6
+
+
+async def test_tool_round_limit_final_call_still_tool_use_ends_cleanly(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    await _set_rounds(2)
+    try:
+        script = [{"content": [_tu(i, "cari_unit")], "stop_reason": "tool_use"} for i in range(1, 4)]
+        fake = FakeClaude(script)
+        set_override(fake)
+        conv, ev = await _run(ctx)
+        assert len(fake.calls) == 3 and fake.calls[2]["tool_choice"] == {"type": "none"}
+        assert ev[-1]["type"] == "done" and ev[-1]["stop"] == "ok" and not any(e["type"] == "error" for e in ev)
+        assert sum(1 for e in ev if e["type"] == "step_done") == 2  # tool_use terakhir tidak dijalankan
+        hist = await conversations.history_for_api(conv["id"])
+        assert hist[-1]["role"] == "assistant" and hist[-1]["content"][-1]["type"] == "text"
+        assert "persempit" in hist[-1]["content"][-1]["text"]
+        from ai.conversations import _orphans
+        assert not any(m for m in _orphans(hist) if m)  # tidak ada tool_use yatim
+    finally:
+        await _set_rounds(6)
+
+
+async def test_tool_round_limit_not_applied_to_wa(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    ctx.channel = "wa"
+    fake = FakeClaude(_tool_loop(8))
+    set_override(fake)
+    _, ev = await _run(ctx)
+    assert len(fake.calls) == 9 and all(c.get("tool_choice") is None for c in fake.calls)
+    assert ev[-1]["type"] == "done"
+
+
+async def test_pause_turn_does_not_count_toward_limit(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    await _set_rounds(2)
+    try:
+        script = [{"content": [{"type": "text", "text": "..."}], "stop_reason": "pause_turn"},
+                  {"content": [_tu(1, "cari_unit")], "stop_reason": "tool_use"},
+                  {"content": [{"type": "text", "text": "..."}], "stop_reason": "pause_turn"},
+                  {"content": [_tu(2, "cari_unit")], "stop_reason": "tool_use"},
+                  {"content": [{"type": "text", "text": "selesai"}]}]
+        for s in script:
+            s.pop("stop_stop", None)
+        fake = FakeClaude(script)
+        set_override(fake)
+        _, ev = await _run(ctx)
+        assert len(fake.calls) == 5
+        assert [c.get("tool_choice") for c in fake.calls] == [None, None, None, None, {"type": "none"}]
+        assert ev[-1]["type"] == "done"
+    finally:
+        await _set_rounds(6)

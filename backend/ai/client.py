@@ -28,7 +28,7 @@ class ClaudeError(Exception):
 class ClaudeLike(Protocol):
     async def turn(self, *, model: str, system: list, messages: list, tools: list, effort: str,
                    max_tokens: int, on_text: Optional[Callable[[str], Awaitable]], context: dict,
-                   output_format: Optional[dict] = None) -> dict: ...
+                   output_format: Optional[dict] = None, tool_choice: Optional[dict] = None) -> dict: ...
 
 
 def map_error(e: Exception) -> ClaudeError:
@@ -63,7 +63,8 @@ class LiveClaude:
         self.org_id = org_id
         self.client = client or anthropic.AsyncAnthropic(api_key=api_key, http_client=http_client, max_retries=max_retries)
 
-    def build_request(self, *, model, system, messages, tools, effort, max_tokens, streaming, output_format=None) -> dict:
+    def build_request(self, *, model, system, messages, tools, effort, max_tokens, streaming, output_format=None,
+                      tool_choice=None) -> dict:
         tools = _with_cache(tools or [])
         if streaming:
             tools = [{**t, "eager_input_streaming": True} if "input_schema" in t else t for t in tools]
@@ -76,6 +77,8 @@ class LiveClaude:
             req.update({"betas": [FALLBACK_BETA], "fallbacks": "default"})
         if tools:
             req["tools"] = tools
+        if tool_choice:  # hanya {"type": "none"} yang dipakai (any/tool tak didukung dengan adaptive thinking)
+            req["tool_choice"] = tool_choice
         return req
 
     async def _record_partial(self, stream, model, context) -> None:
@@ -90,9 +93,10 @@ class LiveClaude:
             logger.debug("Usage stream gagal tak tercatat", exc_info=True)
 
     async def turn(self, *, model, system, messages, tools, effort, max_tokens, on_text, context,
-                   output_format=None) -> dict:
+                   output_format=None, tool_choice=None) -> dict:
         req = self.build_request(model=model, system=system, messages=messages, tools=tools, effort=effort,
-                                 max_tokens=max_tokens, streaming=on_text is not None, output_format=output_format)
+                                 max_tokens=max_tokens, streaming=on_text is not None, output_format=output_format,
+                                 tool_choice=tool_choice)
         stream = None
         try:
             if on_text is not None:

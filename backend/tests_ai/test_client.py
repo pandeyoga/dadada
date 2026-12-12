@@ -64,3 +64,11 @@ async def test_error_mapping_429_and_overloaded(app):
     with pytest.raises(ClaudeError) as e2:
         await _turn(_live(h529))
     assert e2.value.kind == "overloaded"
+
+
+async def test_build_request_tool_choice_only_when_given(app):
+    live = _live(lambda req: None)
+    kw = dict(model="claude-opus-5-5", system=[{"type": "text", "text": "s"}], messages=[], tools=[], effort="high",
+              max_tokens=10, streaming=False)
+    assert "tool_choice" not in live.build_request(**kw)
+    assert live.build_request(**kw, tool_choice={"type": "none"})["tool_choice"] == {"type": "none"}

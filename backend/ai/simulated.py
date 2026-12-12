@@ -97,7 +97,7 @@ class SimulatedClaude:
                 "usage": {"input_tokens": 0, "output_tokens": 0}}
 
     async def turn(self, *, model, system, messages, tools, effort, max_tokens, on_text, context,
-                   output_format=None) -> dict:
+                   output_format=None, tool_choice=None) -> dict:
         text, results = _last(messages)
         if (context or {}).get("purpose") in ("briefing", "budget_guard"):  # Tahap 2b/2c (blok terpisah)
             return self._resp([{"type": "text", "text": _ops_text(context, messages)}], "end_turn")

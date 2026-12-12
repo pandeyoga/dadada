@@ -14,7 +14,7 @@ _SIMPLE = ("mode", "model_main", "model_triage", "effort_copilot", "effort_wa", 
            "accuracy_window_days", "auto_sample_rate", "kpr_max_installment_ratio",
            "web_research_enabled", "privacy_notice", "verification_ttl_days", "category_modes",
            "portal_enabled", "portal_daily_limit", "portal_notice",
-           "kpr_precheck_enabled", "kpr_required_docs")
+           "kpr_precheck_enabled", "kpr_required_docs", "copilot_max_tool_rounds")
 
 # ---- Tahap 2b/2c: kunci baru tampil di GET/PUT /api/ai/settings (blok terpisah)
 from ai.settings_defs import KEYS_2B  # noqa: E402

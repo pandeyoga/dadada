@@ -33,6 +33,8 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
        options=["low", "medium", "high", "xhigh", "max"]),
     _d("ai.effort_triage", "low", "str", "Effort pemilah", "low|medium|high|xhigh|max",
        options=["low", "medium", "high", "xhigh", "max"]),
+    _d("ai.copilot_max_tool_rounds", 6, "int", "Batas langkah alat Copilot",
+       "Jumlah putaran alat per pertanyaan Copilot sebelum AI wajib menjawab dengan data yang ada.", minimum=2, maximum=12),
     _d("ai.budget_idr_month", 1500000, "money", "Anggaran AI per bulan (Rp)",
        "Peringatan admin di 80%, berhenti di 100%.", minimum=0, sensitive=True),
     _d("ai.usd_idr", 16000, "int", "Kurs USD-IDR untuk biaya AI", "Dipakai menghitung biaya Rupiah.", minimum=1),
