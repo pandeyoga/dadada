@@ -104,7 +104,7 @@ async def cancel(org: str, deal: dict, user: dict, *, reason: str, refund_mode: 
                                  .replace(",", "."))
     actor = user.get("email")
     ts = now_iso()
-    await db.deals.update_one({"id": deal["id"]}, {"$set": {
+    await db.deals.update_one({"id": deal["id"], "org_id": org}, {"$set": {
         "status": "cancelled", "cancelled_at": ts, "cancelled_by": actor, "cancel_reason": reason,
         "cancel_refund_mode": refund_mode if refundable > 0 else None, "updated_at": ts,
         **await clock.patch_for("deal", "cancelled", org_id=org, at=ts)}})
@@ -148,5 +148,5 @@ async def cancel(org: str, deal: dict, user: dict, *, reason: str, refund_mode: 
                {"unit_id": deal.get("unit_id"), "reason": reason, "refund_mode": refund_mode},
                org_id=org)
     await dispatch_pending()
-    fresh = await db.deals.find_one({"id": deal["id"]}, {"_id": 0})
+    fresh = await db.deals.find_one({"id": deal["id"], "org_id": org}, {"_id": 0})
     return {"deal": fresh, "refund": refund, "refund_mode": refund_mode if refundable > 0 else None}

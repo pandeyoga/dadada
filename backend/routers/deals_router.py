@@ -119,7 +119,7 @@ async def list_deals(status: str = None, q: str = None, assigned_to: str = None,
 
 @router.get("/deals/{deal_id}")
 async def get_deal(deal_id: str, user: dict = Depends(require_permission("deals", "view"))):
-    d = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    d = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     if not d:
         raise HTTPException(status_code=404, detail="Deal tidak ditemukan")
     if is_scoped_sales(user) and d.get("assigned_to") != user.get("email"):
@@ -347,7 +347,7 @@ async def decide_pricing(deal_id: str, payload: DealPricingDecision,
     state = "approved" if payload.approve else "rejected"
     new_pa = {**pa, "state": state, "decided_by": user.get("email"), "decided_at": ts,
               "decision_reason": payload.reason.strip()}
-    await db.deals.update_one({"id": deal_id}, {"$set": {"pricing_approval": new_pa, "updated_at": ts}})
+    await db.deals.update_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"$set": {"pricing_approval": new_pa, "updated_at": ts}})
     await audit_log(user, "approve" if payload.approve else "reject", "deals", deal_id,
                     {"pricing_approval": state, "reason": payload.reason.strip()})
     await add_activity(entity_type="lead", entity_id=d["lead_id"], type="sales", actor=user.get("email"),
@@ -359,7 +359,7 @@ async def decide_pricing(deal_id: str, payload: DealPricingDecision,
             user_email=pa["requested_by"], org_id=user.get("org_id", ORG_ID), type="sales",
             title=f"Potongan reservasi unit {d.get('unit_code')} {'disetujui' if payload.approve else 'ditolak'}",
             body=payload.reason.strip(), related_entity_type="deal", related_entity_id=deal_id)
-    fresh = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    fresh = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     return {"data": serialize_doc(fresh),
             "message": f"Potongan {'disetujui' if payload.approve else 'ditolak'}."}
 async def deal_delete_check(deal_id: str, user: dict = Depends(require_permission("deals", "view"))):
@@ -393,7 +393,7 @@ async def delete_deal(deal_id: str, reason: str = None,
 
 
 async def _get_deal_editable(deal_id: str, user: dict) -> dict:
-    d = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    d = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     if not d:
         raise HTTPException(status_code=404, detail="Deal tidak ditemukan")
     if is_scoped_sales(user) and d.get("assigned_to") != user.get("email"):
@@ -419,10 +419,10 @@ async def book_deal(deal_id: str, payload: DealAction,
     if blocked:
         raise HTTPException(status_code=400, detail=blocked)
     ts = now_iso()
-    await db.deals.update_one({"id": deal_id}, {"$set": {
+    await db.deals.update_one({"id": deal_id, "org_id": org}, {"$set": {
         "status": "booked", "booked_at": ts, "updated_at": ts,
         **await clock.patch_for("deal", "booked", org_id=org, at=ts)}})
-    await db.units.update_one({"id": d["unit_id"]}, {"$set": {
+    await db.units.update_one({"id": d["unit_id"], "org_id": org}, {"$set": {
         "status": "booked", "booked_by_deal": deal_id, "payment_status": "booking_fee", "updated_at": ts}})
     # Fase 31 (perbaikan cacat): ikatan unit → deal → lead → pembeli disimpan pada unit,
     # supaya progres pembangunan, portal pembeli, dan laporan tidak bergantung pencarian
@@ -432,7 +432,7 @@ async def book_deal(deal_id: str, payload: DealAction,
     await add_activity(entity_type="lead", entity_id=d["lead_id"], type="system",
                        body="Deal dikonfirmasi (booked).", actor=user.get("email"), org_id=org)
     await dispatch_pending()  # process deal.booked now -> generate AR schedule + commission (Finance)
-    fresh = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    fresh = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     return {"data": serialize_doc(fresh)}
 
 
@@ -529,7 +529,7 @@ async def sign_ppjb(deal_id: str, payload: PpjbSign,
     await add_activity(entity_type="lead", entity_id=d["lead_id"], type="system",
                        body=f"PPJB {ppjb['number']} ditandatangani untuk unit {unit.get('code')}.",
                        actor=user.get("email"), org_id=org)
-    fresh = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    fresh = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     return {"data": serialize_doc(fresh)}
 
 
@@ -559,5 +559,5 @@ async def sign_ajb(deal_id: str, payload: AjbSign,
     await add_activity(entity_type="lead", entity_id=d["lead_id"], type="system",
                        body=f"AJB {ajb['number']} ditandatangani — unit {unit.get('code')} SOLD.",
                        actor=user.get("email"), org_id=org)
-    fresh = await db.deals.find_one({"id": deal_id}, {"_id": 0})
+    fresh = await db.deals.find_one({"id": deal_id, "org_id": user.get("org_id", ORG_ID)}, {"_id": 0})
     return {"data": serialize_doc(fresh)}
