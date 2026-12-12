@@ -28,7 +28,7 @@ async def dibuat(make_customer):
         await db.customers.delete_one({"id": c["id"]})
 
 
-async def test_chain_s01_anonymous_buyer_takeover_blocked(client, prod, dibuat, codes, monkeypatch):
+async def test_chain_s01_anonymous_buyer_takeover_blocked(client, prod, wa_live, dibuat, codes, monkeypatch):
     import rate_limit
     from portal_otp import GENERIC_FAIL
     monkeypatch.setenv("PORTAL_OTP_VERIFY_IP_MAX", "5")

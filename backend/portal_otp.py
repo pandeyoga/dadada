@@ -162,6 +162,14 @@ async def issue_staff_code(pu: dict, actor: dict) -> dict:
     return {"id": rec["id"], "code": code, "expires_at": rec["expires_at"]}
 
 
+async def wa_simulated(org_id: str) -> bool:
+    """R1: "WA berjalan dalam mode simulasi" = kanal WA resmi org tidak efektif live (mode simulasi
+    atau kredensial kosong); `send_whatsapp` lalu melapor provider "simulation". Penentu yang sama
+    dipakai untuk `dev_code` dan untuk memutuskan apakah OTP diterbitkan (I1)."""
+    import wa_gateway as gw  # impor lambat, sama seperti notifications.send_whatsapp
+    return (await gw.get_config(org_id))["effective_mode"] != "live"
+
+
 async def send_otp(pu: dict, code: str):
     if not pu.get("phone"):
         return None

@@ -63,16 +63,21 @@ async def request_otp(payload: PortalOtpRequest, request: Request, bg: Backgroun
     ip = request.client.host if request.client else "unknown"
     kind, val = po.normalize_identifier(payload.identifier)
     po.check_request_limits(ip, f"{kind}:{val}")
+    demo = rc.demo_shortcuts_allowed()
+    # Dihitung untuk SETIAP permintaan, terdaftar atau tidak, supaya alurnya sama.
+    simulated = await po.wa_simulated(ORG_ID)
     pu = await po.find_portal_user(payload.identifier)
-    code, res = None, None
-    if pu and pu.get("phone"):
+    code = None
+    # I1: tanpa WA live dan tanpa jalan pintas demo tidak ada yang bisa menerima kode, jadi tidak ada
+    # OTP yang diterbitkan (tak bisa ditebak diam-diam). Login lewat kode masuk dari staf.
+    if pu and pu.get("phone") and (demo or not simulated):
         code = await po.issue_otp(pu)
-        if code and rc.demo_shortcuts_allowed():
-            res = await po.send_otp(pu, code)  # inline: kode dev ditampilkan hanya bila simulasi
+        if code and demo:
+            await po.send_otp(pu, code)  # inline, seperti sebelumnya di dev/demo
         elif code:
             bg.add_task(po.send_otp_safe, pu, code)  # setelah respons: waktu tak membocorkan registrasi
-    show = bool(code and res and res.get("provider") == "simulation" and rc.demo_shortcuts_allowed())
-    msg = ("Bila kontak terdaftar, kode OTP dikirim lewat WhatsApp (berlaku 5 menit). "
+    show = bool(code and simulated and demo)  # R1: kode dev hanya saat WA simulasi
+    msg = (f"Bila kontak terdaftar, kode OTP dikirim lewat WhatsApp (berlaku {po.otp_ttl_minutes()} menit). "
            "Belum menerima? Minta kode masuk ke staf kami.")
     if show:
         msg += " Mode simulasi: kode ditampilkan untuk pengujian."

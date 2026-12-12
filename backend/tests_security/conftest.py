@@ -75,6 +75,16 @@ def prod(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "")
 
 
+@pytest.fixture
+def wa_live(monkeypatch):
+    """WA resmi dianggap live (tanpa jaringan): OTP portal boleh diterbitkan di produksi."""
+    import portal_otp
+
+    async def _live(org_id):
+        return False
+    monkeypatch.setattr(portal_otp, "wa_simulated", _live)
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _bersih(client):
     import rate_limit

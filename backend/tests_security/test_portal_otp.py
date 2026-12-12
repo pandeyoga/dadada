@@ -9,7 +9,7 @@ from db import db, ORG_ID
 from helpers import rand6, req, ver
 
 
-async def test_t12a_request_otp_hides_code_in_production(client, prod, make_customer, codes):
+async def test_t12a_request_otp_hides_code_in_production(client, prod, wa_live, make_customer, codes):
     c = await make_customer()
     r = await req(client, c["phone"])
     assert r.status_code == 200 and r.json()["dev_code"] is None
@@ -25,7 +25,7 @@ async def test_dev_code_only_when_shortcuts_allowed(client, make_customer, codes
     assert (await req(client, c["phone"])).json()["dev_code"] == codes[6]
 
 
-async def test_t12b_wrong_codes_lock_after_five_attempts(client, prod, make_customer, codes, monkeypatch):
+async def test_t12b_wrong_codes_lock_after_five_attempts(client, prod, wa_live, make_customer, codes, monkeypatch):
     import rate_limit
     import portal_otp
     from portal_otp import GENERIC_FAIL
@@ -41,7 +41,7 @@ async def test_t12b_wrong_codes_lock_after_five_attempts(client, prod, make_cust
     assert (await db.portal_otps.find_one({"portal_user_id": pu["id"]}))["attempts"] == portal_otp.max_attempts()
 
 
-async def test_t12b_concurrent_wrong_codes_cannot_exceed_attempt_limit(client, prod, make_customer, codes):
+async def test_t12b_concurrent_wrong_codes_cannot_exceed_attempt_limit(client, prod, wa_live, make_customer, codes):
     from portal_otp import GENERIC_FAIL
     c = await make_customer()
     await req(client, c["phone"])
@@ -51,7 +51,7 @@ async def test_t12b_concurrent_wrong_codes_cannot_exceed_attempt_limit(client, p
     assert (await db.portal_otps.find_one({"portal_user_id": pu["id"]}))["attempts"] == 5
 
 
-async def test_request_otp_background_send_same_response_registered_or_not(client, prod, make_customer,
+async def test_request_otp_background_send_same_response_registered_or_not(client, prod, wa_live, make_customer,
                                                                           codes, monkeypatch):
     import portal_otp
     calls = []
@@ -70,7 +70,7 @@ async def test_request_otp_background_send_same_response_registered_or_not(clien
     assert len(calls) == 1                                  # terkirim lewat jalur latar belakang
 
 
-async def test_background_send_failure_is_not_surfaced(client, prod, make_customer, codes, monkeypatch):
+async def test_background_send_failure_is_not_surfaced(client, prod, wa_live, make_customer, codes, monkeypatch):
     import portal_otp
 
     async def boom(pu, code):
@@ -80,7 +80,7 @@ async def test_background_send_failure_is_not_surfaced(client, prod, make_custom
     assert (await req(client, c["phone"])).status_code == 200
 
 
-async def test_otp_single_use_and_expiry(client, prod, make_customer, codes):
+async def test_otp_single_use_and_expiry(client, prod, wa_live, make_customer, codes):
     c = await make_customer()
     await req(client, c["phone"])
     assert (await ver(client, c["phone"], codes[6])).status_code == 200
@@ -221,3 +221,64 @@ async def test_auth_template_used_when_approved(client, make_customer, codes):
         assert m["is_template"] is True and m["template_code"] == "portal_otp"
     finally:
         await db.wa_templates.delete_one({"id": "tpl-otp-uji"})
+
+
+# ---- I1: OTP hanya diterbitkan bila ada yang bisa menerimanya (WA live) atau jalan pintas demo boleh.
+async def test_i1_production_simulated_wa_issues_no_otp(client, prod, make_customer, codes):
+    from portal_otp import GENERIC_FAIL
+    c = await make_customer()
+    unknown = "+62812" + "".join(str(secrets.randbelow(10)) for _ in range(8))
+    a, b = await req(client, c["phone"]), await req(client, unknown)
+    assert a.status_code == b.status_code == 200
+    ja, jb = a.json(), b.json()
+    assert ja["dev_code"] is None                       # respons sama dengan kontak tak terdaftar
+    assert {k: v for k, v in ja.items() if k != "masked"} == {k: v for k, v in jb.items() if k != "masked"}
+    pu = await db.portal_users.find_one({"customer_id": c["id"]})
+    assert not pu or await db.portal_otps.count_documents({"portal_user_id": pu["id"]}) == 0
+    assert await db.messages.count_documents({"to": c["phone"]}) == 0
+    for kode in (codes[6], rand6()):
+        r = await ver(client, c["phone"], kode)
+        assert r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL
+
+
+async def test_i1_demo_mode_production_simulated_wa_still_issues(client, prod, make_customer, codes, monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "true")
+    c = await make_customer()
+    r = await req(client, c["phone"])
+    assert r.status_code == 200 and r.json()["dev_code"] == codes[6]
+    pu = await db.portal_users.find_one({"customer_id": c["id"]})
+    assert await db.portal_otps.count_documents({"portal_user_id": pu["id"]}) == 1
+    assert (await ver(client, c["phone"], codes[6])).status_code == 200
+
+
+async def test_i1_simulation_follows_official_channel_and_drives_dev_code(client, make_customer, codes, monkeypatch):
+    """Satu penentu "WA berjalan dalam mode simulasi" (R1) untuk dev_code dan untuk penerbitan."""
+    import portal_otp as po
+    import wa_gateway as gw
+    assert await po.wa_simulated(ORG_ID) is True        # harness: tanpa kredensial WA
+    ch = await gw._channel(ORG_ID)
+    terkirim = []
+
+    async def kirim_palsu(pu, code):                     # tanpa jaringan ke Meta
+        terkirim.append(pu["id"])
+        return {"provider": "whatsapp_cloud"}
+    monkeypatch.setattr(po, "send_otp", kirim_palsu)
+    monkeypatch.setenv("WHATSAPP_TOKEN", secrets.token_hex(16))
+    monkeypatch.setenv("WHATSAPP_PHONE_ID", str(secrets.randbelow(10 ** 12)))
+    await db.channel_accounts.update_one({"id": ch["id"]}, {"$set": {"mode": "live"}})
+    try:
+        assert await po.wa_simulated(ORG_ID) is False
+        c = await make_customer()
+        r = await req(client, c["phone"])                # dev: live → kode tidak ditampilkan, tetap dikirim
+        assert r.status_code == 200 and r.json()["dev_code"] is None and len(terkirim) == 1
+    finally:
+        balik = {"$set": {"mode": ch["mode"]}} if "mode" in ch else {"$unset": {"mode": ""}}
+        await db.channel_accounts.update_one({"id": ch["id"]}, balik)
+
+
+async def test_otp_message_ttl_follows_config(client, prod, make_customer, monkeypatch):
+    menit = secrets.randbelow(50) + 6                    # bukan 5 (bawaan lama yang tertulis mati)
+    monkeypatch.setenv("PORTAL_OTP_TTL_MIN", str(menit))
+    c = await make_customer()
+    msg = (await req(client, c["phone"])).json()["message"]
+    assert f"berlaku {menit} menit" in msg and "berlaku 5 menit" not in msg
