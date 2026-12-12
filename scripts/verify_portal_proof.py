@@ -30,6 +30,7 @@ import requests
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _fixture47 as fx  # noqa: E402
+from _portal_master import master_otp  # noqa: E402
 
 BASE = fx.BASE
 db = fx.db
@@ -58,7 +59,7 @@ def png_bytes(seed: str) -> bytes:
 def portal_token(phone: str) -> dict:
     requests.post(f"{BASE}/portal/auth/request-otp", json={"identifier": phone}, timeout=25)
     r = requests.post(f"{BASE}/portal/auth/verify-otp", timeout=25,
-                      json={"identifier": phone, "code": "000000"})
+                      json={"identifier": phone, "code": master_otp()})
     r.raise_for_status()
     body = r.json()
     return {"Authorization": f"Bearer {body.get('token') or body.get('access_token')}"}

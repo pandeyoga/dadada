@@ -38,10 +38,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BE = ROOT / "backend"
 FE = ROOT / "frontend" / "src"
 sys.path.insert(0, str(ROOT / "scripts"))
+from _portal_master import master_otp  # noqa: E402
 
 BASE = "http://localhost:8001/api"
 PW = "Sipro#2026"
-OTP = "000000"
+OTP = master_otp()
 FAIL = []
 PASSED = 0
 

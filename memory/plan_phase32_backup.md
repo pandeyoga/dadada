@@ -15,7 +15,7 @@
   - `python3 scripts/poc_32.py` → **79 PASS / 0 FAIL**; `poc_31.py` tetap 63/63 (tanpa regresi).
   - testing_agent_v3 iterasi 42 → backend 100%, frontend 11/12 user story lulus, **0 bug kritis, 0 bug medium**.
 - **Audit per request owner**: `/app/memory/AUDIT_01_WORKHUB_LEAD.md`.
-- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master `000000`).
+- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master <PORTAL_MASTER_OTP dari env>).
 
 ---
 
@@ -117,7 +117,7 @@ Target bisnis:
 ---
 
 ### Phase 8 — EPIC M1 Customer Portal (SELESAI)
-- Portal OTP (master `000000`), overview/payments/progress/documents + complaints: teruji.
+- Portal OTP (master <PORTAL_MASTER_OTP dari env>), overview/payments/progress/documents + complaints: teruji.
 
 ---
 

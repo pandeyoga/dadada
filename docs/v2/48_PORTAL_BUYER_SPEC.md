@@ -122,7 +122,7 @@ pengakuan hanya untuk perbaikan yang sudah diperiksa, "belum beres" tidak menutu
 pengakuan tercatat atas nama pembeli, pekerjaan perbaikannya ikut ditutup, kosong-jujur, dan
 permukaan layar (tidak ada testId 51C yang mati).
 
-**Portal pengujian:** `/portal`, login OTP dengan `PORTAL_MASTER_OTP` (bawaan `000000`).
+**Portal pengujian:** `/portal`, login OTP dengan `PORTAL_MASTER_OTP` (nilai `PORTAL_MASTER_OTP` di `.env` server dev, tanpa bawaan).
 
 ---
 

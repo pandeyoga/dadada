@@ -8,6 +8,9 @@ import pytest
 import requests
 from openpyxl import Workbook
 
+# OTP master hanya ada di server dev bila disetel eksplisit (ENV bukan production).
+MASTER = os.environ.get("PORTAL_MASTER_OTP")
+
 BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://sipro-resumed.preview.emergentagent.com").rstrip("/") + "/api"
 LOCAL = "http://localhost:8001/api"
 PW = "Sipro#2026"
@@ -267,6 +270,8 @@ class TestAmendTerms:
 # ---- Portal KPR ----
 class TestPortalKpr:
     def test_portal_kpr_with_sp3k(self, admin_h):
+        if not MASTER:
+            pytest.skip("PORTAL_MASTER_OTP tidak disetel di server dev")
         cid, custid = getattr(pytest, "contract_ready", (None, None))
         if not cid:
             pytest.skip("no contract from amend test")
@@ -281,7 +286,7 @@ class TestPortalKpr:
         r = requests.post(f"{BASE}/portal/auth/request-otp", json={"identifier": phone}, timeout=30)
         assert r.status_code == 200, r.text
         r = requests.post(f"{BASE}/portal/auth/verify-otp",
-                          json={"identifier": phone, "code": "123456"}, timeout=30)
+                          json={"identifier": phone, "code": MASTER}, timeout=30)
         assert r.status_code == 200, r.text
         token = (r.json().get("data") or r.json()).get("access_token") or (r.json().get("data") or r.json()).get("token")
         assert token
@@ -302,12 +307,14 @@ class TestPortalKpr:
         assert "amendments" not in entry, "portal must not leak amendments"
 
     def test_portal_kpr_no_sp3k(self, admin_h):
+        if not MASTER:
+            pytest.skip("PORTAL_MASTER_OTP tidak disetel di server dev")
         cid, custid = _seed_sp3k_gate()
         r = requests.get(f"{BASE}/customers/{custid}", headers=admin_h, timeout=30)
         phone = (r.json().get("data") or r.json()).get("phone")
         requests.post(f"{BASE}/portal/auth/request-otp", json={"identifier": phone}, timeout=30)
         r = requests.post(f"{BASE}/portal/auth/verify-otp",
-                          json={"identifier": phone, "code": "123456"}, timeout=30)
+                          json={"identifier": phone, "code": MASTER}, timeout=30)
         token = (r.json().get("data") or r.json()).get("access_token") or (r.json().get("data") or r.json()).get("token")
         r = requests.get(f"{BASE}/portal/kpr", headers={"Authorization": f"Bearer {token}"}, timeout=30)
         assert r.status_code == 200, r.text

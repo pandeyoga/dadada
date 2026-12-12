@@ -51,6 +51,7 @@ Jalankan: python3 scripts/verify_session_resilience.py
 import os
 import pathlib
 import re
+import secrets
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -63,6 +64,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BE = ROOT / "backend"
 FE = ROOT / "frontend" / "src"
 sys.path.insert(0, str(ROOT / "scripts"))
+from _portal_master import master_otp  # noqa: E402
 load_dotenv(BE / ".env")
 
 BASE = "http://localhost:8001/api"
@@ -441,6 +443,26 @@ def bagian_d():
     return sa
 
 
+def p2c_master_produksi():
+    """P2c: di production tanpa DEMO_MODE, OTP master tidak berlaku; dengan DEMO_MODE=true berlaku."""
+    sys.path.insert(0, str(ROOT / "backend"))
+    import runtime_config as rc
+    kunci = ("ENV", "DEMO_MODE", "PORTAL_MASTER_OTP")
+    asal = {k: os.environ.get(k) for k in kunci}
+    nilai = "".join(secrets.choice("0123456789") for _ in range(6))
+    try:
+        os.environ["ENV"], os.environ["DEMO_MODE"], os.environ["PORTAL_MASTER_OTP"] = "production", "", nilai
+        check(rc.master_otp_matches(nilai) is False, "P2c production tanpa DEMO_MODE: OTP master tidak berlaku")
+        os.environ["DEMO_MODE"] = "true"
+        check(rc.master_otp_matches(nilai) is True, "P2c DEMO_MODE=true: OTP master berlaku")
+    finally:
+        for k, v0 in asal.items():
+            if v0 is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v0
+
+
 # ============================================================== P. portal pembeli
 def bagian_p(sa: str):
     head("P. Portal pembeli: kelas cacat sama ikut ditutup, dua dunia sesi tetap terpisah")
@@ -448,10 +470,18 @@ def bagian_p(sa: str):
                       json={"identifier": "+6281250000502"}, timeout=30)
     if not check(r.status_code == 200, "P1 permintaan OTP portal berjalan", detail(r)):
         return
+    # P2b: tebakan acak ditolak dengan pesan generik (tidak ada OTP bawaan).
+    tebak = "".join(secrets.choice("0123456789") for _ in range(6))
+    v0 = requests.post(f"{BASE}/portal/auth/verify-otp",
+                       json={"identifier": "+6281250000502", "code": tebak}, timeout=30)
+    check(v0.status_code == 400 and j(v0).get("detail") == "Kode salah atau sudah tidak berlaku.",
+          "P2b kode tebakan acak ditolak 400 dengan pesan generik", detail(v0))
+    p2c_master_produksi()
     v = requests.post(f"{BASE}/portal/auth/verify-otp",
-                      json={"identifier": "+6281250000502", "code": "000000"}, timeout=30)
+                      json={"identifier": "+6281250000502", "code": master_otp()}, timeout=30)
     ptok = j(v).get("token")
-    if not check(bool(ptok), "P2 OTP master portal berlaku", detail(v)):
+    if not check(bool(ptok), "P2 OTP master dev berlaku karena disetel eksplisit dan ENV bukan production",
+                 detail(v)):
         return
     basi = jwt.encode({"sub": "x", "type": "portal",
                        "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},

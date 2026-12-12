@@ -17,6 +17,20 @@ import requests
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _wa_common import BASE, BE, check, finish, hdr  # noqa: E402
 
+_TRUE = {"1", "true", "yes", "on"}  # sama dengan runtime_config._TRUE
+
+
+def _demo_data_expected() -> bool:
+    """Hitung kondisi rc.seed_demo_users_enabled() dari backend/.env server dev (tanpa mencetak nilai)."""
+    from dotenv import dotenv_values
+    env = dotenv_values(BE / ".env")
+
+    def flag(name):
+        return (env.get(name) or "").strip().lower() in _TRUE
+    produksi = (env.get("ENV") or "").strip().lower() == "production"
+    return flag("SEED_DEMO_USERS") and (not produksi or flag("DEMO_MODE")) and bool(env.get("DEMO_USER_PASSWORD"))
+
+
 ROUTERS = sorted((BE / "routers").glob("*.py"))
 
 
@@ -84,9 +98,9 @@ def main():
         # Indikator data uji: sesi menyebut apakah lingkungan memakai akun/transaksi demo,
         # dan TopBar menampilkannya sebagai lencana global (bukan mengira data produksi).
         body = me.json().get("data") or {}
-        seed_demo = 'SEED_DEMO_USERS="true"' in (BE / ".env").read_text() or "SEED_DEMO_USERS=true" in (BE / ".env").read_text()
+        seed_demo = _demo_data_expected()
         check(body.get("demo_data") is seed_demo,
-              "A7 /auth/me.demo_data = SEED_DEMO_USERS (indikasi data uji jujur)", f"{body.get('demo_data')!r}")
+              "A7 /auth/me.demo_data = rc.seed_demo_users_enabled() dari backend/.env (indikasi data uji jujur)", f"{body.get('demo_data')!r}")
         topbar = (BE.parent / "frontend" / "src" / "components" / "layout" / "TopBar.js").read_text()
         check("user?.demo_data" in topbar and "NAV.demoBadge" in topbar,
               "A7b TopBar menampilkan lencana DATA DEMO dari sesi")

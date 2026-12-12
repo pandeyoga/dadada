@@ -308,7 +308,7 @@ agent_communication:
            panel (`build-tick-result`: jumlah jadwal diperiksa, gerbang dibuka, pengingat, eskalasi).
         4. 'portal OTP 404' -> BUKAN BUG: path benar `POST /api/portal/auth/request-otp` lalu
            `POST /api/portal/auth/verify-otp` (bukan /portal/request-otp). Pakai HP +628121111111
-           dan OTP master 000000.
+           dan OTP master <PORTAL_MASTER_OTP dari env>.
       Kredensial: /app/memory/test_credentials.md (sandi Sipro#2026).
       Guardrail hijau: bash scripts/run_all_gates.sh -> PASS (12 gates); scripts/poc_31.py 63/63 PASS;
       scripts/verify_31.py 30/30 PASS.
@@ -1001,7 +1001,7 @@ frontend:
         -agent: "main"
         -comment: >
           Repo dipulihkan ke /app (kehilangan repo ke-5). Pasca-restore: backend/.env dibuat ulang
-          (JWT_SECRET acak, EMERGENT_LLM_KEY, PORTAL_MASTER_OTP=000000, DEFAULT_ORG_ID/NAME,
+          (JWT_SECRET acak, EMERGENT_LLM_KEY, PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>, DEFAULT_ORG_ID/NAME,
           COOKIE_SECURE, BOOKING_HOLD_DAYS, STORAGE_PROVIDER=emergent, PHOTO_*),
           pip install APScheduler reportlab, yarn install, seed_reset.sh.
           BUKTI SEHAT DI DB SEGAR: run_all_gates.sh -> OVERALL PASS (17 gates);
@@ -1126,7 +1126,7 @@ agent_communication:
         -comment: >
           PEMULIHAN REPO KE-6: /app kembali kosong (template) -> repo GitHub sipro dipulihkan.
           Pasca-restore: backend/.env dibuat ulang (JWT_SECRET acak, EMERGENT_LLM_KEY,
-          PORTAL_MASTER_OTP=000000, DEFAULT_ORG_ID=org-sipro, DEFAULT_ORG_NAME, COOKIE_SECURE,
+          PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>, DEFAULT_ORG_ID=org-sipro, DEFAULT_ORG_NAME, COOKIE_SECURE,
           BOOKING_HOLD_DAYS, STORAGE_PROVIDER=emergent, PHOTO_*), pip install APScheduler
           reportlab, yarn install, memory/test_credentials.md ditulis ulang, seed_reset.sh.
           BUKTI SEHAT DI DB SEGAR: bash scripts/run_all_gates.sh -> OVERALL PASS (18 gates,
@@ -2741,7 +2741,7 @@ agent_communication:
       (1) /finance tab "Rekonsiliasi Bank": pratinjau impor CSV (tidak menulis), tabel mutasi
           belum cocok, usulan berskor, match → tagihan berkurang, unmatch (hanya Manajer
           Keuangan) → tagihan kembali; ringkasan menyebut sebab selisih.
-      (2) Portal pelanggan (OTP master 000000): kirim bukti transfer → pesan menegaskan
+      (2) Portal pelanggan (OTP master <PORTAL_MASTER_OTP dari env>): kirim bukti transfer → pesan menegaskan
           tagihan BELUM berkurang, status "menunggu verifikasi"; setelah finance menolak,
           ALASAN penolakan terbaca pelanggan.
       (3) /finance meja kerja bukti transfer: verifikasi → tagihan berkurang tepat sekali.
@@ -3389,7 +3389,7 @@ backend:
         -comment: "Container baru hanya berisi template kosong; repo dipulihkan dari GitHub. Backend MATI: `ModuleNotFoundError: reportlab`. Setelah itu login 500: `jwt.exceptions.InvalidKeyError: HMAC key must not be empty` karena `.env` (di-gitignore) tidak punya JWT_SECRET. Frontend build MERAH 10 error: `@fontsource/space-grotesk` & `@fontsource/roboto-mono` ada di package.json tetapi node_modules basi (belum ter-install)."
         -working: true
         -agent: "main"
-        -comment: "backend/.env dibuat ulang (JWT_SECRET acak, PORTAL_MASTER_OTP=000000, DEFAULT_ORG_ID=org-sipro, DEFAULT_ORG_NAME, COOKIE_SECURE, PHOTO_WATERMARK, EMERGENT_LLM_KEY). `pip install APScheduler==3.11.3 reportlab` (jangan `-r requirements.txt`: emergentintegrations vs wheel litellm bentrok). `yarn install` di frontend. Terbukti: login owner@ 200, webpack compiled, halaman login tampil."
+        -comment: "backend/.env dibuat ulang (JWT_SECRET acak, PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>, DEFAULT_ORG_ID=org-sipro, DEFAULT_ORG_NAME, COOKIE_SECURE, PHOTO_WATERMARK, EMERGENT_LLM_KEY). `pip install APScheduler==3.11.3 reportlab` (jangan `-r requirements.txt`: emergentintegrations vs wheel litellm bentrok). `yarn install` di frontend. Terbukti: login owner@ 200, webpack compiled, halaman login tampil."
 
   - task: "BUG PRODUKSI: unduh PDF BAST mati 500 (KeyError: 'label') — titik berhentinya development"
     implemented: true
@@ -3640,7 +3640,7 @@ frontend:
     status_history:
         -working: "NA"
         -agent: "main"
-        -comment: "Portal /portal (login OTP, PORTAL_MASTER_OTP=000000). Perlu diuji: tab Dokumen menampilkan BAST + kwitansi + PDF terbuka; tab Garansi menampilkan sisa masa per bagian; klaim yang sudah diperiksa punya tombol pengakuan (Sudah beres / Belum beres) dan 'Belum beres' TIDAK menutup klaim."
+        -comment: "Portal /portal (login OTP, PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>). Perlu diuji: tab Dokumen menampilkan BAST + kwitansi + PDF terbuka; tab Garansi menampilkan sisa masa per bagian; klaim yang sudah diperiksa punya tombol pengakuan (Sudah beres / Belum beres) dan 'Belum beres' TIDAK menutup klaim."
 
   - task: "Utang verifikasi UI fase sebelumnya: BUG-5/6/7 + REGRESI-1/2"
     implemented: true
@@ -3675,7 +3675,7 @@ agent_communication:
     -message: |
       LINGKUNGAN DIPULIHKAN dari repo GitHub `dmskhdhd/sipro` ke container baru:
       backend/.env dibuat ulang (JWT_SECRET, DEFAULT_ORG_ID="org-sipro", DEFAULT_ORG_NAME,
-      PORTAL_MASTER_OTP="000000"); paket yang kurang hanya reportlab + APScheduler;
+      PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>); paket yang kurang hanya reportlab + APScheduler;
       seed penuh Fase 16..51 jalan sendiri di DB kosong.
 
       BASELINE HIJAU sebelum uji UI ini (semuanya dijalankan ulang di container ini):
@@ -3692,7 +3692,7 @@ agent_communication:
 
       Sandi semua akun demo: Sipro#2026 · testId login: login-email-input /
       login-password-input / login-submit-button · ganti peran lewat profile-menu -> logout-button.
-      Portal pembeli: /portal — login OTP, OTP master 000000.
+      Portal pembeli: /portal — login OTP, OTP master <PORTAL_MASTER_OTP dari env>.
       PENTING (catatan lama SALAH): pembeli demo yang rumahnya SUDAH diserahterimakan adalah
       **Bapak Hendra Demo (Fase 50)**, telepon **+6281250000502** (unit B-01, BAST/2025/0001,
       kwitansi KWT/2026/0003, dan 3 klaim garansi — KG/2026/0003 berstatus "diverifikasi"
@@ -3701,7 +3701,7 @@ agent_communication:
       kosong-jujur, jadi memakainya untuk menguji 51C akan salah lapor.
       Mode kirim WhatsApp = SIMULASI (kredensial sengaja dikosongkan) — status "simulasi"
       pada riwayat pengingat adalah BENAR, bukan kegagalan. Karena simulasi, OTP portal juga
-      ditampilkan di jawaban API (`dev_code`), tetapi OTP master 000000 selalu berlaku.
+      ditampilkan di jawaban API (`dev_code`), tetapi OTP master <PORTAL_MASTER_OTP dari env> selalu berlaku.
       JANGAN uji kamera/GPS/drag-drop/suara.
 
 ## user_problem_statement: |
@@ -3987,7 +3987,7 @@ agent_communication:
       message: |
         LINGKUNGAN DIPULIHKAN dari repo GitHub `iknowiman/sipro` ke container baru:
         backend/.env dibuat ulang (JWT_SECRET, DEFAULT_ORG_ID="org-sipro", DEFAULT_ORG_NAME,
-        PORTAL_MASTER_OTP="000000", COOKIE_SECURE="false", STORAGE_PROVIDER="local"); paket
+        PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>, COOKIE_SECURE="false", STORAGE_PROVIDER="local"); paket
         yang kurang: reportlab + APScheduler + tzlocal; seed penuh Fase 16..53 jalan sendiri
         di DB kosong.
 
@@ -4010,7 +4010,7 @@ agent_communication:
 
         Sandi semua akun demo: Sipro#2026 · testId login: login-email-input /
         login-password-input / login-submit-button · ganti peran lewat profile-menu ->
-        logout-button. Portal pembeli: /portal — login OTP, OTP master 000000, pembeli yang
+        logout-button. Portal pembeli: /portal — login OTP, OTP master <PORTAL_MASTER_OTP dari env>, pembeli yang
         rumahnya SUDAH diserahterimakan = Bapak Hendra Demo, +6281250000502.
 
         CARA MEMBUAT KEADAAN "SESI BERAKHIR" TANPA MENUNGGU 24 JAM (penting untuk uji ini):
@@ -4236,7 +4236,7 @@ agent_communication:
       message: |
         LINGKUNGAN DIPULIHKAN di container baru (repo GitHub `dnkajshxhs/sipro`):
         * backend/.env dibuat ulang: MONGO_URL/DB_NAME container + JWT_SECRET +
-          DEFAULT_ORG_ID="org-sipro" + PORTAL_MASTER_OTP="000000".
+          DEFAULT_ORG_ID="org-sipro" + PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>.
         * dependensi dipasang: APScheduler, reportlab, tzlocal (pip) & @fontsource/*,
           @tanstack/react-table (yarn).
         * seed Fase 16..53 jalan di DB bersih; login OK (13 pengguna, 48 lead, 18 unit,
@@ -4518,7 +4518,7 @@ test_plan:
 
 agent_communication:
     -agent: "main"
-    -message: "Lingkungan dipulihkan dari GitHub (env: DEFAULT_ORG_ID=org-sipro, PORTAL_MASTER_OTP=000000 — nilai yang diharapkan gate). Baseline 55 gate PASS sebelum implementasi. Fase 65 selesai: run_all_gates.sh OVERALL PASS (56 gates), pytest backend/tests/test_notif_p65.py 12/12. Atas permintaan pengguna, verifikasi cukup lewat gate (testing agent tidak dijalankan)."
+    -message: "Lingkungan dipulihkan dari GitHub (env: DEFAULT_ORG_ID=org-sipro, PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env> — nilai yang diharapkan gate). Baseline 55 gate PASS sebelum implementasi. Fase 65 selesai: run_all_gates.sh OVERALL PASS (56 gates), pytest backend/tests/test_notif_p65.py 12/12. Atas permintaan pengguna, verifikasi cukup lewat gate (testing agent tidak dijalankan)."
 
 ## Fase 66 — Template Dokumen disatukan (naskah + tampilan + gaya tabel)
 backend:

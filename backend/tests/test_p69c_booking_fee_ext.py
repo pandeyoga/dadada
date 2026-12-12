@@ -18,6 +18,8 @@ BASE = (os.environ.get("REACT_APP_BACKEND_URL")
 PWD = "Sipro#2026"
 
 CREATED_DEALS = []
+# OTP master hanya ada di server dev bila disetel eksplisit (ENV bukan production).
+MASTER = os.environ.get("PORTAL_MASTER_OTP")
 
 
 def _login(email):
@@ -154,12 +156,14 @@ class TestPortalProof:
         deal_id = (rv.json().get("data") or rv.json())["id"]
         CREATED_DEALS.append(deal_id)
 
+        if not MASTER:
+            pytest.skip("PORTAL_MASTER_OTP tidak disetel di server dev")
         # portal OTP
         r = requests.post(f"{BASE}/api/portal/auth/request-otp", json={"identifier": phone},
                          timeout=30)
         assert r.status_code == 200, r.text
         r2 = requests.post(f"{BASE}/api/portal/auth/verify-otp",
-                           json={"identifier": phone, "code": "000000"}, timeout=30)
+                           json={"identifier": phone, "code": MASTER}, timeout=30)
         assert r2.status_code == 200, r2.text
         tok = r2.json().get("token") or r2.json().get("access_token")
         assert tok
@@ -234,8 +238,10 @@ class TestPortalProof:
         assert rv.status_code == 200, rv.text
         deal_id = (rv.json().get("data") or rv.json())["id"]
         CREATED_DEALS.append(deal_id)
+        if not MASTER:
+            pytest.skip("PORTAL_MASTER_OTP tidak disetel di server dev")
         tok = requests.post(f"{BASE}/api/portal/auth/verify-otp",
-                            json={"identifier": phone, "code": "000000"}, timeout=30
+                            json={"identifier": phone, "code": MASTER}, timeout=30
                             ).json().get("token")
         ph = {"Authorization": f"Bearer {tok}"}
         import os as _os

@@ -20,7 +20,7 @@
   simulasi** (belum ada kredensial resmi).
 - **Pemulihan repo (sesi ini)**: repo GitHub `sipro` dipulihkan lagi ke `/app` (workspace ditemukan
   kosong/template). Yang harus diulang tiap restore (sudah dilakukan): `backend/.env` dibuat ulang
-  (`JWT_SECRET`, `EMERGENT_LLM_KEY`, `PORTAL_MASTER_OTP=000000`, `DEFAULT_ORG_ID=org-sipro`,
+  (`JWT_SECRET`, `EMERGENT_LLM_KEY`, `PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>`, `DEFAULT_ORG_ID=org-sipro`,
   `DEFAULT_ORG_NAME`, `COOKIE_SECURE`, `BOOKING_HOLD_DAYS`, `STORAGE_PROVIDER`, `PHOTO_*`) +
   `pip install APScheduler reportlab` (dua paket ini TIDAK ada di image dasar) + `yarn install`.
   Bukti sehat pasca-restore: `bash scripts/run_all_gates.sh` → **OVERALL PASS (14 gates)**,
@@ -53,7 +53,7 @@
   - `python3 scripts/poc_32.py` → **79 PASS / 0 FAIL**; `poc_31.py` tetap 63/63 (tanpa regresi).
   - testing_agent_v3 iterasi 42 → backend 100%, frontend 11/12 user story lulus, **0 bug kritis, 0 bug medium**.
 - **Audit per request owner**: `/app/memory/AUDIT_01_WORKHUB_LEAD.md`.
-- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master `000000`).
+- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master <PORTAL_MASTER_OTP dari env>).
 
 ---
 
@@ -155,7 +155,7 @@ Target bisnis:
 ---
 
 ### Phase 8 — EPIC M1 Customer Portal (SELESAI)
-- Portal OTP (master `000000`), overview/payments/progress/documents + complaints: teruji.
+- Portal OTP (master <PORTAL_MASTER_OTP dari env>), overview/payments/progress/documents + complaints: teruji.
 
 ---
 
@@ -394,7 +394,7 @@ Fase 31, 32, 33, 34, **dan 35 selesai & terverifikasi**. Urutan berikutnya (dipi
   di `reference.py` (pemuatan sudah dinamis sejak Fase 35 — tidak lagi satu baris import per fase).
 - **Setelah pull/restore repo (PENTING — sudah TIGA kali terjadi):**
   1. `/app/backend/.env` di-gitignore → buat ulang: `JWT_SECRET` (acak), `EMERGENT_LLM_KEY`,
-     `PORTAL_MASTER_OTP=000000`, `DEFAULT_ORG_ID=org-sipro`, `DEFAULT_ORG_NAME=PT SIPRO Land`,
+     `PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>`, `DEFAULT_ORG_ID=org-sipro`, `DEFAULT_ORG_NAME=PT SIPRO Land`,
      `COOKIE_SECURE=true`, `BOOKING_HOLD_DAYS=7`, `STORAGE_PROVIDER=emergent`, `PHOTO_*`.
      Tanpa `JWT_SECRET`, login **500 (`KeyError: JWT_SECRET`)**.
   2. `pip install APScheduler reportlab` — dua paket ini TIDAK ada di image dasar

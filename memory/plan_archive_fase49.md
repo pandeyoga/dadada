@@ -9,7 +9,7 @@ Status saat ini (terverifikasi di container, 21 Agu):
 - Repo **sudah dipulihkan penuh** ke `/app` (backend: **168** file `.py`, frontend: **480** file `.js`).
 - Dependensi backend+frontend terpasang. Catatan: backend membutuhkan `reportlab` (untuk PDF) dan `APScheduler` (scheduler) — keduanya sudah tersedia.
 - Backend & frontend **RUNNING**.
-- `.env` tidak ikut git → `JWT_SECRET` dan `PORTAL_MASTER_OTP=000000` telah ditambahkan ke `/app/backend/.env` agar login stabil.
+- `.env` tidak ikut git → `JWT_SECRET` dan `PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>` telah ditambahkan ke `/app/backend/.env` agar login stabil.
 - **Fase 49 backend SUDAH LUNAS & tersambung** (49A–49G): engines + routers + RBAC sudah ada.
 - **POC Fase 49 SUDAH LULUS**: `python3 poc/poc_49.py` → **PASS, 96 pemeriksaan hijau**, cleanup bersih (tidak ada jurnal/dokumen menggantung).
 - `backend/reference.py::_PHASES` sudah memuat **49** → SSOT/label fase49 sudah termuat (bug laten sudah beres).

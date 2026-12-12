@@ -18,6 +18,9 @@ import sys
 import requests
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _portal_master import master_otp  # noqa: E402
+
 BASE = os.environ.get("SIPRO_BASE", "http://localhost:8001/api")
 PASSWORD = "Sipro#2026"
 BUYER_PHONE = "+628121111111"
@@ -168,7 +171,7 @@ def main():
                        json={"identifier": BUYER_PHONE, "channel": "whatsapp"}, timeout=30)
     check("Portal request-otp 200", ro.status_code == 200, ro.text[:200])
     rv = requests.post(f"{BASE}/portal/auth/verify-otp",
-                       json={"identifier": BUYER_PHONE, "code": "000000"}, timeout=30)
+                       json={"identifier": BUYER_PHONE, "code": master_otp()}, timeout=30)
     check("Portal verify-otp 200", rv.status_code == 200, rv.text[:200])
     ptok = rv.json().get("token") if rv.status_code == 200 else None
     if ptok:

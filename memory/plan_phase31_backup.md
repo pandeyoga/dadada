@@ -11,7 +11,7 @@
 - **Phase 30 (Qualification Hub / SLIK prescreen + photo optimize + capture.failed queue)**: **SELESAI & TERVERIFIKASI**.
 - **Phase 31 (Construction Progress Engine v2)**: **SELESAI & TERVERIFIKASI** — lihat §Phase 31 di bawah untuk bukti per user story.
 - **Audit per request owner**: `/app/memory/AUDIT_01_WORKHUB_LEAD.md`.
-- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master `000000`).
+- **Kredensial uji**: `/app/memory/test_credentials.md` (sandi `Sipro#2026`; portal pembeli: identifier `+628121111111`, OTP master <PORTAL_MASTER_OTP dari env>).
 
 ---
 
@@ -98,7 +98,7 @@ Target bisnis:
 ---
 
 ### Phase 8 — EPIC M1 Customer Portal (SELESAI)
-- Portal OTP (master `000000`), overview/payments/progress/documents + complaints: teruji.
+- Portal OTP (master <PORTAL_MASTER_OTP dari env>), overview/payments/progress/documents + complaints: teruji.
 
 ---
 

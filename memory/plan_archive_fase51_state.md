@@ -12,7 +12,7 @@ Repo di-clone ke container baru; `/app` semula template kosong dan database koso
 Pemulihan yang **wajib diulang** setiap clone (rinci di `CODEBASE_MAP.md` §FASE 51):
 
 1. `backend/.env`: `JWT_SECRET` (acak), `DEFAULT_ORG_ID="org-sipro"` (tanda hubung),
-   `DEFAULT_ORG_NAME`, `PORTAL_MASTER_OTP="000000"` — selain `MONGO_URL`/`DB_NAME` container.
+   `DEFAULT_ORG_NAME`, `PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>` — selain `MONGO_URL`/`DB_NAME` container.
 2. Paket yang belum ada di image: **`reportlab==5.0.0`**, **`APScheduler==3.11.3`**
    (jangan `pip install -r requirements.txt` mentah: `emergentintegrations` vs wheel
    `litellm` bentrok).
@@ -67,7 +67,7 @@ multi-peran lewat `testing_agent_v3` (JANGAN uji kamera/GPS/drag-drop/suara):
    tautan Pusat Konfigurasi; "Jalankan sekarang" hanya peran ber-`manage` (`sales`/`pm`
    melihat kalimat, bukan tombol mati); kandidat tertahan menyebut sebabnya; riwayat
    menampilkan isi pesan; tab bertahan saat muat ulang (`?tab=`).
-3. **51C `/portal`** (OTP master `000000`, pembeli demo B-01 Ibu Dewi Kartika) — tab Dokumen
+3. **51C `/portal`** (OTP master <PORTAL_MASTER_OTP dari env>, pembeli demo B-01 Ibu Dewi Kartika) — tab Dokumen
    menampilkan BAST + kwitansi dan PDF-nya terbuka; tab Garansi menampilkan sisa masa per
    bagian; klaim `diverifikasi` punya tombol pengakuan; **"Belum beres" TIDAK menutup klaim**.
 4. **Utang lama BUG-5/6/7 + REGRESI-1/2** — kartu atribusi lead tanpa mitra jujur; tab

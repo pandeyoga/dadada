@@ -244,7 +244,7 @@ Sesi sebelumnya terputus di tengah penutupan temuan uji iterasi 102. Yang dilaku
 
 | Bagian | Status |
 |---|---|
-| Pemulihan lingkungan dari repo `akahdbeben/sipro` (env, dependensi, seed, login) | **SELESAI** — catatan: gate memakai `PORTAL_MASTER_OTP=000000` |
+| Pemulihan lingkungan dari repo `akahdbeben/sipro` (env, dependensi, seed, login) | **SELESAI** — catatan: gate memakai `PORTAL_MASTER_OTP=<PORTAL_MASTER_OTP dari env>` |
 | Temuan 102 #1: kolom AKSI sticky kanan pada tabel lebar | **SELESAI** — `.col-actions`/`.col-actions-head` (~20 tabel) + `sticky: true` di `DataTable` (AR, Deals, Dokumen, Agenda, Mitra, Config, CAPI, Bank Rekonsiliasi); 4 header sticky yang tertinggal dilengkapi |
 | Temuan 102 #2-#5 (pembungkus gulir ganda, empty-state pencarian notifikasi, testId SearchInput, skip-link + cincin fokus sidebar) | **SELESAI** (sebagian sudah dikerjakan sebelum sesi terputus, diverifikasi ulang) |
 | Dokumentasi: bagian FASE 67 di `CODEBASE_MAP.md`, entri PRD, plan.md | **SELESAI** |

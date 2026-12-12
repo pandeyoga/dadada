@@ -17,7 +17,11 @@ import io
 import sys
 import time
 
+import os
 import requests
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _portal_master import master_otp  # noqa: E402
 
 BASE = "http://localhost:8001"
 API = BASE + "/api"
@@ -278,7 +282,7 @@ def main():
     else:
         requests.post(f"{API}/portal/auth/request-otp", json={"identifier": ident}, timeout=20)
         rv = requests.post(f"{API}/portal/auth/verify-otp",
-                           json={"identifier": ident, "code": "000000"}, timeout=20)
+                           json={"identifier": ident, "code": master_otp()}, timeout=20)
         check("login portal (OTP master) berhasil", rv.status_code == 200, rv.text[:200])
         ptok = rv.json()["token"]
         ph = {"Authorization": f"Bearer {ptok}"}

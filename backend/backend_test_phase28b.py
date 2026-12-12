@@ -15,7 +15,11 @@ Tests:
 import io
 import sys
 import time
+import os
 import requests
+
+# OTP master hanya ada di server dev bila disetel eksplisit (ENV bukan production).
+MASTER = os.environ.get("PORTAL_MASTER_OTP")
 
 BASE_URL = "https://sipro-frontend-lint.preview.emergentagent.com"
 API_URL = f"{BASE_URL}/api"
@@ -415,9 +419,11 @@ class Phase28bTester:
                              json={"identifier": "+628121111111"},
                              timeout=20)
             
-            if r1.status_code == 200:
+            if not MASTER:
+                print("SKIP Test 12: PORTAL_MASTER_OTP tidak disetel di server dev")
+            elif r1.status_code == 200:
                 r2 = requests.post(f"{API_URL}/portal/auth/verify-otp",
-                               json={"identifier": "+628121111111", "code": "000000"},
+                               json={"identifier": "+628121111111", "code": MASTER},
                                timeout=20)
                 
                 if self.test("Portal login successful", r2.status_code == 200, r2.text[:200]):
