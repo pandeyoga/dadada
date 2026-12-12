@@ -48,10 +48,10 @@ def main():
             guarded = any(g in blk for g in ("require_permission(", "require_role(", "require_super_admin(",
                                              "Depends(get_current_user", "Depends(current_user", "Depends(require_auth"))
             writes_users = re.search(r"db\.users\.(insert_one|insert_many|update_one|update_many|replace_one)", blk)
-            if writes_users and not guarded and "/auth/" not in blk and 'prefix="/auth"' not in f.read_text()[:800]:
+            if writes_users and not guarded and "/auth/" not in blk and 'APIRouter(prefix="/auth"' not in f.read_text():
                 bad_users.append(f"{f.name}: {blk.splitlines()[0]}")
             takes_role = re.search(r"payload\.role|p\.role|body\.role|\[\"role\"\]", blk)
-            if takes_role and not guarded and 'prefix="/auth"' not in f.read_text()[:800]:
+            if takes_role and not guarded and 'APIRouter(prefix="/auth"' not in f.read_text():
                 bad_role.append(f"{f.name}: {blk.splitlines()[0]}")
     auth_src = (BE / "routers" / "auth_router.py").read_text()
     for blk in route_blocks(auth_src):
