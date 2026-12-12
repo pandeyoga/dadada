@@ -12,7 +12,8 @@ from rbac import (require_permission, get_matrix, DEFAULT_PERMISSIONS, ALL_ROLES
                   effective_matrix, validate_matrix, KNOWN_ACTIONS, FULL_ACCESS_ROLES,
                   ROLE_INHERITS, ROLE_DENY, ROLE_GRANTS, ROLE_SCOPES, all_roles, is_known_role,
                   custom_roles, load_custom_roles, role_scope, role_label, inherits_of,
-                  default_role_scope, scope_overrides, SCOPE_OVERRIDES_KEY)
+                  default_role_scope, scope_overrides, SCOPE_OVERRIDES_KEY,
+                  PLATFORM_ROLES, assert_can_assign_role, assert_can_edit_user, require_global_rbac_writer)
 import rab_sections as rs
 from models import UserCreate, UserUpdate, PermissionUpdate
 from rbac_labels import resource_meta, action_meta, GROUP_ORDER
@@ -86,6 +87,7 @@ async def list_roles(user: dict = Depends(require_permission("permissions", "vie
 @router.post("/roles")
 async def create_role(payload: RoleCreate,
                       user: dict = Depends(require_permission("permissions", "manage"))):
+    await require_global_rbac_writer(user)
     code = payload.code.strip().lower()
     if not _CODE_RE.match(code):
         raise HTTPException(status_code=400, detail=(
@@ -163,6 +165,7 @@ async def _update_builtin_scope(code: str, payload: RoleUpdate, user: dict) -> d
 @router.put("/roles/{code}")
 async def update_role(code: str, payload: RoleUpdate,
                       user: dict = Depends(require_permission("permissions", "manage"))):
+    await require_global_rbac_writer(user)
     if code in ALL_ROLES:
         return await _update_builtin_scope(code, payload, user)
     cur = await db.roles.find_one({"code": code}, {"_id": 0})
@@ -191,6 +194,7 @@ async def update_role(code: str, payload: RoleUpdate,
 
 @router.delete("/roles/{code}")
 async def delete_role(code: str, user: dict = Depends(require_permission("permissions", "manage"))):
+    await require_global_rbac_writer(user)
     if code in ALL_ROLES:
         raise HTTPException(status_code=400, detail="Peran bawaan tidak bisa dihapus.")
     if not await db.roles.find_one({"code": code}):
@@ -216,6 +220,8 @@ async def list_users(skip: int = 0, limit: int = 50,
                      user: dict = Depends(require_permission("users", "view"))):
     skip, limit = parse_pagination(skip, limit)
     q = {"org_id": user.get("org_id", ORG_ID)}
+    if user.get("role") not in PLATFORM_ROLES:
+        q["role"] = {"$nin": list(PLATFORM_ROLES)}
     total = await db.users.count_documents(q)
     rows = await db.users.find(q, {"_id": 0, "password_hash": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     return {"data": serialize_doc(rows), "total": total}
@@ -234,6 +240,7 @@ async def create_user(payload: UserCreate,
         raise HTTPException(status_code=400, detail="Peran tidak valid")
     if payload.role == SERVICE_ROLE:
         raise HTTPException(status_code=400, detail=SERVICE_ROLE_MSG)
+    assert_can_assign_role(user, payload.role)
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="Email sudah terdaftar")
     ts = now_iso()
@@ -252,9 +259,11 @@ async def create_user(payload: UserCreate,
 @router.put("/users/{user_id}")
 async def update_user(user_id: str, payload: UserUpdate,
                       user: dict = Depends(require_permission("users", "update"))):
-    target = await db.users.find_one({"id": user_id})
+    org = user.get("org_id", ORG_ID)
+    target = await db.users.find_one({"id": user_id, "org_id": org})
     if not target:
         raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
+    assert_can_edit_user(user, target, set(payload.model_dump(exclude_none=True)))
     updates = {}
     if payload.name is not None:
         updates["name"] = payload.name
@@ -264,6 +273,7 @@ async def update_user(user_id: str, payload: UserUpdate,
             raise HTTPException(status_code=400, detail="Peran tidak valid")
         if payload.role == SERVICE_ROLE or target.get("role") == SERVICE_ROLE:
             raise HTTPException(status_code=400, detail=SERVICE_ROLE_MSG)
+        assert_can_assign_role(user, payload.role, target)
         updates["role"] = payload.role
     if payload.phone is not None:
         updates["phone"] = payload.phone
@@ -272,9 +282,9 @@ async def update_user(user_id: str, payload: UserUpdate,
     if payload.password:
         updates["password_hash"] = hash_password(payload.password)
     updates["updated_at"] = now_iso()
-    await db.users.update_one({"id": user_id}, {"$set": updates})
+    await db.users.update_one({"id": user_id, "org_id": org}, {"$set": updates})
     await audit_log(user, "update", "users", user_id, {k: v for k, v in updates.items() if k != "password_hash"})
-    fresh = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
+    fresh = await db.users.find_one({"id": user_id, "org_id": org}, {"_id": 0, "password_hash": 0})
     return {"data": serialize_doc(fresh)}
 
 
@@ -327,6 +337,7 @@ async def update_permissions(payload: PermissionUpdate,
     Menyimpan resource/peran/aksi asing hanya melahirkan baris mati di database dan membuat
     layar Hak Akses menjanjikan sesuatu yang tidak ditegakkan `require_permission`.
     """
+    await require_global_rbac_writer(user)
     errors = validate_matrix(payload.matrix)
     if errors:
         raise HTTPException(status_code=400, detail="Matriks izin ditolak: " + " ".join(errors))
@@ -379,6 +390,7 @@ async def get_rab_sections(user: dict = Depends(require_permission("permissions"
 @router.put("/rab-sections")
 async def update_rab_sections(payload: RabSectionsUpdate,
                               user: dict = Depends(require_permission("permissions", "manage"))):
+    await require_global_rbac_writer(user)
     errors = rs.validate(payload.sections)
     if errors:
         raise HTTPException(status_code=400, detail="Akses bagian RAB ditolak: " + " ".join(errors))

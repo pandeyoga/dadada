@@ -12,6 +12,9 @@ from security import get_current_user
 
 # Roles that see everything within their org.
 FULL_ACCESS_ROLES = {"super_admin", "owner"}
+# Peran tingkat platform: hanya diberikan/dicabut lewat CLI server, tidak lewat API.
+PLATFORM_ROLES = frozenset({"super_admin"})
+PLATFORM_ROLE_MSG = "Peran Super Admin hanya bisa diatur lewat CLI server."
 # Roles limited to their own assigned rows.
 SALES_SCOPED_ROLES = {"sales"}
 # Roles limited to their assigned projects.
@@ -455,6 +458,48 @@ def require_super_admin():
             raise HTTPException(status_code=403, detail="Akses ditolak: khusus super admin.")
         return user
     return dep
+
+
+def assert_can_assign_role(actor: dict, new_role: str, target: dict = None) -> None:
+    """Tolak eskalasi peran lewat API (D5). Dipanggil sebelum menulis peran ke pengguna."""
+    t_role = (target or {}).get("role")
+    if target is not None and t_role == new_role:
+        return
+    if new_role in PLATFORM_ROLES or t_role in PLATFORM_ROLES:
+        raise HTTPException(status_code=403, detail=PLATFORM_ROLE_MSG)
+    if target is not None and target.get("id") == actor.get("id"):
+        raise HTTPException(status_code=403, detail="Tidak bisa mengubah peran akun sendiri.")
+    if (new_role in FULL_ACCESS_ROLES or t_role in FULL_ACCESS_ROLES) \
+            and actor.get("role") not in FULL_ACCESS_ROLES:
+        raise HTTPException(status_code=403,
+                            detail="Hanya Owner yang bisa memberi atau mengubah peran Owner.")
+
+
+def assert_can_edit_user(actor: dict, target: dict, fields: set) -> None:
+    """Batasi siapa yang boleh menyunting akun tertentu (D5/D6)."""
+    a_platform = actor.get("role") in PLATFORM_ROLES
+    if target.get("role") in PLATFORM_ROLES:
+        if not a_platform:
+            raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
+        if target.get("id") != actor.get("id") and fields & {"password", "is_active"}:
+            raise HTTPException(status_code=403, detail=PLATFORM_ROLE_MSG)
+    if "password" in fields and target.get("role") in FULL_ACCESS_ROLES \
+            and actor.get("role") not in FULL_ACCESS_ROLES:
+        raise HTTPException(status_code=403,
+                            detail="Hanya Owner yang bisa mengatur sandi akun Owner.")
+
+
+async def require_global_rbac_writer(user: dict) -> None:
+    """Matriks izin & peran bersifat global (D7): saat multi-org hanya peran platform yang boleh."""
+    if user.get("role") in PLATFORM_ROLES:
+        return
+    if await db.orgs.count_documents({}) == 1:
+        only = await db.orgs.find_one({}, {"_id": 0, "id": 1})
+        if only and only.get("id") == user.get("org_id"):
+            return
+    raise HTTPException(status_code=403, detail=(
+        "Matriks izin dan peran berlaku untuk semua organisasi di server ini; saat ada lebih dari "
+        "satu organisasi hanya Super Admin yang boleh mengubahnya."))
 
 
 def is_scoped_sales(user: dict) -> bool:
