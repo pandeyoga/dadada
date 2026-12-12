@@ -101,6 +101,8 @@ export const CUSTPROFILE = {
   timelineSources: "customer-profile-timeline-sources",
   // Fase 52 — spanduk jujur yang sama untuk profil pelanggan.
   partial: "customer-profile-partial",
+  portalCodeBtn: "customer-portal-code-button",
+  portalCodeValue: "customer-portal-code-value",
 };
 
 // Hub hasil peleburan menu (Fase 40c) — tetap satu halaman per objek, tab untuk konteks.

@@ -76,6 +76,7 @@ DEFAULT_PERMISSIONS = {
         "sales": ["view_all", "create", "update"],
         "finance": ["view_all"],
     },
+    "portal_access": {"sales_manager": ["create"], "marketing_admin": ["create"]},
     "financing": {
         "sales_manager": ["view_all", "create", "update", "approve"],
         "marketing_admin": ["view_all"],

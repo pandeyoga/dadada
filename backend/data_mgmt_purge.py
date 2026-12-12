@@ -30,7 +30,7 @@ GROUPS = {
             "broadcast_recipients", "complaints", "documents", "doc_shares", "doc_submissions",
             "wa_contacts", "wa_doc_shares", "wa_optouts", "wa_outbox", "wa_reminders",
             "wa_webhook_events", "campaigns", "ad_spend", "lead_capture_events",
-            "conversion_events", "portal_users", "portal_otps", "offline_intake",
+            "conversion_events", "portal_users", "portal_otps", "portal_login_codes", "offline_intake",
             "unit_handovers", "warranty_claims", "warning_letters", "metric_snapshots",
             "permits", "counters", "files", "file_blobs",
         ],

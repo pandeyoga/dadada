@@ -102,6 +102,7 @@ async def ensure_indexes():
     await db.portal_users.create_index([("email", 1)])
     await db.portal_users.create_index("id", unique=True)
     await db.portal_otps.create_index("portal_user_id", unique=True)
+    await db.portal_login_codes.create_index([("portal_user_id", 1), ("created_at", -1)])
     await db.complaints.create_index([("org_id", 1), ("customer_id", 1), ("created_at", -1)])
     await db.complaints.create_index([("org_id", 1), ("status", 1)])
     # Phase 10 — Permit / document tracker

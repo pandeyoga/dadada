@@ -13,6 +13,7 @@ RESOURCE_META = {
     "activities": ("Aktivitas & Catatan", "CRM"),
     "inbox": ("Percakapan WhatsApp (Inbox)", "CRM"),
     "customers": ("Customer & Kontrak", "CRM"),
+    "portal_access": ("Kode Masuk Portal Pembeli", "CRM"),
     "deals": ("Reservasi & Deal", "Penjualan"),
     "reservations": ("Reservasi (legacy)", "Penjualan"),
     "quotations": ("Penawaran Harga", "Penjualan"),

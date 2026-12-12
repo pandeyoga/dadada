@@ -6,6 +6,7 @@ export const PORTAL = {
   otpInput: "portal-otp-input",
   verifyOtpBtn: "portal-verify-otp-button",
   devCode: "portal-dev-code",
+  staffCodeLink: "portal-staff-code-link",
   app: "portal-app",
   logoutBtn: "portal-logout-button",
   tabOverview: "portal-tab-overview",

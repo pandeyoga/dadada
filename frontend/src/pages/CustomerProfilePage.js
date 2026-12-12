@@ -27,6 +27,7 @@ import { LoadingCards, ErrorState, PanelStateView } from "@/components/patterns/
 import api from "@/services/apiClient";
 import DeleteEntityButton from "@/components/patterns/DeleteEntityButton";
 import AddCustomerDialog from "@/components/customers/AddCustomerDialog";
+import PortalLoginCodeButton from "@/components/customers/PortalLoginCodeButton";
 import { useAuth } from "@/context/AuthContext";
 import { honestBadge, loadPanels, omittedSources, panelRows } from "@/utils/panelLoad";
 import { CUSTPROFILE, PANELSTATE, CONTACT_EDIT } from "@/constants/testIds";
@@ -198,6 +199,7 @@ export default function CustomerProfilePage() {
               <Pencil className="mr-1.5 h-4 w-4" /> Edit kontak
             </Button>
           ) : null}
+          <PortalLoginCodeButton customerId={id} />
           {can("work_tasks", "create") ? (
             <CreateTaskDialog triggerLabel="Buat tugas" triggerVariant="outline"
               preset={{ type: "customer", id,

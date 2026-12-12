@@ -33,6 +33,13 @@ export default function PortalLogin() {
     } finally { setBusy(false); }
   };
 
+  const useStaffCode = () => {
+    if (!identifier) { toast.error("Masukkan nomor HP atau email terdaftar."); return; }
+    setMasked("");
+    setDevCode("");
+    setStep(2);
+  };
+
   const verifyOtp = async () => {
     if (!code) { toast.error("Masukkan kode OTP."); return; }
     setBusy(true);
@@ -79,11 +86,15 @@ export default function PortalLogin() {
             <Button data-testid={PORTAL.requestOtpBtn} className="w-full" onClick={requestOtp} disabled={busy}>
               <KeyRound className="mr-2 h-4 w-4" /> {busy ? "Mengirim…" : "Kirim Kode OTP"}
             </Button>
+            <button data-testid={PORTAL.staffCodeLink} type="button" onClick={useStaffCode}
+              className="w-full text-center text-sm text-indigo-600 hover:underline">Punya kode dari staf?</button>
             <p className="text-center text-xs text-slate-400">Gunakan kontak yang terdaftar saat pembelian unit.</p>
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">Kode OTP dikirim ke <b>{masked}</b>.</p>
+            <p className="text-sm text-slate-600">
+              {masked ? <>Kode OTP dikirim ke <b>{masked}</b>.</> : "Masukkan kode dari staf kami."}
+            </p>
             {devCode ? (
               <div data-testid={PORTAL.devCode} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 Mode simulasi — kode OTP: <b className="tabular-nums tracking-widest">{devCode}</b>
@@ -92,12 +103,13 @@ export default function PortalLogin() {
             <div className="space-y-1.5">
               <Label htmlFor="otp">Kode OTP</Label>
               <Input id="otp" data-testid={PORTAL.otpInput} value={code}
-                onChange={(e) => setCode(e.target.value)} placeholder="6 digit" inputMode="numeric"
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="6–8 digit" inputMode="numeric"
                 onKeyDown={(e) => e.key === "Enter" && verifyOtp()} />
             </div>
             <Button data-testid={PORTAL.verifyOtpBtn} className="w-full" onClick={verifyOtp} disabled={busy}>
               <ShieldCheck className="mr-2 h-4 w-4" /> {busy ? "Memverifikasi…" : "Masuk"}
             </Button>
+            <p className="text-center text-xs text-slate-500">Tidak menerima kode? Minta kode masuk ke staf kami.</p>
             <button className="w-full text-center text-xs text-slate-400 hover:text-slate-600"
               onClick={() => setStep(1)}>Ganti nomor / email</button>
           </div>

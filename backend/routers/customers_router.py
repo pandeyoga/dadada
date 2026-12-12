@@ -14,6 +14,7 @@ from core_utils import new_id, now_iso, serialize_doc, parse_pagination, normali
 from engine import emit, dispatch_pending
 from rbac import require_permission
 from models import CustomerCreate, CustomerUpdate
+import portal_otp as po
 import storage
 
 router = APIRouter(prefix="/customers", tags=["customers"])
@@ -142,6 +143,23 @@ async def _get(cid: str, org: str) -> dict:
     if not c:
         raise HTTPException(status_code=404, detail="Customer tidak ditemukan")
     return c
+
+
+@router.post("/{cid}/portal-login-code")
+async def create_portal_login_code(cid: str, user: dict = Depends(require_permission("portal_access", "create"))):
+    """Kode masuk portal 8 digit, sekali pakai, 10 menit. Sama dengan bisa masuk sebagai pembeli."""
+    c = await _get(cid, user.get("org_id", ORG_ID))
+    if c.get("org_id") != ORG_ID:
+        raise HTTPException(409, "Portal pembeli di server ini hanya melayani organisasi utama.")
+    try:
+        pu = await po.ensure_portal_user_for_customer(c)
+    except ValueError:
+        raise HTTPException(400, "Customer belum punya nomor HP atau email untuk masuk portal.")
+    if not pu.get("is_active", True):
+        raise HTTPException(409, "Akun portal pembeli ini dinonaktifkan.")
+    out = await po.issue_staff_code(pu, user)
+    return {"data": {"code": out["code"], "expires_at": out["expires_at"],
+                     "ttl_minutes": po.STAFF_CODE_TTL_MIN, "login_with": pu.get("phone") or pu.get("email")}}
 
 
 @router.get("/{cid}")

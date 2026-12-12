@@ -105,6 +105,57 @@ async def issue_otp(pu: dict):
     return code
 
 
+async def ensure_portal_user_for_customer(customer: dict) -> dict:
+    """Portal user milik customer (per org). Dicari lewat customer_id, lalu lewat phone/email
+    yang sama di org itu (customer_id diisi bila kosong); bila tetap tidak ada, dibuat."""
+    org, cid = customer["org_id"], customer["id"]
+    phone = normalize_phone_e164(customer["phone"]) if customer.get("phone") else None
+    email = customer["email"].strip().lower() if customer.get("email") else None
+    if not phone and not email:
+        raise ValueError("Customer tidak punya nomor HP maupun email.")
+    pu = await db.portal_users.find_one({"org_id": org, "customer_id": cid}, {"_id": 0})
+    if pu:
+        return pu
+    alt = []
+    if phone:
+        alt.append({"phone": phone})
+    if email:
+        alt.append(identifier_query("email", email))
+    pu = await db.portal_users.find_one({"org_id": org, "$or": alt}, {"_id": 0})
+    if pu:
+        if not pu.get("customer_id"):
+            await db.portal_users.update_one({"id": pu["id"], "customer_id": {"$in": [None, ""]}},
+                                             {"$set": {"customer_id": cid}})
+            pu["customer_id"] = cid
+        return pu
+    pu = {"id": new_id(), "org_id": org, "is_active": True, "customer_id": cid, "lead_id": None,
+          "name": customer.get("name"), "phone": phone, "email": email,
+          "created_at": now_iso(), "last_login_at": None}
+    await db.portal_users.insert_one(dict(pu))
+    pu.pop("_id", None)
+    return pu
+
+
+async def issue_staff_code(pu: dict, actor: dict) -> dict:
+    """Kode masuk 8 digit sekali-pakai dari staf. Kode lama yang belum dipakai digantikan.
+    Kode hanya dikembalikan ke pemanggil; tidak pernah masuk audit atau log."""
+    from rbac import audit_log  # impor lambat: rbac memuat banyak modul
+    now = now_iso()
+    await db.portal_login_codes.update_many(
+        {"portal_user_id": pu["id"], "used_at": None, "expires_at": {"$gt": now}},
+        {"$set": {"expires_at": now, "superseded_at": now}})
+    code = new_code(STAFF_CODE_DIGITS)
+    rec = {"id": new_id(), "org_id": pu["org_id"], "portal_user_id": pu["id"],
+           "customer_id": pu.get("customer_id"), "code_hash": code_hash(pu["id"], code),
+           "attempts": 0, "expires_at": due_in(minutes=STAFF_CODE_TTL_MIN), "used_at": None,
+           "created_by": actor.get("email"), "created_at": now}
+    await db.portal_login_codes.insert_one(dict(rec))
+    await audit_log(actor, "create", "portal_login_code", rec["id"],
+                    {"customer_id": rec["customer_id"], "portal_user_id": pu["id"],
+                     "expires_at": rec["expires_at"]})
+    return {"id": rec["id"], "code": code, "expires_at": rec["expires_at"]}
+
+
 async def send_otp(pu: dict, code: str):
     if not pu.get("phone"):
         return None
@@ -155,11 +206,23 @@ async def verify(pu: dict, code: str) -> str:
         rec = await db.portal_otps.find_one_and_update(
             {"portal_user_id": pu["id"], "attempts": {"$lt": max_attempts()}, "expires_at": {"$gt": now}},
             {"$inc": {"attempts": 1}}, return_document=ReturnDocument.AFTER)
-        if rec:
-            if hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
-                res = await db.portal_otps.delete_one({"_id": rec["_id"]})
-                if res.deleted_count == 1:
-                    return "otp"
-            raise HTTPException(400, GENERIC_FAIL)
-        # Kode terkunci/habis jatah: respons SAMA dengan kode salah (tidak membocorkan registrasi).
+        if rec and hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
+            res = await db.portal_otps.delete_one({"_id": rec["_id"]})
+            if res.deleted_count == 1:
+                return "otp"
+    elif len(code) == STAFF_CODE_DIGITS:
+        rec = await db.portal_login_codes.find_one_and_update(
+            {"portal_user_id": pu["id"], "used_at": None, "attempts": {"$lt": max_attempts()},
+             "expires_at": {"$gt": now}},
+            {"$inc": {"attempts": 1}}, sort=[("created_at", -1)], return_document=ReturnDocument.AFTER)
+        if rec and hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
+            res = await db.portal_login_codes.update_one({"id": rec["id"], "used_at": None},
+                                                         {"$set": {"used_at": now}})
+            if res.modified_count == 1:
+                from rbac import audit_log
+                await audit_log({"email": f"portal:{pu['id']}", "role": "portal_buyer", "org_id": pu["org_id"]},
+                                "use", "portal_login_code", rec["id"])
+                return "staff"
+    # Satu jalur gagal: salah, terkunci, kedaluwarsa, terpakai, atau tak ada = respons SAMA
+    # (tidak membocorkan kontak mana yang terdaftar).
     raise HTTPException(400, GENERIC_FAIL)
