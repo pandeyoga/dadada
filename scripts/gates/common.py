@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -151,3 +153,64 @@ def module_str_consts(tree: ast.Module) -> dict[str, str]:
         if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str):
             out.update({t.id: n.value.value for t in n.targets if isinstance(t, ast.Name)})
     return out
+
+
+# --- seam spec koleksi (G4, G5, G11, G18) ------------------------------------------------------
+
+REGISTRY_FILE = "backend/platform_data/registry.py"
+ESTATE_SPEC_MODULES_FILE = "backend/estate/spec_modules.py"
+
+
+def _literal_spec_modules(p: Path) -> set[str]:
+    """String literal di `SPEC_MODULES = (...)` / `SPEC_MODULES: ... = (...)` tingkat modul."""
+    out: set[str] = set()
+    if not p.is_file():
+        return out
+    for n in parse(p).body:
+        if isinstance(n, ast.Assign):
+            targets, value = n.targets, n.value
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            targets, value = [n.target], n.value
+        else:
+            continue
+        if any(isinstance(t, ast.Name) and t.id == "SPEC_MODULES" for t in targets):
+            out |= {
+                e.value for e in ast.walk(value) if isinstance(e, ast.Constant) and isinstance(e.value, str)
+            }
+    return out
+
+
+def spec_modules(root: Path) -> frozenset[str]:
+    """Gabungan literal SPEC_MODULES di registry platform dan estate/spec_modules.py (dibaca AST)."""
+    root = Path(root)
+    return frozenset(
+        _literal_spec_modules(root / REGISTRY_FILE) | _literal_spec_modules(root / ESTATE_SPEC_MODULES_FILE)
+    )
+
+
+def load_specs(root: Path) -> tuple[Any, ...]:
+    """Satu-satunya jalan gerbang ke registry spec (tes mengganti fungsi ini lewat monkeypatch).
+
+    Tanpa registry di pohon -> (). Modul spec estate diimpor langsung (bukan estate.public_api).
+    """
+    backend = Path(root).resolve() / "backend"
+    if not (backend / "platform_data" / "registry.py").is_file():
+        return ()
+    loaded = sys.modules.get("platform_data")
+    loaded_from = getattr(loaded, "__file__", None)
+    if loaded_from and not Path(loaded_from).resolve().is_relative_to(backend):
+        raise RuntimeError(f"platform_data sudah dimuat dari akar lain: {loaded_from}")
+    if str(backend) not in sys.path:
+        sys.path.append(str(backend))
+    if (backend / "estate" / "spec_modules.py").is_file():
+        for mod in importlib.import_module("estate.spec_modules").SPEC_MODULES:
+            importlib.import_module(mod)
+    return tuple(importlib.import_module("platform_data.registry").load_all())
+
+
+def gate_specs(root: Path, gate: str) -> tuple[tuple[Any, ...], list[Violation]]:
+    """Spec lewat `load_specs`; registry yang gagal dimuat menjadi pelanggaran blocking, bukan crash."""
+    try:
+        return tuple(load_specs(root)), []
+    except Exception as e:
+        return (), [Violation(gate, REGISTRY_FILE, 1, f"registry spec gagal dimuat: {type(e).__name__}: {e}")]

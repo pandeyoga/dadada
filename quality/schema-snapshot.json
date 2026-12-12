@@ -1,0 +1,961 @@
+{
+  "pd_doc_counters": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "doc_type": {
+          "bsonType": "string"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "bsonType": "string"
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "value": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        },
+        "year": {
+          "bsonType": [
+            "int",
+            "long"
+          ]
+        }
+      },
+      "required": [
+        "doc_type",
+        "id",
+        "org_id",
+        "scope",
+        "updated_at",
+        "value",
+        "year"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "scope",
+            1
+          ],
+          [
+            "doc_type",
+            1
+          ],
+          [
+            "year",
+            1
+          ]
+        ],
+        "name": "uq_doc_counter",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "platform_data.numbering",
+    "status_field": null,
+    "transitions": {}
+  },
+  "pd_dq_findings": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "check": {
+          "bsonType": "string"
+        },
+        "detail": {
+          "bsonType": "string",
+          "maxLength": 2000
+        },
+        "entity_id": {
+          "bsonType": "string"
+        },
+        "entity_key": {
+          "bsonType": "string"
+        },
+        "entity_type": {
+          "bsonType": "string"
+        },
+        "first_seen_at": {
+          "bsonType": "date"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "last_seen_at": {
+          "bsonType": "date"
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "resolved_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "severity": {
+          "bsonType": "string",
+          "enum": [
+            "critical",
+            "warning"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        }
+      },
+      "required": [
+        "check",
+        "detail",
+        "entity_id",
+        "entity_key",
+        "entity_type",
+        "first_seen_at",
+        "id",
+        "last_seen_at",
+        "org_id",
+        "severity",
+        "status"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "check",
+            1
+          ],
+          [
+            "entity_key",
+            1
+          ]
+        ],
+        "name": "uq_dq_finding",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ]
+        ],
+        "name": "ix_dq_open",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      }
+    ],
+    "owner": "platform_data.invariants",
+    "status_field": "status",
+    "transitions": {
+      "open": [
+        "resolved"
+      ],
+      "resolved": [
+        "open"
+      ]
+    }
+  },
+  "pd_event_consumptions": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "consumed_at": {
+          "bsonType": "date"
+        },
+        "event_id": {
+          "bsonType": "string"
+        },
+        "handler": {
+          "bsonType": "string"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "consumed_at",
+        "event_id",
+        "handler",
+        "id",
+        "org_id"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "event_id",
+            1
+          ],
+          [
+            "handler",
+            1
+          ]
+        ],
+        "name": "uq_consumption",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "platform_data.outbox",
+    "status_field": null,
+    "transitions": {}
+  },
+  "pd_idempotency_keys": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "actor_key": {
+          "bsonType": "string"
+        },
+        "body_hash": {
+          "bsonType": "string"
+        },
+        "completed_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "key": {
+          "bsonType": "string"
+        },
+        "lease_until": {
+          "bsonType": "date"
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "response_body": {
+          "bsonType": [
+            "object",
+            "null"
+          ]
+        },
+        "response_status": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ]
+        },
+        "route": {
+          "bsonType": "string"
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "in_progress",
+            "completed"
+          ]
+        }
+      },
+      "required": [
+        "actor_key",
+        "body_hash",
+        "created_at",
+        "id",
+        "key",
+        "lease_until",
+        "org_id",
+        "route",
+        "status"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "actor_key",
+            1
+          ],
+          [
+            "route",
+            1
+          ],
+          [
+            "key",
+            1
+          ]
+        ],
+        "name": "uq_idem",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "created_at",
+            1
+          ]
+        ],
+        "name": "ttl_idem",
+        "partial": null,
+        "ttl_seconds": 86400,
+        "unique": false
+      }
+    ],
+    "owner": "platform_data.idempotency",
+    "status_field": "status",
+    "transitions": {
+      "in_progress": [
+        "completed"
+      ]
+    }
+  },
+  "pd_instance_flags": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "estate": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "disabled_at": {
+              "bsonType": [
+                "date",
+                "null"
+              ]
+            },
+            "disabled_by": {
+              "additionalProperties": false,
+              "bsonType": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "bsonType": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "bsonType": "string",
+                  "enum": [
+                    "staff",
+                    "resident",
+                    "system",
+                    "device"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            },
+            "enabled": {
+              "bsonType": "bool"
+            },
+            "enabled_at": {
+              "bsonType": [
+                "date",
+                "null"
+              ]
+            },
+            "enabled_by": {
+              "additionalProperties": false,
+              "bsonType": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "bsonType": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "bsonType": "string",
+                  "enum": [
+                    "staff",
+                    "resident",
+                    "system",
+                    "device"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        }
+      },
+      "required": [
+        "estate",
+        "id",
+        "org_id",
+        "updated_at"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ]
+        ],
+        "name": "uq_instance_flag",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "platform_data.flags",
+    "status_field": null,
+    "transitions": {}
+  },
+  "pd_migration_runs": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "detail": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "name": {
+          "bsonType": "string"
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "bsonType": "string",
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "ran_at": {
+          "bsonType": "date"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "org_id",
+        "outcome",
+        "ran_at"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "name",
+            1
+          ],
+          [
+            "ran_at",
+            1
+          ]
+        ],
+        "name": "uq_migration_run",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "platform_data.migrations",
+    "status_field": null,
+    "transitions": {}
+  },
+  "pd_outbox_events": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "aggregate": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string"
+            },
+            "type": {
+              "bsonType": "string"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "attempts": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 0
+        },
+        "available_at": {
+          "bsonType": "date"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "dedup_key": {
+          "bsonType": "string"
+        },
+        "done_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "last_error": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "lease_until": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "bsonType": "object"
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "pending",
+            "done",
+            "dead"
+          ]
+        },
+        "topic": {
+          "bsonType": "string"
+        },
+        "updated_at": {
+          "bsonType": "date"
+        }
+      },
+      "required": [
+        "aggregate",
+        "attempts",
+        "available_at",
+        "created_at",
+        "dedup_key",
+        "id",
+        "org_id",
+        "payload",
+        "status",
+        "topic",
+        "updated_at"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": true,
+        "keys": [
+          [
+            "dedup_key",
+            1
+          ]
+        ],
+        "name": "uq_outbox_dedup",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": true,
+        "keys": [
+          [
+            "status",
+            1
+          ],
+          [
+            "available_at",
+            1
+          ]
+        ],
+        "name": "ix_outbox_claim",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ],
+          [
+            "available_at",
+            1
+          ]
+        ],
+        "name": "ix_outbox_org",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      }
+    ],
+    "owner": "platform_data.outbox",
+    "status_field": "status",
+    "transitions": {
+      "dead": [
+        "pending"
+      ],
+      "pending": [
+        "dead",
+        "done"
+      ]
+    }
+  },
+  "pd_rate_counters": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "bucket": {
+          "bsonType": "string"
+        },
+        "count": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        },
+        "expires_at": {
+          "bsonType": "date"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "window_start": {
+          "bsonType": "date"
+        }
+      },
+      "required": [
+        "bucket",
+        "count",
+        "expires_at",
+        "id",
+        "org_id",
+        "window_start"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "bucket",
+            1
+          ],
+          [
+            "window_start",
+            1
+          ]
+        ],
+        "name": "uq_rate_bucket",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "expires_at",
+            1
+          ]
+        ],
+        "name": "ttl_rate",
+        "partial": null,
+        "ttl_seconds": 0,
+        "unique": false
+      }
+    ],
+    "owner": "platform_data.rate",
+    "status_field": null,
+    "transitions": {}
+  },
+  "pd_state_transitions": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "actor": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "at": {
+          "bsonType": "date"
+        },
+        "collection": {
+          "bsonType": "string"
+        },
+        "entity_id": {
+          "bsonType": "string"
+        },
+        "field": {
+          "bsonType": "string"
+        },
+        "from_state": {
+          "bsonType": "string"
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "to_state": {
+          "bsonType": "string"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 2
+        }
+      },
+      "required": [
+        "actor",
+        "at",
+        "collection",
+        "entity_id",
+        "field",
+        "from_state",
+        "id",
+        "org_id",
+        "to_state",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "collection",
+            1
+          ],
+          [
+            "entity_id",
+            1
+          ],
+          [
+            "field",
+            1
+          ],
+          [
+            "version",
+            1
+          ]
+        ],
+        "name": "uq_state_transition",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "platform_data.transitions",
+    "status_field": null,
+    "transitions": {}
+  }
+}

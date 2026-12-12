@@ -1,10 +1,15 @@
-"""G11: higiene waktu (tanpa utcnow/today/now naif) dan uang (tanpa round/float di jalur uang)."""
+"""G11: higiene waktu (tanpa utcnow/today/now naif) dan uang (tanpa round/float di jalur uang,
+tanpa field float di model spec `money=True`, termasuk model bersarang)."""
 
 from __future__ import annotations
 
 import ast
+import inspect
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any, get_args
 
+from scripts.gates import common
 from scripts.gates.common import (
     GateResult,
     Violation,
@@ -80,8 +85,45 @@ def money_uses(tree: ast.Module) -> list[tuple[int, str]]:
     return out
 
 
+def _float_paths(tp: Any, path: str, seen: set[int]) -> Iterator[str]:
+    """Jalur field bertipe float di anotasi (Optional/list/Annotated/model bersarang ala pydantic)."""
+    if tp is float:
+        yield path
+        return
+    fields = getattr(tp, "model_fields", None) if isinstance(tp, type) else None
+    if isinstance(fields, dict):
+        if id(tp) in seen:
+            return
+        seen.add(id(tp))
+        for name, fi in fields.items():
+            yield from _float_paths(getattr(fi, "annotation", None), f"{path}.{name}" if path else name, seen)
+        return
+    for a in get_args(tp):
+        yield from _float_paths(a, path, seen)
+
+
+def _model_location(root: Path, model: type) -> tuple[str, int]:
+    try:
+        return rel(root, Path(inspect.getsourcefile(model) or "")), inspect.getsourcelines(model)[1]
+    except (TypeError, OSError, ValueError):
+        return common.REGISTRY_FILE, 1
+
+
+def money_model_violations(root: Path) -> list[Violation]:
+    specs, out = common.gate_specs(root, GATE)
+    for s in specs:
+        model = getattr(s, "model", None)
+        if not getattr(s, "money", False) or model is None:
+            continue
+        path, line = _model_location(root, model)
+        for fp in _float_paths(model, "", set()):
+            out.append(Violation(GATE, path, line, f"spec `{s.name}` money=True: field `{fp}` bertipe float"))
+    return out
+
+
 def check(root: Path) -> GateResult:
     res = GateResult(GATE)
+    res.blocking += money_model_violations(root)
     for p in new_py(root):
         r = rel(root, p)
         tree = parse(p)
