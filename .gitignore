@@ -125,3 +125,7 @@ docs/marketing/video-tools/assets/*_mask.png
 # Token verifikasi WA lokal & snapshot skrip mutasi basi
 memory/.wa_verify_token
 memory/mutasi*_snapshot/
+
+# Gerbang statis / pytest
+.pytest_cache/
+memory/gatelogs/

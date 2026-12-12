@@ -11,8 +11,9 @@ Exit !=0 bila ada pelanggaran.
 import os
 import re
 import sys
+from pathlib import Path
 
-ROOT = "/app"
+ROOT = os.environ.get("COMPLIANCE_ROOT") or str(Path(__file__).resolve().parents[1])
 failures = []
 warns = []
 

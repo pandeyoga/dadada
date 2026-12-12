@@ -1,0 +1,110 @@
+"""Kerangka bersama gerbang statis AST."""
+from __future__ import annotations
+
+import ast
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Violation:
+    gate: str
+    path: str
+    line: int
+    message: str
+
+
+@dataclass
+class GateResult:
+    gate: str
+    blocking: list[Violation] = field(default_factory=list)  # mode B
+    ratchet: dict[str, int] = field(default_factory=dict)  # mode R: path legacy -> jumlah
+
+
+NEW_PY_DIRS = ("backend/platform_data", "backend/estate")
+THIRD_PARTY_ESTATE = frozenset({"fastapi", "starlette", "pydantic", "pydantic_core", "apscheduler"})
+THIRD_PARTY_PLATFORM = THIRD_PARTY_ESTATE | {"pymongo", "bson", "motor"}
+STDLIB = frozenset(sys.stdlib_module_names)
+
+
+def rel(root: Path, p: Path) -> str:
+    return Path(p).resolve().relative_to(Path(root).resolve()).as_posix()
+
+
+def py_files(root: Path, rel_dir: str) -> list[Path]:
+    base = Path(root) / rel_dir
+    if not base.is_dir():
+        return []
+    return sorted(p for p in base.rglob("*.py") if "__pycache__" not in p.parts)
+
+
+def new_py(root: Path) -> list[Path]:
+    out: list[Path] = []
+    for d in NEW_PY_DIRS:
+        out.extend(py_files(root, d))
+    return out
+
+
+def legacy_py(root: Path) -> list[Path]:
+    out: list[Path] = []
+    for p in py_files(root, "backend"):
+        r = rel(root, p)
+        if any(r.startswith(d + "/") for d in NEW_PY_DIRS):
+            continue
+        if r.split("/")[1].startswith("tests") and len(r.split("/")) > 2:
+            continue
+        out.append(p)
+    return out
+
+
+def module_name(root: Path, p: Path) -> str:
+    """backend/estate/api/x.py -> "estate.api.x" (paket: nama paketnya)."""
+    parts = Path(rel(root, p)).with_suffix("").parts
+    if parts[0] == "backend":
+        parts = parts[1:]
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts)
+
+
+def parse(p: Path) -> ast.Module:
+    return ast.parse(Path(p).read_text(encoding="utf-8"), filename=str(p))
+
+
+def imports(tree: ast.Module, module: str, is_pkg: bool = False) -> list[tuple[str, int]]:
+    """Semua impor (termasuk di dalam fungsi / TYPE_CHECKING): (nama modul absolut, baris).
+
+    `from X import a` menghasilkan "X.a" (a bisa submodul); `from X import *` menghasilkan "X".
+    Impor relatif di-resolve dari `module`.
+    """
+    pkg_parts = module.split(".") if module else []
+    if not is_pkg and pkg_parts:
+        pkg_parts = pkg_parts[:-1]
+    out: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.extend((a.name, node.lineno) for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                keep = len(pkg_parts) - (node.level - 1)
+                base = pkg_parts[: max(keep, 0)]
+                if node.module:
+                    base = base + node.module.split(".")
+                mod = ".".join(base)
+            else:
+                mod = node.module or ""
+            for a in node.names:
+                if a.name == "*" or not mod:
+                    out.append((mod or a.name, node.lineno))
+                else:
+                    out.append((f"{mod}.{a.name}", node.lineno))
+    return sorted(out, key=lambda t: t[1])
+
+
+def top(name: str) -> str:
+    return name.split(".")[0]
+
+
+def is_pkg_file(p: Path) -> bool:
+    return Path(p).name == "__init__.py"
