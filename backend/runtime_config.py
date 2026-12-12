@@ -73,6 +73,11 @@ def seed_demo_users_enabled() -> bool:
     return env_flag("SEED_DEMO_USERS", False) and demo_shortcuts_allowed() and bool(demo_user_password())
 
 
+def portal_otp_template_code() -> str:
+    """Kode `wa_templates` (status approved) untuk OTP portal otomatis lewat WA resmi."""
+    return (os.environ.get("PORTAL_OTP_TEMPLATE_CODE") or "").strip() or "portal_otp"
+
+
 def master_otp():
     v = (os.environ.get("PORTAL_MASTER_OTP") or "").strip()
     if v.isdigit() and 6 <= len(v) <= 12 and demo_shortcuts_allowed():

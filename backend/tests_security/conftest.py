@@ -77,12 +77,17 @@ def prod(monkeypatch):
 
 @pytest.fixture
 def wa_live(monkeypatch):
-    """WA resmi dianggap live (tanpa jaringan): OTP portal boleh diterbitkan di produksi."""
+    """WA resmi dianggap live DAN OTP bisa sampai (kanal aktif, template OTP approved), tanpa
+    jaringan: OTP portal boleh diterbitkan di produksi. Pengiriman tetap lewat adapter simulasi."""
     import portal_otp
 
-    async def _live(org_id):
+    async def _tidak(org_id, cfg=None):
         return False
-    monkeypatch.setattr(portal_otp, "wa_simulated", _live)
+
+    async def _ya(org_id, cfg=None):
+        return True
+    monkeypatch.setattr(portal_otp, "wa_simulated", _tidak)
+    monkeypatch.setattr(portal_otp, "otp_deliverable", _ya)
 
 
 @pytest_asyncio.fixture(autouse=True)

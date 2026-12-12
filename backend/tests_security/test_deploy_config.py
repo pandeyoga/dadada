@@ -253,3 +253,22 @@ def test_runbook_covers_final_review_items():
     assert not miss
     t = (ROOT / rb).read_text()
     assert t.index("## 2. Update") < t.index("## 3. Segera setelah update") < t.index("Setel sandi Super Admin")
+
+
+def test_runbook_org_demo_after_superadmin_password_and_otp_three_conditions():
+    """Urutan runbook: menonaktifkan org-nusa lewat Super Admin › Organisasi butuh login super admin,
+    jadi baru dikerjakan SETELAH sandinya disetel di langkah 4 (sandi bawaan lama kini 403). Langkah 3
+    tetap memuat akun demo dan menunjuk ke tempat item org. Langkah 8: OTP otomatis butuh tiga syarat."""
+    t = (ROOT / "docs/RUNBOOK_KEAMANAN_P0.md").read_text()
+    i3, i4 = t.index("## 3. Segera setelah update"), t.index("## 4. Setel sandi Super Admin")
+    i5, i8, i9 = t.index("## 5. "), t.index("## 8. "), t.index("## 9. ")
+    s3, s4, s8 = t[i3:i4], t[i4:i5], t[i8:i9]
+    # Langkah 3: akun demo tetap di sini; org demo hanya ditunjuk, tanpa instruksi masuk Super Admin.
+    assert "demo_accounts_active" in s3 and "org-nusa" in s3 and "akhir langkah 4" in s3
+    assert "Super Admin › Organisasi" not in s3 and "**Nonaktifkan**" not in s3
+    # Langkah 4: sandi Super Admin disetel dulu, baru org demo dinonaktifkan.
+    assert s4.index("set_superadmin.sh") < s4.index("Super Admin › Organisasi") < s4.index("**Nonaktifkan**")
+    assert "org-nusa" in s4[s4.index("set_superadmin.sh"):]
+    # Langkah 8: tiga syarat, dan jalur kode staf bila salah satunya belum terpenuhi.
+    assert "tiga syarat" in s8 and "**live**" in s8 and "Channel aktif" in s8 and "**approved**" in s8
+    assert "dua syarat" not in s8 and "Kode masuk portal" in s8

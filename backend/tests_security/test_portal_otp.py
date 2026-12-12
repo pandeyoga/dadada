@@ -5,6 +5,8 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest_asyncio
+
 from db import db, ORG_ID
 from helpers import rand6, req, ver
 
@@ -282,3 +284,96 @@ async def test_otp_message_ttl_follows_config(client, prod, make_customer, monke
     c = await make_customer()
     msg = (await req(client, c["phone"])).json()["message"]
     assert f"berlaku {menit} menit" in msg and "berlaku 5 menit" not in msg
+
+
+# ---- I1 lanjutan: OTP hanya terbit bila benar-benar bisa sampai (live + kanal aktif + template approved).
+@pytest_asyncio.fixture
+async def kanal_live(monkeypatch):
+    """Kanal WA resmi org bawaan dibuat live dengan kredensial env acak. Kiriman ke Meta ditangkap
+    (tanpa jaringan). Kanal dan template uji dipulihkan/dihapus di teardown, juga bila uji gagal."""
+    import wa_gateway as gw
+    ch = await gw._channel(ORG_ID)
+    asli = await db.channel_accounts.find_one({"id": ch["id"]})
+    monkeypatch.setenv("WHATSAPP_TOKEN", secrets.token_hex(16))
+    monkeypatch.setenv("WHATSAPP_PHONE_ID", str(secrets.randbelow(10 ** 12)))
+    await db.channel_accounts.update_one({"id": ch["id"]}, {"$set": {"mode": "live", "is_active": True,
+                                                                     "channel_mode": "cloud"}})
+    terkirim, tpl_ids = [], []
+
+    async def tangkap(self, payload):
+        terkirim.append(payload)
+        return {"ok": True, "status": "sent", "provider_message_id": "wamid.uji-" + secrets.token_hex(4),
+                "error_code": None, "error_detail": None}
+    monkeypatch.setattr(gw.MetaCloudAdapter, "send", tangkap)
+
+    async def template(status="approved"):
+        doc = {"id": "tpl-otp-" + secrets.token_hex(3), "org_id": ORG_ID, "code": "portal_otp", "status": status,
+               "category": "authentication", "body": "Kode {{1}}", "language": "id"}
+        await db.wa_templates.insert_one(dict(doc))
+        tpl_ids.append(doc["id"])
+        return doc
+    yield {"channel_id": ch["id"], "terkirim": terkirim, "template": template}
+    await db.channel_accounts.replace_one({"_id": asli["_id"]}, asli)
+    await db.wa_templates.delete_many({"id": {"$in": tpl_ids}})
+
+
+async def _otp_count(c) -> int:
+    pu = await db.portal_users.find_one({"customer_id": c["id"]})
+    return await db.portal_otps.count_documents({"portal_user_id": pu["id"]}) if pu else 0
+
+
+async def test_i1_live_active_but_no_approved_template_issues_no_otp(client, prod, kanal_live, make_customer, codes):
+    from portal_otp import GENERIC_FAIL
+    await kanal_live["template"](status="draft")          # ada, tetapi belum approved
+    c = await make_customer()
+    r = await req(client, c["phone"])
+    assert r.status_code == 200 and r.json()["dev_code"] is None
+    assert await _otp_count(c) == 0 and kanal_live["terkirim"] == []
+    for kode in (codes[6], rand6()):
+        v = await ver(client, c["phone"], kode)
+        assert v.status_code == 400 and v.json()["detail"] == GENERIC_FAIL
+
+
+async def test_i1_live_template_but_inactive_channel_issues_no_otp(client, prod, kanal_live, make_customer, codes):
+    await kanal_live["template"]()
+    await db.channel_accounts.update_one({"id": kanal_live["channel_id"]}, {"$set": {"is_active": False}})
+    c = await make_customer()
+    unknown = "+62812" + "".join(str(secrets.randbelow(10)) for _ in range(8))
+    a, b = await req(client, c["phone"]), await req(client, unknown)
+    assert a.status_code == b.status_code == 200
+    assert {k: v for k, v in a.json().items() if k != "masked"} == {k: v for k, v in b.json().items() if k != "masked"}
+    assert await _otp_count(c) == 0 and kanal_live["terkirim"] == []
+    assert await db.messages.count_documents({"to": c["phone"]}) == 0
+
+
+async def test_i1_live_active_and_approved_template_issues_and_sends_template(client, prod, kanal_live,
+                                                                             make_customer, codes, monkeypatch):
+    import portal_otp as po
+    await kanal_live["template"]()
+    baca, asli = [], po.wa_config
+
+    async def hitung(org_id):
+        baca.append(org_id)
+        return await asli(org_id)
+    monkeypatch.setattr(po, "wa_config", hitung)
+    c = await make_customer()
+    r = await req(client, c["phone"])
+    assert r.status_code == 200 and r.json()["dev_code"] is None
+    assert len(baca) == 1                       # satu bacaan konfigurasi WA per permintaan, tanpa query ganda
+    assert await _otp_count(c) == 1
+    assert len(kanal_live["terkirim"]) == 1
+    kirim = kanal_live["terkirim"][0]
+    assert kirim["type"] == "template" and kirim["template"]["name"] == "portal_otp"
+    assert (await ver(client, c["phone"], codes[6])).status_code == 200
+
+
+async def test_i1_otp_deliverable_needs_live_active_channel_and_approved_template(kanal_live, monkeypatch):
+    import portal_otp as po
+    assert await po.otp_deliverable(ORG_ID) is False                         # live + aktif, tanpa template
+    await kanal_live["template"]()
+    assert await po.otp_deliverable(ORG_ID) is True
+    monkeypatch.setenv("PORTAL_OTP_TEMPLATE_CODE", "kode_lain_" + secrets.token_hex(2))
+    assert await po.otp_deliverable(ORG_ID) is False                         # kode template dari env
+    monkeypatch.delenv("PORTAL_OTP_TEMPLATE_CODE")
+    await db.channel_accounts.update_one({"id": kanal_live["channel_id"]}, {"$set": {"mode": "simulation"}})
+    assert await po.otp_deliverable(ORG_ID) is False                         # simulasi

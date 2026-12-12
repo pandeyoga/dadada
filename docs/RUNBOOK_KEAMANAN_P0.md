@@ -118,7 +118,7 @@ Startup pertama dengan kode baru menjalankan migrasi perbaikan data sekali. Isin
 - Samarkan OTP lama di log WA.
 - Tulis laporan untuk langkah 3 dan 7.
 
-## 3. Segera setelah update: akun demo, sandi bawaan, dan org demo
+## 3. Segera setelah update: akun demo dan sandi bawaan
 
 Kerjakan langkah ini **langsung** setelah update, sebelum langkah lain.
 
@@ -149,15 +149,8 @@ bash -c 'source deploy/lib.sh; for i in $(inst_list); do echo "== $i"; dc "$i" e
 Lalu, untuk setiap instance **pelanggan**:
 1. **Akun demo** (`demo_accounts_active`). Nonaktifkan akun demo yang tidak dipakai lewat menu
    Pengguna. Akun yang memang dipakai diberi sandi baru dengan `set-password`.
-2. **Org demo `org-nusa`** (`"demo_org_present": true`). Org demo dari seed lama masih aktif. Org ini
-   menyisakan akun owner demo. Selama ada dua org aktif, Owner pelanggan juga tidak bisa mengubah
-   matriks izin, peran, dan bagian RAB (D7).
-   - Nonaktifkan lewat **Super Admin › Organisasi** (`/admin/organizations`): tombol **Nonaktifkan**
-     pada org `org-nusa` (PT Nusa Properti Sejahtera).
-   - Pengguna org yang dinonaktifkan tidak bisa masuk atau memperpanjang sesi, dan org itu tidak lagi
-     dihitung untuk aturan D7.
-   - Laporan mencatat keadaan saat startup pertama. Setelah menonaktifkan, pastikan layar Organisasi
-     hanya menampilkan org pelanggan sebagai **Aktif**.
+2. **Org demo `org-nusa`** (`"demo_org_present": true`). Catat saja di sini; org ini dinonaktifkan di
+   **akhir langkah 4**, setelah sandi Super Admin disetel, karena butuh login super admin.
 
 Rotasi sandi akun demo yang masih ada di instance **demo**, memakai `DEMO_USER_PASSWORD` baru:
 
@@ -194,6 +187,20 @@ admin ada di `SUPERADMIN_EMAIL` pada `deploy/.env`:
 ```bash
 (cd deploy && docker compose exec backend python manage_security.py set-password --email <email super admin>)
 ```
+
+### Lalu: nonaktifkan org demo `org-nusa`
+
+Kerjakan setelah sandi Super Admin di atas disetel, untuk setiap instance **pelanggan** yang laporannya
+(langkah 3) berisi `"demo_org_present": true`. Org demo dari seed lama masih aktif dan menyisakan akun
+owner demo. Selama ada dua org aktif, Owner pelanggan juga tidak bisa mengubah matriks izin, peran, dan
+bagian RAB (D7).
+
+- Masuk sebagai super admin dengan sandi baru, lalu buka **Super Admin › Organisasi**
+  (`/admin/organizations`): tombol **Nonaktifkan** pada org `org-nusa` (PT Nusa Properti Sejahtera).
+- Pengguna org yang dinonaktifkan tidak bisa masuk atau memperpanjang sesi, dan org itu tidak lagi
+  dihitung untuk aturan D7.
+- Laporan mencatat keadaan saat startup pertama. Setelah menonaktifkan, pastikan layar Organisasi
+  hanya menampilkan org pelanggan sebagai **Aktif**.
 
 ## 5. Rotasi `JWT_SECRET`
 
@@ -310,24 +317,26 @@ Laporan `keamanan_p0_2026_12` di `migration_runs` memuat:
 | `superadmin_grants_in_audit` | Id audit log pemberian peran super admin lewat API lama, sebagai bahan penelusuran. |
 | `demo_accounts_active` | Akun demo yang masih aktif di instance pelanggan. Bereskan di langkah 3. |
 | `orgs_total`, `orgs_active` | Jumlah org seluruhnya dan yang tidak dinonaktifkan (suspend) saat laporan dibuat. Instance pelanggan seharusnya `orgs_active` = 1. |
-| `demo_org_present` | `true` bila org demo `org-nusa` masih aktif. Nonaktifkan lewat Super Admin › Organisasi (langkah 3). |
+| `demo_org_present` | `true` bila org demo `org-nusa` masih aktif. Nonaktifkan lewat Super Admin › Organisasi (akhir langkah 4). |
 | `email_collisions` | Email yang sama, beda huruf besar-kecil, dalam satu org. Tidak diubah otomatis. Pilih satu data yang memakai email itu, lalu ubah yang lain. |
 | `portal_org_mismatch` | Akun portal yang org-nya beda dengan org pelanggannya. Periksa manual. |
 | `docs_without_org_id` | Jumlah pelanggan, lead, dan akun portal tanpa `org_id`. Portal tidak bisa menemukannya lagi, jadi isi `org_id` bila datanya masih dipakai. |
 
 ## 8. OTP otomatis lewat WhatsApp
 
-OTP portal terkirim otomatis hanya bila dua syarat terpenuhi:
+OTP portal terkirim otomatis hanya bila ketiga syarat ini terpenuhi (tiga syarat, per org):
 - WA resmi berstatus **live**.
+- Kanal WA resmi aktif: sakelar **Channel aktif** di panel Kredensial Meta WhatsApp Cloud API menyala.
 - Template `portal_otp` kategori **authentication** berstatus **approved**. Kode template bisa diganti
   lewat `PORTAL_OTP_TEMPLATE_CODE`.
 
-Sebelum itu, staf yang berhak (`portal_access:create`; bawaan sales manager dan marketing admin, owner
-selalu boleh) memakai tombol **"Kode masuk portal"** di halaman pelanggan. Kode 8 digit, berlaku 10
-menit, sekali pakai. Staf mengirimnya lewat WA atau telepon, lalu pembeli memasukkannya di layar OTP.
+Sebelum ketiganya terpenuhi, staf yang berhak (`portal_access:create`; bawaan sales manager dan
+marketing admin, owner selalu boleh) memakai tombol **"Kode masuk portal"** di halaman pelanggan. Kode
+8 digit, berlaku 10 menit, sekali pakai. Staf mengirimnya lewat WA atau telepon, lalu pembeli memasukkannya di layar OTP.
 
-Selama WA resmi belum live (dan `DEMO_MODE` mati), permintaan OTP tetap dijawab dengan pesan umum yang
-sama, tetapi tidak ada kode yang dibuat atau dikirim. Jadi tidak ada kode yang bisa ditebak diam-diam.
+Selama salah satu dari tiga syarat itu belum terpenuhi (dan `DEMO_MODE` mati), permintaan OTP tetap
+dijawab dengan pesan umum yang sama, tetapi tidak ada kode yang dibuat atau dikirim. Jadi tidak ada kode
+yang bisa ditebak diam-diam. Pembeli masuk dengan kode dari staf di atas.
 
 ## 9. Catatan operasional
 

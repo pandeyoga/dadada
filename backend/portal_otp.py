@@ -162,20 +162,42 @@ async def issue_staff_code(pu: dict, actor: dict) -> dict:
     return {"id": rec["id"], "code": code, "expires_at": rec["expires_at"]}
 
 
-async def wa_simulated(org_id: str) -> bool:
-    """R1: "WA berjalan dalam mode simulasi" = kanal WA resmi org tidak efektif live (mode simulasi
-    atau kredensial kosong); `send_whatsapp` lalu melapor provider "simulation". Penentu yang sama
-    dipakai untuk `dev_code` dan untuk memutuskan apakah OTP diterbitkan (I1)."""
+async def wa_config(org_id: str) -> dict:
+    """Konfigurasi WA resmi org (`wa_gateway.get_config`). Dibaca sekali per permintaan OTP lalu
+    diteruskan ke `wa_simulated` dan `otp_deliverable`."""
     import wa_gateway as gw  # impor lambat, sama seperti notifications.send_whatsapp
-    return (await gw.get_config(org_id))["effective_mode"] != "live"
+    return await gw.get_config(org_id)
+
+
+async def wa_simulated(org_id: str, cfg: dict = None) -> bool:
+    """R1: "WA berjalan dalam mode simulasi" = kanal WA resmi org tidak efektif live (mode simulasi
+    atau kredensial kosong); `send_whatsapp` lalu melapor provider "simulation". Sama dengan pemilihan
+    adapter di `wa_channels.official_adapter`. Hanya menentukan `dev_code`; penerbitan OTP memakai
+    `otp_deliverable`."""
+    cfg = cfg or await wa_config(org_id)
+    return cfg["effective_mode"] != "live"
+
+
+async def otp_template(org_id: str):
+    """Template OTP berstatus approved milik org (kode dari `PORTAL_OTP_TEMPLATE_CODE`), atau None."""
+    return await db.wa_templates.find_one(
+        {"org_id": org_id, "code": rc.portal_otp_template_code(), "status": "approved"}, {"_id": 0})
+
+
+async def otp_deliverable(org_id: str, cfg: dict = None) -> bool:
+    """I1: OTP otomatis hanya bisa sampai bila WA resmi live, kanalnya aktif (`wa_gateway.send`
+    menolak `channel_inactive`), dan template OTP approved ada (tanpanya teks bebas ditolak di luar
+    sesi 24 jam, `wa_compliance.check_outbound`). Berlaku per org, tidak tergantung pembeli."""
+    cfg = cfg or await wa_config(org_id)
+    if await wa_simulated(org_id, cfg) or not cfg.get("is_active", True):
+        return False
+    return await otp_template(org_id) is not None
 
 
 async def send_otp(pu: dict, code: str):
     if not pu.get("phone"):
         return None
-    tpl = await db.wa_templates.find_one(
-        {"org_id": pu["org_id"], "code": os.environ.get("PORTAL_OTP_TEMPLATE_CODE") or "portal_otp",
-         "status": "approved"}, {"_id": 0})
+    tpl = await otp_template(pu["org_id"])
     return await send_whatsapp(
         pu["phone"],
         f"Kode OTP Portal Estora Anda: {code} (berlaku {otp_ttl_minutes()} menit). Jangan bagikan kode ini.",

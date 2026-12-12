@@ -64,13 +64,16 @@ async def request_otp(payload: PortalOtpRequest, request: Request, bg: Backgroun
     kind, val = po.normalize_identifier(payload.identifier)
     po.check_request_limits(ip, f"{kind}:{val}")
     demo = rc.demo_shortcuts_allowed()
-    # Dihitung untuk SETIAP permintaan, terdaftar atau tidak, supaya alurnya sama.
-    simulated = await po.wa_simulated(ORG_ID)
+    # Dihitung untuk SETIAP permintaan, SEBELUM lookup, terdaftar atau tidak, supaya alurnya sama.
+    wa_cfg = await po.wa_config(ORG_ID)
+    simulated = await po.wa_simulated(ORG_ID, wa_cfg)
+    deliverable = await po.otp_deliverable(ORG_ID, wa_cfg)
     pu = await po.find_portal_user(payload.identifier)
     code = None
-    # I1: tanpa WA live dan tanpa jalan pintas demo tidak ada yang bisa menerima kode, jadi tidak ada
-    # OTP yang diterbitkan (tak bisa ditebak diam-diam). Login lewat kode masuk dari staf.
-    if pu and pu.get("phone") and (demo or not simulated):
+    # I1: bila kode tidak mungkin sampai (WA bukan live, kanal nonaktif, atau tanpa template OTP
+    # approved) dan jalan pintas demo tidak boleh, tidak ada OTP yang diterbitkan (tak bisa ditebak
+    # diam-diam). Login lewat kode masuk dari staf.
+    if pu and pu.get("phone") and (demo or deliverable):
         code = await po.issue_otp(pu)
         if code and demo:
             await po.send_otp(pu, code)  # inline, seperti sebelumnya di dev/demo

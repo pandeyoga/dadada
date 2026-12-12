@@ -14,8 +14,10 @@ cd backend && python -m pytest tests_security -q
 - `test_probe_coverage.py` memastikan tiap probe R3 yang dibalik (T01, T02, T05, T05b, T06-T15, T23, T24,
   T26-T28; T25 dikecualikan, ruling R2) punya uji bernama `test_<id>_*`.
 - `test_r3_chains.py` menguji rantai eksploit multi-langkah (S-01, S-02, S-06).
-- Di produksi tanpa WA live, OTP portal tidak diterbitkan (I1). Uji produksi yang butuh OTP terbit
-  memakai fixture `wa_live` (WA dianggap live tanpa jaringan; pengiriman tetap lewat adapter simulasi).
+- Di produksi, OTP portal hanya diterbitkan bila bisa sampai: WA live, kanal aktif, dan template OTP
+  approved (I1, `portal_otp.otp_deliverable`). Uji produksi yang butuh OTP terbit memakai fixture
+  `wa_live` (ketiga syarat dianggap terpenuhi tanpa jaringan; pengiriman tetap lewat adapter simulasi).
+  Uji jalur kanal sungguhan memakai fixture `kanal_live` di `test_portal_otp.py`.
 
 ## Env server dev untuk uji HTTP lama dan gerbang `scripts/verify_*.py`
 
