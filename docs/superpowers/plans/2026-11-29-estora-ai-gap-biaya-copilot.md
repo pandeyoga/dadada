@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** GAP tercatat 29 Nov 2026 — **belum dikerjakan** (pemilik: "buatkan plan nya saja dulu, jadikan ini gap untuk diperbaiki ke depan").
+**Status:** GAP tercatat 29 Nov 2026. **Task 1–4 selesai 12 Des 2026** (commit 7b4e7ad..ae6f325 di branch `claude/gifted-planck-e3eoi2`; tests_ai 136 lulus, `scripts/verify_ai.py` lulus). **Task 5 (benchmark live) belum** — butuh `ANTHROPIC_API_KEY`; target ≤ Rp1.500/pertanyaan belum terbukti. Pertanyaan terbuka `serahkan_ke_cs` di bawah masih menunggu keputusan pemilik.
 
 **Goal:** Menurunkan biaya rata-rata satu pertanyaan Copilot staf dari ±Rp2.900 (uji live) ke ≤ Rp1.500 tanpa menurunkan ketepatan jawaban, dan membuat biaya per pertanyaan bisa diukur.
 
