@@ -67,7 +67,11 @@ Semua itu tanpa mengubah perilaku legacy di instance yang belum memakai replica 
 - Satu `design_card.md` per paket konteks.
 - Tiap koleksi punya bagian ``## Koleksi `<nama>` `` dengan tujuh subjudul `###` tetap: `Pemilik`, `Penulis status`, `Invarian`, `Indeks`, `Retensi`, `PII`, `Uji wajib`.
 
-**R10. Registry.** Modul spec didaftar eksplisit di `SPEC_MODULES` (`platform_data/registry.py`). G5 menolak pemanggilan `CollectionSpec(` di modul yang tidak terdaftar.
+**R10. Registry.**
+- Modul spec platform didaftar eksplisit di `SPEC_MODULES` (`platform_data/registry.py`), yang hanya memuat modul `platform_data.*`.
+- Modul spec estate didaftar di `backend/estate/spec_modules.py` (`SPEC_MODULES`, hanya literal). `estate.public_api` mengimpor modul-modul itu saat ia dimuat, sehingga `platform_data` tidak pernah bergantung pada `estate` (§5.2).
+- `registry.load_all()` mengembalikan semua spec yang terdaftar (platform dan estate yang sudah dimuat).
+- G5 menolak pemanggilan `CollectionSpec(` di modul yang tidak ada di gabungan kedua daftar. Gerbang membaca spec lewat satu seam, `scripts/gates/common.load_specs(root)`.
 
 **R11. Rujukan ke data legacy.**
 - `CollectionSpec.legacy_refs = {kind: field}`, dengan `kind` ∈ {`unit`, `customer`, `project`, `handover`}. Koleksi `estates` merujuk `project` lewat `project_id`.
@@ -101,6 +105,8 @@ Semua itu tanpa mengubah perilaku legacy di instance yang belum memakai replica 
 - `backend/tests_estate/` wajib replica set dan gagal cepat bila bukan.
 - `backend/tests_estate_standalone/` wajib mongod TANPA replica set.
 - Masing-masing punya `pytest.ini` seperti `tests_ai`. Tes gerbang statis ada di `scripts/gates/tests/`.
+- Satu proses pytest per direktori suite, di lokal, CI, dan Task 20. Perintah yang menyebut dua direktori `tests_*` sekaligus membuat pytest memakai `backend/pytest.ini` (xdist `-n 2 --dist loadscope`, asyncio strict) alih-alih `pytest.ini` per suite, dan seed `tests_security`/`tests_ai` bertabrakan di `users.email`.
+- Helper uji bersama `tests_estate` ada di `backend/tests_estate/helpers.py` (fungsi biasa, diimpor `from helpers import ...`), bukan fixture.
 
 **R17. G12 (pindai rahasia).**
 - Memakai `gitleaks detect --no-git --redact` atas pohon kerja.
@@ -128,6 +134,8 @@ Semua itu tanpa mengubah perilaku legacy di instance yang belum memakai replica 
 
 **R23. Ruff dan alat dev.**
 - Ruff hanya dijalankan untuk kode baru: `backend/platform_data`, `backend/estate`, `backend/tests_estate*`, `scripts/gates`, dan `scripts/dev`.
+  - `ruff.toml` membatasi lewat `include`; hook pre-commit `ruff` juga wajib punya filter `files:` untuk direktori yang sama, karena path eksplisit dari pre-commit melewati `include`.
+  - `ruff.toml` memuat `extend-immutable-calls` untuk `fastapi.Depends/Query/Header/Body/Path` (B008) dan `per-file-ignores` S603/S607 untuk `scripts/gates`, `scripts/dev`, dan `backend/tests_estate*` (Task 3).
 - Alat dev dicatat di `backend/requirements-dev.txt`.
 
 **R24. `validate_compliance.py`.**
@@ -173,7 +181,7 @@ Semua itu tanpa mengubah perilaku legacy di instance yang belum memakai replica 
 **Uji:**
 - Uji estate memakai replica set; uji standalone memakai mongod tanpa replica set.
 - Nama DB uji acak dan dihapus di akhir sesi.
-- Suite lama tetap hijau: `tests_security` (133) dan `tests_ai` (136).
+- Suite lama tetap hijau: `tests_security` (133) dan `tests_ai` (136), masing-masing dijalankan dalam proses pytest sendiri (R16).
 
 **Commit:**
 - Commit per task, `git add` per path, dengan trailer:
@@ -199,6 +207,7 @@ export SA_URL="mongodb://127.0.0.1:27017"
 
 - Suite estate: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q`.
 - Suite standalone: `cd backend && MONGO_URL="$SA_URL" python -m pytest tests_estate_standalone -q`.
+- Suite legacy: `MONGO_URL="$SA_URL" python -m pytest tests_security -q`, lalu `MONGO_URL="$SA_URL" python -m pytest tests_ai -q` (jangan pernah digabung dalam satu perintah; R16).
 - Gerbang statis: `python3 scripts/gates/run.py` dari akar repo.
 
 ## Review Focus
@@ -237,7 +246,7 @@ export SA_URL="mongodb://127.0.0.1:27017"
 | `backend/platform_data/outbox.py` | Publish dalam transaksi, dispatcher, handler | 10 |
 | `backend/platform_data/numbering.py`, `invariants.py`, `migrations.py`, `t0_check.py` | Nomor dokumen; temuan DQ; catatan migrasi + CLI cek T0 | 11 |
 | `backend/platform_data/testing/{failpoint,specs,route_walker,contracts,openapi_diff}.py` | Harness uji yang bebas legacy | 3, 6, 13, 17 |
-| `backend/estate/public_api.py`, `jobs.py` | Permukaan untuk legacy; job APScheduler | 12 |
+| `backend/estate/public_api.py`, `jobs.py`, `spec_modules.py` | Permukaan untuk legacy; job APScheduler; daftar modul spec estate (R10) | 12, 13 |
 | `backend/estate/api/{__init__,errors,deps,ready_v1,manager_v1}.py` | Router estate + dependensi authN/authZ/gerbang | 12, 13 |
 | `backend/estate/adapters/{staff_auth,units}.py`, `ALLOWLIST` | Jalan tunggal ke legacy | 12, 13 |
 | `backend/estate/identity/{models,service,queries}.py`, `design_card.md` | Contoh koleksi `estates` | 13 |
@@ -281,7 +290,7 @@ export SA_URL="mongodb://127.0.0.1:27017"
   def parse(p: Path) -> ast.Module
   # setiap gNN_*.py: GATE = "Gn"; def check(root: Path) -> GateResult
   ```
-- CLI: `python3 scripts/gates/run.py [--only G1,G2] [--files P ...] [--write-baseline] [--root DIR]`.
+- CLI: `python3 scripts/gates/run.py [--only G1,G2] [--files P ...] [--write-baseline] [--root DIR]` (`--files` dan `--write-baseline` tidak boleh bersamaan).
   - Exit 0 bila lulus; baris terakhir `GERBANG LULUS`.
   - Exit 1 bila gagal; baris terakhir `GERBANG GAGAL`.
 
@@ -335,6 +344,13 @@ def test_ratchet_rules(tmp_path):
     ratchet.write(p, log, {"G1": {"a.py": 3}}, allow_reason="uji")    # alasan -> tertulis + log
     assert json.loads(p.read_text()) == {"G1": {"a.py": 3}} and "uji" in log.read_text()
     ratchet.write(p, log, {"G1": {"a.py": 3}, "G9": {"c.py": 4}}, allow_reason=None)   # gerbang baru: baseline awal
+
+def test_ratchet_files_restricts_baseline(tmp_path):                  # test_gate_ratchet.py
+    base = {"G1": {"a.py": 2, "b.py": 5}}
+    assert ratchet.restrict(base, {"a.py"}) == {"G1": {"a.py": 2}}
+    assert ratchet.compare(ratchet.restrict(base, {"a.py"}), {"G1": {"a.py": 2}}) == []   # b.py tidak terbaca "turun"
+    with pytest.raises(SystemExit) as e: run.main(["--write-baseline", "--files", "a.py", "--root", str(tmp_path)])
+    assert e.value.code == 2
 ```
 
 - [ ] **Step 2: Jalankan dan pastikan gagal.**
@@ -370,7 +386,9 @@ def test_ratchet_rules(tmp_path):
   - **`run.py`:**
     - `GATES` = daftar modul.
     - Menjalankan semua gerbang, menggabungkan `ratchet` menjadi `{gate: {file: n}}`, membandingkannya dengan `quality/ratchet-baseline.json`, mencetak pelanggaran (`path:line [Gn] pesan`), lalu `GERBANG LULUS`/`GERBANG GAGAL`.
-    - `--files` membatasi laporan blocking dan ratchet ke path yang diberikan.
+    - `--files` membatasi laporan blocking dan ratchet ke path yang diberikan. Baseline juga dibatasi ke path yang sama lewat `ratchet.restrict(data, paths) -> dict` **sebelum** `compare`, supaya berkas baseline yang tidak disentuh tidak terbaca sebagai "turun".
+    - `--write-baseline` bersama `--files` ditolak: pesan galat lalu `SystemExit(2)`.
+    - Titik masuk: `def main(argv: list[str] | None = None) -> int`.
   - **`run.sh`:** `cd "$(dirname "$0")/../.." && exec python3 scripts/gates/run.py "$@"`.
   - **`validate_compliance.py`:** `ROOT = os.environ.get("COMPLIANCE_ROOT") or str(Path(__file__).resolve().parents[1])`.
 
@@ -537,9 +555,22 @@ git commit -m "feat(gates): G6 rahasia bawaan, G7 random, G8 body mentah, G11 wa
   - Fixture sesi autouse `_pd_session`: `await tx.detect()`, `yield`, lalu `drop_database(DB_NAME)`.
 - `pytest.ini`: `asyncio_mode = auto`, `asyncio_default_fixture_loop_scope = session`, `asyncio_default_test_loop_scope = session`, `markers = concurrency(route): uji konkurensi rute uang (G9)`.
 - `requirements-dev.txt`: `hypothesis==6.173.2`, `ruff==0.17.7`, `pip-audit==2.10.1`, `pre-commit==4.7.0`, `PyYAML` dengan versi persis yang terpasang (`pip show PyYAML`).
-- `ruff.toml`: `target-version = "py311"`, `line-length = 110`, `include = ["backend/platform_data/**/*.py", "backend/estate/**/*.py", "backend/tests_estate/**/*.py", "backend/tests_estate_standalone/**/*.py", "scripts/gates/**/*.py", "scripts/dev/**/*.py"]`, `[lint] select = ["E", "F", "W", "I", "B", "UP", "S"]`, `ignore = ["S101"]` (assert di tes).
+- `ruff.toml`: `target-version = "py311"`, `line-length = 110`, `include = ["backend/platform_data/**/*.py", "backend/estate/**/*.py", "backend/tests_estate/**/*.py", "backend/tests_estate_standalone/**/*.py", "scripts/gates/**/*.py", "scripts/dev/**/*.py"]`, `[lint] select = ["E", "F", "W", "I", "B", "UP", "S"]`, `ignore = ["S101"]` (assert di tes). Ditambah (ruff 0.17.7 terbukti melapor B008 untuk `Depends(...)` dan S607 untuk `git`/`bash`/`docker`/`yarn`/`node_modules/.bin/eslint`):
+
+  ```toml
+  [lint.flake8-bugbear]
+  extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body", "fastapi.Path"]
+
+  [lint.per-file-ignores]
+  "scripts/gates/**" = ["S603", "S607"]
+  "scripts/dev/**" = ["S603", "S607"]
+  "backend/tests_estate/**" = ["S603", "S607"]
+  "backend/tests_estate_standalone/**" = ["S603", "S607"]
+  ```
+
+  Bila S105/S106 muncul untuk sandi/token di tes, tambahkan hanya ke dua glob tes di atas.
 - `mongo_rs_init.py --host H:P [--timeout 60]` (idempoten):
-  - Koneksi `directConnection=True`.
+  - Koneksi `directConnection=True`. Galat koneksi (`ServerSelectionTimeoutError`, `AutoReconnect`, `ConnectionFailure`) dicoba ulang tiap detik sampai `--timeout`, karena mongod yang baru dijalankan (`docker run -d`) belum menerima koneksi selama beberapa detik.
   - `replSetGetStatus`. Bila hasilnya `NotYetInitialized` (kode 94), jalankan `replSetInitiate {"_id": "rs0", "members": [{"_id": 0, "host": H:P}]}`.
   - Tunggu sampai `hello.isWritablePrimary`, lalu cetak `rs0 PRIMARY di H:P`.
   - Exit 1 bila timeout.
@@ -740,6 +771,7 @@ git commit -m "feat(platform_data): rupiah integer, basis poin HALF_UP, alokasi 
 - Create: `backend/platform_data/schema.py`, `registry.py`, `specs.py`, `design_card.md`, `testing/specs.py`
 - Create: `scripts/gates/g04_status_single_writer.py`, `g05_collection_registry.py`, `g18_design_card.py`
 - Modify: `scripts/gates/g11_time_money_hygiene.py` (model `money=True`) dan `scripts/gates/run.py`
+- Modify: `scripts/gates/common.py` (`load_specs`, `spec_modules`), `scripts/gates/tests/conftest.py` (fixture `fake_specs`)
 - Test: `scripts/gates/tests/test_gate_g04.py`, `test_gate_g05.py`, `test_gate_g18.py`, `backend/tests_estate/test_pd_schema.py`, `test_g16_schema_snapshot.py`
 - Create: `quality/schema-snapshot.json`
 
@@ -775,8 +807,20 @@ git commit -m "feat(platform_data): rupiah integer, basis poin HALF_UP, alokasi 
   def validate_fields(spec: CollectionSpec, fields: Mapping[str, Any]) -> dict   # strict per field
   def snapshot() -> dict    # {nama: {"$jsonSchema", "indexes": [asdict...], "owner", "status_field", "transitions": {from: sorted}}}
   # registry.py
-  SPEC_MODULES: tuple[str, ...] = ("platform_data.specs",)   # Task 13 menambah "estate.identity.models"
-  def load_all() -> tuple[CollectionSpec, ...]
+  SPEC_MODULES: tuple[str, ...] = ("platform_data.specs",)   # hanya modul platform; tidak pernah memuat "estate.*" (§5.2)
+  def load_all() -> tuple[CollectionSpec, ...]   # impor SPEC_MODULES, lalu kembalikan SEMUA spec terdaftar (= all_specs()),
+                                                 # termasuk spec estate yang didaftarkan saat estate.public_api diimpor (Task 12)
+  # scripts/gates/common.py (tambahan)
+  def load_specs(root: Path) -> tuple[Any, ...]
+      # satu-satunya jalan gerbang ke registry: sys.path += root/backend; bila backend/estate/spec_modules.py ada,
+      # impor tiap modul di estate.spec_modules.SPEC_MODULES; lalu return platform_data.registry.load_all()
+  def spec_modules(root: Path) -> frozenset[str]
+      # gabungan literal SPEC_MODULES dari backend/platform_data/registry.py dan backend/estate/spec_modules.py (dibaca AST)
+  # scripts/gates/tests/conftest.py
+  @pytest.fixture def fake_specs(tree, monkeypatch)
+      # monkeypatch common.load_specs -> satu spec palsu `estates` (atribut seperti CollectionSpec: name, owner
+      # "estate.identity.service", status_field "status", indexes dengan satu unik bisnis,
+      # design_card "backend/estate/identity/design_card.md"), lalu tulis kartu lengkap 7 subjudul berisi ke pohon sementara
   # specs.py — konstanta: IDEMPOTENCY_KEYS, OUTBOX_EVENTS, EVENT_CONSUMPTIONS, STATE_TRANSITIONS,
   #   DOC_COUNTERS, DQ_FINDINGS, MIGRATION_RUNS, RATE_COUNTERS, INSTANCE_FLAGS (CollectionSpec)
   # testing/specs.py
@@ -818,7 +862,7 @@ git commit -m "feat(platform_data): rupiah integer, basis poin HALF_UP, alokasi 
 | `anyOf: [X, {type: null}]` | X dengan `bsonType` ditambah `"null"`; tidak masuk `required` |
 | `const` / `enum` (Literal, Enum) | `enum` (+ `bsonType` dari `type`) |
 | `title`, `description`, `default`, `examples` | dibuang |
-| akar dokumen | ditambah `_id: {bsonType: "objectId"}`; bila `base_fields`: `id` string minLength 1, `org_id` string minLength 1, `version` `["int","long"]` minimum 1, `created_at`/`updated_at` date, `created_by` = objek `ActorRef`; `estate_id` string minLength 1 bila `estate_scoped`; `history` array maxItems 20 dari `HistoryEntry` bila `status_field` |
+| akar dokumen | ditambah `_id: {bsonType: "objectId"}`; bila `base_fields`: `id` string minLength 1, `org_id` string minLength 1, `version` `["int","long"]` minimum 1, `created_at`/`updated_at` date, `created_by` = objek `ActorRef`; `estate_id` string minLength 1 bila `estate_scoped`; `history` array maxItems 20 dari `HistoryEntry` (ditambahkan dan wajib) **hanya bila `base_fields` dan `status_field`** — spec `pd_*` (`base_fields=False`) tidak pernah mendapat `history` |
 
 - [ ] **Step 1: Tulis tes gagal**
 
@@ -841,6 +885,11 @@ def test_bson_schema_mapping():
     assert p["status"]["enum"] == ["draft", "open", "closed"] and p["created_at"]["bsonType"] == "date"
     assert p["history"]["maxItems"] == 20 and "estate_id" in s["required"] and "note" not in s["required"]
     assert s["required"] == sorted(s["required"])
+
+def test_history_only_with_base_fields_and_status():
+    assert "history" in schema.bson_schema(probe_spec("tst_h"))["required"]
+    out = schema.bson_schema(specs.OUTBOX_EVENTS)              # base_fields=False walau punya status_field
+    assert "history" not in out["properties"] and "history" not in out.get("required", [])
 
 def test_bson_schema_rejects_date_type():
     with pytest.raises(ValueError): schema.bson_schema(probe_spec("tst_d", model=HasDateField))
@@ -877,7 +926,7 @@ def test_g04_status_set_only_in_owner_or_transitions(tree, fake_specs):     # sp
 
 def test_g05_raw_db_and_spec_location(tree, fake_specs):
     tree("backend/estate/x.py", "from platform_data import collections\ncollections.database()['estates']\ncollections.raw('estates')\n")
-    tree("backend/estate/y.py", "S = CollectionSpec(name='z')\n")        # modul tidak ada di SPEC_MODULES
+    tree("backend/estate/y.py", "S = CollectionSpec(name='z')\n")        # modul tidak ada di common.spec_modules(root)
     assert sorted(v.line for v in g05_collection_registry.check(tree.root).blocking) == [1, 2, 3]   # y.py:1, x.py:2,3
 
 def test_g18_design_card_requires_seven_headings(tree, fake_specs):
@@ -902,14 +951,15 @@ def test_g18_design_card_requires_seven_headings(tree, fake_specs):
   - **`validate_fields`:**
     - Kunci ∉ field model, ∈ `BASE_FIELDS`, atau = `status_field` → `ValueError`.
     - Tiap nilai divalidasi dengan `TypeAdapter(<anotasi field>).validate_python(v, strict=True)`. Galatnya dibungkus `ValueError`.
+  - **Seam spec gerbang:** G4, G5, dan G18 membaca spec hanya lewat `common.load_specs(root)` (dipanggil sebagai atribut modul `common`, supaya `fake_specs` bisa menggantinya) dan daftar modul spec hanya lewat `common.spec_modules(root)`.
   - **G4:**
-    - Peta `status_field → {owner}` diambil dari `registry.load_all()`, dengan `sys.path` diisi `backend`.
+    - Peta `status_field → {owner}` diambil dari `common.load_specs(root)`.
     - Mode B (`new_py`): `Dict` yang menjadi nilai kunci `"$set"` atau argumen kedua `.patch(`, dan memuat kunci status field, adalah pelanggaran. Kecuali bila berkasnya `platform_data/transitions.py` atau modul `owner` dari field itu.
     - Mode R (legacy): hitung dict `"$set"` yang memuat kunci `status`, `state`, atau berakhiran `_status`.
   - **G5:**
     - Mode B (`new_py`): `Subscript` atas `database()` atau `Name("db")`, dan `raw(<literal str>)`, adalah pelanggaran di luar `platform_data/collections.py`.
-    - Pemanggilan `CollectionSpec(` hanya boleh di modul yang terdaftar di `SPEC_MODULES`.
-    - Setiap spec di registry wajib punya indeks unik bisnis, dan berkas `design_card`-nya harus ada (kecuali `"-"`).
+    - Pemanggilan `CollectionSpec(` hanya boleh di modul yang terdaftar, yaitu gabungan `platform_data.registry.SPEC_MODULES` ∪ `estate.spec_modules.SPEC_MODULES` (`common.spec_modules(root)`).
+    - Setiap spec dari `common.load_specs(root)` wajib punya indeks unik bisnis, dan berkas `design_card`-nya harus ada (kecuali `"-"`).
   - **G18:** untuk setiap spec dengan `design_card` ≠ `"-"`:
     - Ada bagian ``## Koleksi `<nama>` ``.
     - Bagian itu memuat ketujuh subjudul `### ` (R9) dan tiap isinya tidak kosong.
@@ -1146,7 +1196,8 @@ git commit -m "feat(platform_data): transisi status CAS + riwayat 20 + pd_state_
 
 **Files:**
 - Create: `backend/platform_data/indexes.py`, `readiness.py`, `flags.py`
-- Modify: `backend/platform_data/testing/specs.py` (`installed_spec`), `backend/tests_estate/conftest.py` (fixture `schema`, dan `probe` kini memasang skema), `backend/tests_estate/test_pd_repo.py` (lepas skip duplikat)
+- Modify: `backend/platform_data/testing/specs.py` (`installed_spec`), `backend/tests_estate/conftest.py` (fixture `schema`, fixture autouse `_fresh_readiness`, dan `probe` kini memasang skema), `backend/tests_estate/test_pd_repo.py` (lepas skip duplikat)
+- Create: `backend/tests_estate/helpers.py` (helper uji bersama, pola `tests_ai`/`tests_security`; diimpor `from helpers import ...`): `STAFF`, `SYSTEM`, `insert_outbox`, `insert_finding`. Task 10, 12, 13, 14, dan 17 menambah isinya.
 - Test: `backend/tests_estate/test_pd_install.py`, `test_pd_readiness.py`, `test_pd_flags.py`
 
 **Interfaces:**
@@ -1183,7 +1234,7 @@ git commit -m "feat(platform_data): transisi status CAS + riwayat 20 + pd_state_
   - Indeks (`index_information()`) dicocokkan per nama: urutan key, `unique`, `partialFilterExpression`, dan `expireAfterSeconds`.
 - **`check`:**
   - `tx_available = await tx.detect()`. Bila `False`, tambahkan masalah `Problem("replica_set_required", "-", ...)`.
-  - Masalah lain diambil dari `verify(load_all())`.
+  - Masalah lain diambil dari `verify(registry.load_all())`. `registry.load_all` dipanggil lewat atribut modul (`from platform_data import registry`), bukan diimpor namanya. Galat apa pun dari `load_all`/`verify` menjadi `Problem("check_failed", "-", str(e))`; `check` tidak pernah melempar.
   - Peringatan:
     - `{"code": "outbox_lag_seconds", "value": n}` bila event `pending` tertua lebih dari 60 detik;
     - `{"code": "outbox_dead", "value": n}` bila ada event `dead`;
@@ -1198,6 +1249,7 @@ git commit -m "feat(platform_data): transisi status CAS + riwayat 20 + pd_state_
   - `enable` meng-upsert `estate.enabled=True`, `enabled_by`, dan `enabled_at` dalam session.
   - `disable` meng-upsert `enabled=False`, `disabled_by`, dan `disabled_at` tanpa session.
 - Fixture `schema` (sesi): `problems = await indexes.install_all(registry.load_all()); assert problems == []`.
+- Fixture autouse `_fresh_readiness` (fungsi, di `conftest.py`): `readiness.invalidate()` sebelum dan sesudah setiap tes, supaya hasil `check` yang di-cache 5 detik (merah dari `test_no_replica_set_is_red`, hijau dari tes rute) tidak bocor ke tes berikutnya.
 
 - [ ] **Step 1: Tulis tes gagal**
 
@@ -1261,8 +1313,7 @@ async def test_enable_refused_when_not_ready(schema, monkeypatch):
         await tx.run_in_transaction(lambda s: flags.enable("org-g", STAFF, session=s))
 ```
 
-- `SYSTEM = ActorRef(type="system", id="uji")` dan `STAFF = ActorRef(type="staff", id="u-a")`.
-- `insert_outbox`/`insert_finding` adalah helper di berkas tes yang menulis dokumen sah ke koleksi spec.
+- `backend/tests_estate/helpers.py`: `SYSTEM = ActorRef(type="system", id="uji")`, `STAFF = ActorRef(type="staff", id="u-a")`, serta `async def insert_outbox(*, status: str, org_id: str = "org-w", **over) -> dict` dan `async def insert_finding(*, status: str, org_id: str = "org-w", **over) -> dict` yang menulis dokumen sah ke koleksi spec. Tes mengimpornya dengan `from helpers import STAFF, SYSTEM, insert_outbox, insert_finding`.
 - Selain itu, lepas `skip` pada `test_duplicate_business_key`, dan ubah fixture `probe` agar memakai `installed_spec`.
 
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Perintah: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate/test_pd_install.py tests_estate/test_pd_readiness.py tests_estate/test_pd_flags.py -q`. Harapan: FAIL karena `ImportError`.
@@ -1276,7 +1327,8 @@ async def test_enable_refused_when_not_ready(schema, monkeypatch):
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/platform_data/indexes.py backend/platform_data/readiness.py backend/platform_data/flags.py backend/platform_data/testing/specs.py backend/tests_estate
+git add backend/platform_data/indexes.py backend/platform_data/readiness.py backend/platform_data/flags.py backend/platform_data/testing/specs.py \
+  backend/tests_estate/helpers.py backend/tests_estate
 git commit -m "feat(platform_data): pasang/verifikasi validator+indeks, kesiapan estate, flag estate.enabled"
 ```
 
@@ -1399,6 +1451,7 @@ git commit -m "feat(platform_data): Idempotency-Key (replay, 409 berjalan, 422 b
 
 **Files:**
 - Create: `backend/platform_data/outbox.py`
+- Modify: `backend/tests_estate/helpers.py` (tambah `insert_dead_event`, `was_processed`; dipakai juga oleh Task 11)
 - Test: `backend/tests_estate/test_pd_outbox.py`
 
 **Interfaces:**
@@ -1502,6 +1555,7 @@ async def test_active_lease_not_reclaimed(schema):
 - Fixture `failing_handler` mendaftarkan `t.fail` yang melempar `RuntimeError("handler gagal")`.
 - `make_due(dedup)` mengisi `available_at = now`.
 - `_pub_then_fail` memanggil publish lalu `raise ValueError`.
+- Di `backend/tests_estate/helpers.py` (bukan di berkas tes, karena Task 11 memakainya): `async def insert_dead_event(org_id: str) -> dict` menulis event `pd_outbox_events` sah berstatus `dead`; `async def was_processed(dedup_key: str) -> bool` bernilai `True` bila event itu `done` atau punya catatan di `pd_event_consumptions`. Impor: `from helpers import STAFF, insert_dead_event, was_processed`.
 
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Perintah: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate/test_pd_outbox.py -q`. Harapan: FAIL karena `ImportError`.
 
@@ -1517,7 +1571,7 @@ async def test_active_lease_not_reclaimed(schema):
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/platform_data/outbox.py backend/tests_estate/test_pd_outbox.py
+git add backend/platform_data/outbox.py backend/tests_estate/test_pd_outbox.py backend/tests_estate/helpers.py
 git commit -m "feat(platform_data): outbox transaksional, dispatcher lease+backoff+dead-letter, konsumsi sekali-efek"
 ```
 
@@ -1604,6 +1658,8 @@ async def test_tx_probe_and_cli(schema):
     assert p.returncode == 0 and json.loads(p.stdout) == {"replica_set": True, "tx_probe": True}
 ```
 
+`insert_dead_event` diimpor dari `backend/tests_estate/helpers.py` (Task 10): `from helpers import insert_dead_event`.
+
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Perintah: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate/test_pd_numbering.py tests_estate/test_pd_invariants.py tests_estate/test_pd_migrations.py -q`. Harapan: FAIL karena `ImportError`.
 
 - [ ] **Step 3: Implementasi sesuai Interfaces.**
@@ -1624,11 +1680,12 @@ git commit -m "feat(platform_data): nomor dokumen tanpa celah, pemeriksa invaria
 ### Task 12: Kerangka `estate`, `public_api`, hook `server.py` (#1), job, dan `/api/estate/ready`
 
 **Files:**
-- Create: `backend/estate/__init__.py` (docstring saja), `public_api.py`, `jobs.py`
+- Create: `backend/estate/__init__.py` (docstring saja), `public_api.py`, `jobs.py`, `spec_modules.py`
 - Create: `backend/estate/api/__init__.py` (`ROUTERS`), `api/errors.py`, `api/deps.py`, `api/ready_v1.py`
 - Create: `backend/estate/adapters/__init__.py`, `adapters/staff_auth.py`, `adapters/ALLOWLIST`
 - Modify: `backend/server.py` (tiga titik di bawah)
-- Modify: `backend/tests_estate/conftest.py` (fixture `app`, `client`, `login`, `auth`, mengikuti `backend/tests_security/conftest.py`)
+- Modify: `backend/tests_estate/conftest.py` (fixture `app`, `client`, `login`, mengikuti `backend/tests_security/conftest.py`, **tanpa** fixture `auth`; `app` menjeda job estate; impor `estate.public_api` di tingkat modul setelah env diisi)
+- Modify: `backend/tests_estate/helpers.py` (tambah fungsi biasa `auth(token)` dan `key()`)
 - Test: `backend/tests_estate/test_estate_boot.py`
 
 **Interfaces:**
@@ -1641,7 +1698,12 @@ git commit -m "feat(platform_data): nomor dokumen tanpa celah, pemeriksa invaria
   async def startup() -> None                     # tx.detect(); indexes.install_all(registry.load_all()); readiness.invalidate()
   def register_jobs(scheduler) -> None            # jobs.register(scheduler)
   async def ready() -> dict                       # {"ready", "problems": [{"code"}], "warnings": [{"code", "value"}]}
-  def owned_collections() -> frozenset[str]       # nama semua spec di registry; galat -> frozenset()
+      # galat apa pun -> {"ready": False, "problems": [{"code": "check_failed"}], "warnings": []}
+  def owned_collections() -> frozenset[str]       # nama semua spec di registry.load_all(); galat -> frozenset()
+  # saat modul ini diimpor: importlib.import_module(m) untuk tiap m di estate.spec_modules.SPEC_MODULES
+  #   (mendaftarkan spec estate ke registry); galat impor dicatat, tidak dilempar
+  # spec_modules.py — hanya literal, tanpa impor (dibaca AST oleh common.spec_modules di gerbang)
+  SPEC_MODULES: tuple[str, ...] = ()              # Task 13 mengisi ("estate.identity.models",)
   async def is_referenced(kind: str, id: str) -> bool            # galat/kind asing -> True
   async def referenced_ids(kind: str, org_id: str) -> set[str] | None   # galat -> None
   # api/errors.py
@@ -1678,6 +1740,11 @@ git commit -m "feat(platform_data): nomor dokumen tanpa celah, pemeriksa invaria
 
   - Semua job memakai `max_instances=1, coalesce=True`.
   - Waker: `outbox.set_waker(lambda: scheduler.modify_job("estate_outbox_dispatch", next_run_time=datetime.now(timezone.utc)))`.
+- **Fixture uji (`tests_estate/conftest.py`):**
+  - `app` (sesi): seperti `tests_security`, lalu **setelah masuk lifespan** `for j in jobs.JOB_IDS: engine._scheduler.pause_job(j)` dan `outbox.set_waker(None)`. Dengan begitu job 2 detik tidak berlomba dengan uji outbox/flag; tes yang butuh job memanggil `jobs.*_job()` langsung. `get_job` tetap mengembalikan job yang dijeda.
+  - `client` dan `login` mengikuti `tests_security`. Tidak ada fixture `auth`.
+  - `backend/tests_estate/helpers.py` menambah fungsi biasa `def auth(token: str) -> dict` (`{"Authorization": f"Bearer {token}"}`, sama dengan `tests_security`) dan `def key() -> str` (`secrets.token_urlsafe(16)`). Tes memakai `from helpers import auth, key`.
+  - `conftest.py` mengimpor `estate.public_api` di tingkat modul (setelah env diisi), supaya `registry.load_all()` di semua tes memuat spec estate.
 - **`ready_v1.router`:**
   - `APIRouter(prefix="/api/estate", tags=["estate"])`.
   - `GET /ready` memakai `openapi_extra={"x-authz": "public", "x-money": False}`.
@@ -1756,7 +1823,7 @@ async def test_jobs_noop_when_disabled(app):
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/estate backend/server.py backend/tests_estate
+git add backend/estate backend/server.py backend/tests_estate/helpers.py backend/tests_estate
 git commit -m "feat(estate): public_api, /api/estate/ready, job outbox/invarian, hook server.py terjaga try (perubahan #1)"
 ```
 
@@ -1768,9 +1835,10 @@ git commit -m "feat(estate): public_api, /api/estate/ready, job outbox/invarian,
 - Create: `backend/estate/identity/__init__.py`, `models.py`, `service.py`, `queries.py`, `design_card.md`
 - Create: `backend/estate/adapters/units.py`; Modify: `backend/estate/adapters/ALLOWLIST` (tambah `module db`, `collection projects`)
 - Create: `backend/estate/api/manager_v1.py`; Modify: `backend/estate/api/__init__.py` (`ROUTERS`)
-- Modify: `backend/platform_data/registry.py` (`SPEC_MODULES += ("estate.identity.models",)`)
+- Modify: `backend/estate/spec_modules.py` (`SPEC_MODULES = ("estate.identity.models",)`). `backend/platform_data/registry.py` **tidak** diubah: `platform_data` tidak pernah bergantung pada `estate` (§5.2).
 - Create: `backend/platform_data/testing/route_walker.py`, `backend/platform_data/testing/contracts.py`
 - Create: `backend/tests_estate/estate_world.py`; Modify: `backend/tests_estate/conftest.py` (fixture `world`)
+- Modify: `backend/tests_estate/helpers.py` (tambah `enable(org)`)
 - Test: `backend/tests_estate/test_estate_manager.py`, `test_g10_cross_tenant.py`, `test_g09_money_idempotency.py`
 - Modify: `quality/schema-snapshot.json`
 
@@ -1807,6 +1875,7 @@ git commit -m "feat(estate): public_api, /api/estate/ready, job outbox/invarian,
                                        require_idempotency("manager.v1.instance.estate-enable")
                                  -> 200 {"estate_enabled": true, "enabled_at": "<ISO>"}   openapi_extra {"x-authz": "org_owner", "x-money": False}
   POST /instance/estate-disable  deps: require_org_owner -> 200 {"estate_enabled": false}  (tanpa gerbang, tanpa kunci; R3)
+                                 openapi_extra {"x-authz": "org_owner", "x-money": False}
   GET  /estates/{eid}            deps: require_org_owner, gate(write=False) -> EstateOut | 404 not_found
                                  openapi_extra {"x-authz": "org_owner", "x-money": False, "x-scope": "estate"}
   # testing/route_walker.py
@@ -1916,7 +1985,7 @@ def test_money_checker_detects_violation():
     assert len(v) == 1 and "/api/manager/v1/pay" in v[0]
 ```
 
-`key()` membangkitkan `secrets.token_urlsafe(16)`. `enable(org)` adalah helper yang memanggil `flags.enable` dalam transaksi. Fixture `world` dibuat sekali per sesi lewat `build_world`.
+`auth(token)` dan `key()` adalah fungsi biasa dari `backend/tests_estate/helpers.py` (Task 12), bukan fixture. Task ini menambah ke `helpers.py` `async def enable(org: OrgWorld) -> None`, yang memanggil `flags.enable(org.org_id, STAFF, session=s)` dalam transaksi. Tes mengimpor `from helpers import SYSTEM, auth, enable, key`. Fixture `world` dibuat sekali per sesi lewat `build_world`.
 
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Perintah: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate/test_estate_manager.py tests_estate/test_g10_cross_tenant.py tests_estate/test_g09_money_idempotency.py -q`. Harapan: FAIL karena `ImportError`.
 
@@ -1929,7 +1998,7 @@ def test_money_checker_detects_violation():
 - [ ] **Step 5: Commit**
 
 ```bash
-git add backend/estate backend/platform_data/registry.py backend/platform_data/testing backend/tests_estate quality/schema-snapshot.json
+git add backend/estate backend/estate/spec_modules.py backend/platform_data/testing backend/tests_estate/helpers.py backend/tests_estate quality/schema-snapshot.json
 git commit -m "feat(estate): contoh koleksi estates lewat repo, rute manager enable/disable/baca, world A/B, G9 dan G10"
 ```
 
@@ -1947,6 +2016,7 @@ git commit -m "feat(estate): contoh koleksi estates lewat repo, rute manager ena
   - `backend/routers/projects_router.py`: `delete_project` `:126-148`, `delete_unit` `:221-246`.
   - `backend/routers/deals_router.py`: `delete_deal` `:378-392`.
   - `backend/routers/leads_router.py`: `delete_lead` `:302-321`.
+- Modify: `backend/tests_estate/helpers.py` (tambah `owner_user(org)`), `backend/tests_estate/conftest.py` (fixture `refs` → `RefsWorld`), `backend/tests_estate/estate_world.py` (`OrgWorld.any_customer_id`)
 - Test: `backend/tests_estate/test_g20_legacy_tools.py`
 
 **Interfaces:**
@@ -1962,7 +2032,8 @@ git commit -m "feat(estate): contoh koleksi estates lewat repo, rute manager ena
   async def check_ids(org: str, kind: str, ids: Iterable[str]) -> None
   async def check_wipe(org: str, collection: str, keep_ids: Collection[str] = ()) -> None   # koleksi di luar REF_COLLECTIONS -> no-op
   async def check_delete(org: str, *, projects: Iterable[str] = (), units: Iterable[str] = (),
-                         customers: Iterable[str] = (), handover_filter: Mapping[str, Any] | None = None) -> None
+                         customers: Iterable[str] = (), handover_filter: Mapping[str, Any] | None = None,
+                         unit_filter: Mapping[str, Any] | None = None, deal_filter: Mapping[str, Any] | None = None) -> None
   async def preview_refs(org: str, collections: Iterable[str]) -> dict[str, list[str]]
   def message(err: EstateReferenced) -> str
       # "Ditolak: data ini masih dipakai modul kawasan (estate) — proyek: P1, P2 (+3 lagi). Lepaskan rujukannya di modul kawasan dulu."
@@ -1978,20 +2049,25 @@ git commit -m "feat(estate): contoh koleksi estates lewat repo, rute manager ena
   async def assert_no_estate_refs(org: str, groups: Iterable[str], actor: str) -> None   # actor "system:start_empty" -> lewati (R11)
   ```
 - **Aturan `referenced`, `check_*`, `preview_refs`:**
-  - `referenced(org, kind)` membungkus `public_api.referenced_ids(kind, org)`.
+  - `referenced(org, kind)` membungkus `public_api.referenced_ids(kind, org)`, dipanggil lewat atribut modul (`from estate import public_api`); galat apa pun → `None`.
   - `check_ids`: `None` → `EstateReferenced({kind: [CHECK_FAILED]})`. Selain itu, irisan id yang diminta dengan id yang dirujuk → `EstateReferenced({kind: sorted(irisan)})`.
   - `check_wipe`: semua id yang dirujuk dikurangi `keep_ids`. Bila masih ada sisa → `EstateReferenced`.
-  - `check_delete`: id BAST dicari lewat `db.unit_handovers.find({**handover_filter, "org_id": org}, {"id": 1})`. Lalu jalankan `check_ids` untuk keempat jenis. Semua rujukan dikumpulkan lebih dulu, baru dilempar sekali.
+  - `check_delete`:
+    - `unit_filter` → id unit tambahan dari `db.units.find({**unit_filter, "org_id": org}, {"id": 1})`; BAST unit itu ikut dicari dengan `{"unit_id": {"$in": <id unit>}}`.
+    - `deal_filter` → id deal dari `db.deals.find({**deal_filter, "org_id": org}, {"id": 1})`; BAST-nya dicari dengan `{"deal_id": {"$in": <id deal>}}`.
+    - id BAST juga dicari lewat `db.unit_handovers.find({**handover_filter, "org_id": org}, {"id": 1})` bila `handover_filter` diberikan.
+    - Lalu jalankan `check_ids` untuk keempat jenis. Semua rujukan dikumpulkan lebih dulu, baru dilempar sekali.
+    - Semua pencarian id ada di `estate_refs`, supaya router tidak menambah akses `db.*` (G1 tidak boleh naik).
   - `preview_refs`: tidak melempar. `None` menjadi `[CHECK_FAILED]`.
 - **Titik sambung.** Semua pemeriksaan terjadi sebelum penghapusan atau cascade apa pun.
 
   | Lokasi | Cek |
   |---|---|
-  | `projects_router.delete_project` | `check_delete(org, projects=[pid], units=<id unit proyek>, handover_filter={"unit_id": {"$in": units}})` |
+  | `projects_router.delete_project` | `check_delete(org, projects=[pid], unit_filter={"project_id": pid})` |
   | `projects_router.delete_unit` | `check_delete(org, units=[uid], handover_filter={"unit_id": uid})` |
   | `customers_router.delete_customer` | `check_delete(org, customers=[cid], handover_filter={"customer_id": cid})` |
   | `deals_router.delete_deal` | `check_delete(org, handover_filter={"deal_id": deal_id})` |
-  | `leads_router.delete_lead` | `check_delete(org, handover_filter={"deal_id": {"$in": <id deal milik lead>}})` |
+  | `leads_router.delete_lead` | `check_delete(org, deal_filter={"lead_id": lead_id})` |
   | `data_mgmt_purge.purge` dan router purge (sebelum snapshot pra-hapus) | `assert_no_estate_refs`, yaitu `check_wipe` untuk setiap koleksi grup ∩ `REF_COLLECTIONS` |
   | `data_mgmt_purge.preview` | menambah `"estate_refs": preview_refs(...)` dan `"blocked": bool` |
   | `data_mgmt_backup.restore` mode `replace` (sebelum `save_snapshot`) | `check_wipe(org, coll, keep_ids={d.get("id") for d in docs})` untuk setiap koleksi arsip ∩ `REF_COLLECTIONS` |
@@ -2011,7 +2087,7 @@ async def test_static_tool_lists_disjoint_from_estate(world):
 
 async def test_dump_and_full_list_exclude_estate(world):
     dump = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
-    names = set(dump["data"]) | set(await data_mgmt_full_schema.list_collections(world.a.org_id))
+    names = set(dump["data"]) | {c["collection"] for c in await data_mgmt_full_schema.list_collections(world.a.org_id)}
     assert "estates" not in names and not {n for n in names if n.startswith(("estate_", "pd_"))}
 
 async def test_restore_ignores_estate_collections(world):                          # Review Focus 4
@@ -2020,8 +2096,8 @@ async def test_restore_ignores_estate_collections(world):                       
     payload["data"]["estates"] = [{**before, "name": "DITIMPA"}]
     payload["data"]["pd_outbox_events"] = [{"id": "x", "org_id": world.a.org_id}]
     for mode in ("merge", "replace"):
-        rep = await data_mgmt_backup.restore(payload, world.a.org_id, "uji", mode, OWNER_A)
-        assert rep["estates"] == {"ignored": True} and rep["pd_outbox_events"] == {"ignored": True}
+        rep = await data_mgmt_backup.restore(payload, world.a.org_id, "uji", mode, await owner_user(world.a))
+        assert rep["collections"]["estates"] == {"ignored": True} and rep["collections"]["pd_outbox_events"] == {"ignored": True}
     assert await collections.raw(ESTATES).find_one({"id": world.a.estate_id}, {"_id": 0}) == before
 
 async def test_purge_rejected_whole_when_project_referenced(client, world):         # Review Focus 4
@@ -2045,23 +2121,37 @@ async def test_delete_project_referenced_409_even_with_force(client, world):
                             headers=auth(world.a.owner_token))
     assert r.status_code == 409 and await db.projects.count_documents({"id": world.a.project_id}) == 1
 
-async def test_single_deletes_blocked_for_unit_customer_handover(client, world, refs_spec):
-    # refs_spec: probe_spec("tst_refs", legacy_refs={"unit": "unit_id", "customer": "customer_id", "handover": "handover_id"})
-    # dengan model ber-field unit_id/customer_id/handover_id; fixture membuat unit, pelanggan, deal, BAST legacy + 1 dokumen rujukan
-    ids = refs_spec.legacy_ids
+async def test_single_deletes_blocked_for_unit_customer_handover(client, world, refs):
+    # refs: RefsWorld(spec, ids); spec = probe_spec("tst_refs", legacy_refs={"unit": "unit_id", "customer": "customer_id",
+    # "handover": "handover_id"}, model=<turunan ProbeModel ber-field unit_id/customer_id/handover_id>);
+    # fixture membuat unit, pelanggan, deal, BAST legacy + 1 dokumen rujukan
+    ids = refs.ids
     for path in (f"/api/projects/{ids.project}/units/{ids.unit}", f"/api/customers/{ids.customer}", f"/api/deals/{ids.deal}"):
         r = await client.delete(path, params={"force": "true", "reason": "uji hapus paksa rujukan"}, headers=auth(world.a.owner_token))
         assert r.status_code == 409, path
     assert await db.unit_handovers.count_documents({"id": ids.handover}) == 1
 
-async def test_restore_and_full_import_replace_refuse_to_drop_referenced(world):
+async def test_restore_replace_refuses_to_drop_referenced(world):
     payload = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
     payload["data"]["projects"] = [p for p in payload["data"]["projects"] if p["id"] != world.a.project_id]
     with pytest.raises(estate_refs.EstateReferenced):
-        await data_mgmt_backup.restore(payload, world.a.org_id, "uji", "replace", OWNER_A)
+        await data_mgmt_backup.restore(payload, world.a.org_id, "uji", "replace", await owner_user(world.a))
     assert await db.projects.count_documents({"id": world.a.project_id}) == 1
-    # impor "Semua Data": sesi replace untuk sheet projects tanpa baris proyek A -> commit melempar EstateReferenced
-    # (rakit sesi lewat fungsi modul data_mgmt_full_session seperti tests_security/test_data_tenant.py:211)
+
+async def test_full_import_replace_refuses_to_drop_referenced(client, world):       # HTTP, pola test_data_tenant.py:211
+    h = auth(world.a.owner_token)
+    r = await client.get("/api/data-mgmt/full/export.xlsx?collections=projects", headers=h)
+    assert r.status_code == 200
+    wb = load_workbook(io.BytesIO(r.content)); ws = wb["projects"]
+    col = {c.value: i + 1 for i, c in enumerate(ws[1])}["id"]
+    ws.delete_rows(next(i for i in range(2, ws.max_row + 1) if ws.cell(row=i, column=col).value == world.a.project_id))
+    buf = io.BytesIO(); wb.save(buf)
+    r = await client.post("/api/data-mgmt/full/sessions", headers=h, files={"file": ("t.xlsx", buf.getvalue())})
+    assert r.status_code == 200, r.text
+    r = await client.post(f"/api/data-mgmt/full/sessions/{r.json()['id']}/commit", headers=h,
+                          json={"mode": "replace", "sheets": ["projects"], "skip_errors": True, "confirm": "IMPOR"})
+    assert r.status_code == 409 and world.a.project_id in r.json()["detail"]
+    assert await db.projects.count_documents({"id": world.a.project_id}) == 1
 
 def test_fallback_covers_unprefixed_owned():
     unprefixed = {n for n in public_api.owned_collections() if not n.startswith(("estate_", "pd_"))}
@@ -2077,9 +2167,9 @@ async def test_ref_check_failure_blocks_delete(client, world, monkeypatch):
 Catatan untuk implementer:
 - Bentuk nyata: `data_mgmt_schema.ENTITIES` adalah list dict; `data_mgmt_purge.GROUPS` berkunci `transaksi`/`proyek`/`mitra`; `dump_org(org, actor, include_files=False, label="")`; `restore(payload, org, actor, mode, actor_user)`. Pola pemanggilannya ada di `backend/tests_security/test_data_tenant.py`.
 - Di `restore`, cek rujukan mode `replace` diletakkan tepat setelah `_prescan_replace` (`data_mgmt_backup.py:248`) dan sebelum `save_snapshot`. Koleksi estate sudah otomatis `{"ignored": True}` lewat `is_tenant_collection` yang diperluas.
-- `OWNER_A` adalah dict user owner org A (`{"id", "org_id", "role": "owner", "email"}`).
+- `backend/tests_estate/helpers.py` menambah `async def owner_user(org: OrgWorld) -> dict`: dokumen user owner org itu dari `db.users` dengan proyeksi `{"_id": 0, "id": 1, "org_id": 1, "role": 1, "email": 1}`. Tes mengimpor `from helpers import auth, owner_user`.
 - `world.a.any_customer_id` ditambahkan ke `OrgWorld` (pelanggan seed org A).
-- Fixture `refs_spec` memakai `installed_spec`.
+- Fixture `refs` (di `conftest.py`) memakai `installed_spec` dan mengembalikan `RefsWorld(spec, ids)`, dengan `ids = SimpleNamespace(project, unit, customer, deal, handover)`. Model spec-nya turunan `ProbeModel` dengan field `unit_id`, `customer_id`, `handover_id`.
 
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Perintah: `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate/test_g20_legacy_tools.py -q`. Harapan: FAIL (`ImportError: estate_refs`, lalu asersi 409).
 
@@ -2087,8 +2177,8 @@ Catatan untuk implementer:
 
 - [ ] **Step 4: Jalankan dan pastikan lulus.**
   - `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q` → semua passed.
-  - `MONGO_URL="$SA_URL" python -m pytest tests_security tests_ai -q` → 133 + 136 passed.
-  - `python3 scripts/gates/run.py` → `GERBANG LULUS`. G3 mengizinkan `tenant_data.py` dan `estate_refs.py`. Ratchet G1/G8 mungkin turun karena perubahan router; bila begitu, `--write-baseline` (penurunan tidak butuh alasan).
+  - `MONGO_URL="$SA_URL" python -m pytest tests_security -q` → 133 passed, lalu `MONGO_URL="$SA_URL" python -m pytest tests_ai -q` → 136 passed. Selalu satu proses pytest per suite: menggabungkan direktori suite memakai `backend/pytest.ini` (xdist `-n 2`, asyncio strict) dan seed `users.email` bertabrakan.
+  - `python3 scripts/gates/run.py` → `GERBANG LULUS`. G3 mengizinkan `tenant_data.py` dan `estate_refs.py`. Ratchet G1/G8 **tidak boleh naik**: bila naik, pindahkan pencarian id ke `estate_refs` (`unit_filter`/`deal_filter`), jangan pernah menaikkan baseline di task ini. Bila turun, `--write-baseline` (penurunan tidak butuh alasan).
 
 - [ ] **Step 5: Commit**
 
@@ -2096,7 +2186,8 @@ Catatan untuk implementer:
 git add backend/estate_refs.py backend/tenant_data.py backend/data_mgmt_full_schema.py backend/data_mgmt_full_session.py \
   backend/data_mgmt_purge.py backend/data_mgmt_backup.py backend/routers/data_mgmt_router.py backend/routers/data_mgmt_full_router.py \
   backend/routers/customers_router.py backend/routers/projects_router.py backend/routers/deals_router.py backend/routers/leads_router.py \
-  backend/tests_estate/test_g20_legacy_tools.py backend/tests_estate/conftest.py backend/tests_estate/estate_world.py quality/ratchet-baseline.json quality/ratchet-log.md
+  backend/tests_estate/test_g20_legacy_tools.py backend/tests_estate/conftest.py backend/tests_estate/estate_world.py backend/tests_estate/helpers.py \
+  quality/ratchet-baseline.json quality/ratchet-log.md
 git commit -m "feat(legacy): alat data mengecualikan koleksi estate, hapus/purge yang dirujuk estate ditolak 409 (perubahan #8, G20)"
 ```
 
@@ -2257,9 +2348,13 @@ git commit -m "feat(deploy): T0 opt-in per instance (MONGO_TOPOLOGY=replset), ba
 - Create: `scripts/gates/g13_dependency_audit.py`, `quality/audit-exceptions.json`
 - Create: `frontend/eslint.config.js`; Modify: `frontend/package.json` (script `"lint:live": "eslint --no-error-on-unmatched-pattern src/prototype/services/live"`)
 - Create: `backend/platform_data/testing/openapi_diff.py`, `backend/tests_estate/test_g17_openapi_snapshot.py`, `quality/openapi-estate.json`
+- Modify: `backend/tests_estate/helpers.py` (tambah `drop_property`, `add_optional_property`)
 - Test: `scripts/gates/tests/test_gate_g13.py`, `test_gate_g15_eslint.py`, `backend/tests_estate/test_pd_openapi_diff.py`
 
 **Interfaces:**
+- **`backend/tests_estate/helpers.py`** (dipakai `test_pd_openapi_diff.py` lewat `from helpers import add_optional_property, drop_property`):
+  - `def drop_property(doc: dict, name: str) -> dict`: salinan dalam (`copy.deepcopy`) dengan properti `name` dibuang dari setiap skema respons 2xx.
+  - `def add_optional_property(doc: dict, name: str) -> dict`: salinan dalam dengan properti `name` (`{"type": "string"}`) ditambahkan ke setiap skema respons 2xx, tanpa masuk `required`.
 - **`.gitleaks.toml`:** `[extend] useDefault = true`, ditambah `[allowlist] paths = ['''node_modules''', '''frontend/build''', '''test_reports/''']`.
 - **`g12_secret_scan.sh`:** `gitleaks detect --no-git --redact --source . --config .gitleaks.toml --gitleaks-ignore-path .gitleaksignore --exit-code 1`. Bila biner tidak ada: exit 2 dengan pesan.
 - **`gitleaks_staged.sh`:** `gitleaks protect --staged --redact --config .gitleaks.toml`. Bila biner tidak ada: cetak peringatan lalu exit 0 (R17).
@@ -2269,7 +2364,7 @@ git commit -m "feat(deploy): T0 opt-in per instance (MONGO_TOPOLOGY=replset), ba
   - Entri pengecualian: `{"id", "package", "expires": "YYYY-MM-DD", "reason"}`. `expires` ≤ hari ini + 90 hari.
   - Gagal (exit 1) bila ada kerentanan yang tidak dikecualikan, atau ada pengecualian yang kedaluwarsa.
   - Fungsi murni untuk tes: `evaluate(findings: list[dict], exceptions: list[dict], today: date) -> list[str]`.
-- **`eslint.config.js`** (flat config, ESLint 9), dengan `files: ["src/prototype/services/live/**/*.js"]`:
+- **`eslint.config.js`** (flat config, ESLint 9), ditulis CommonJS (`module.exports = [...]`, karena `frontend/package.json` tidak punya `"type"`), dengan `files: ["**/src/prototype/services/live/**/*.js"]`. Awalan `**/` wajib: dengan `--config frontend/eslint.config.js` dari akar repo (hook pre-commit Task 18), pola `files` dibaca relatif terhadap cwd, sehingga `src/prototype/...` tidak cocok dan pelanggaran lolos dengan exit 0 (terbukti dengan eslint 9.23.0). Pola `**/...` cocok dari `frontend/` maupun dari akar repo:
   - `no-restricted-imports` dengan pola `["**/services/demo/**", "**/store", "**/useStore", "**/fixtures/**", "../store", "../useStore"]`, berpesan "services/live tidak boleh memakai data demo (G15)".
   - `no-restricted-properties` untuk `{object: "Math", property: "random"}` (G7).
 - **`openapi_diff.py`:**
@@ -2343,7 +2438,7 @@ def test_openapi_snapshot_matches(app):
 ```bash
 git add .gitleaks.toml .gitleaksignore scripts/gates quality/audit-exceptions.json quality/openapi-estate.json \
   frontend/eslint.config.js frontend/package.json backend/platform_data/testing/openapi_diff.py \
-  backend/tests_estate/test_g17_openapi_snapshot.py backend/tests_estate/test_pd_openapi_diff.py
+  backend/tests_estate/test_g17_openapi_snapshot.py backend/tests_estate/test_pd_openapi_diff.py backend/tests_estate/helpers.py
 git commit -m "feat(gates): G12 gitleaks, G13 audit dependensi bertanggal, G15 eslint services/live, G17 snapshot OpenAPI"
 ```
 
@@ -2360,25 +2455,31 @@ git commit -m "feat(gates): G12 gitleaks, G13 audit dependensi bertanggal, G15 e
 - **`ci.yml`:**
   - `on: [push, pull_request]`; `permissions: contents: read`; `concurrency` per ref.
   - Semua job memakai `ubuntu-latest`, `actions/checkout@v4`, `actions/setup-python@v5` (`python-version: "3.11"`), dan `actions/setup-node@v4` (`node-version: "22"`) untuk job frontend.
+  - "deps" di tabel = langkah tersendiri `run: bash scripts/dev/install_backend_deps.sh`.
 
   | Job | Langkah inti |
   |---|---|
   | `static` | deps; `ruff check`; `python3 scripts/gates/run.py`; `python3 -m pytest scripts/gates/tests -q`; `docker compose -f deploy/compose.instance.yml -f deploy/compose.instance.rs.yml --env-file deploy/ci/compose-ci.env config -q` |
-  | `backend-tests` | `docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all --setParameter enableTestCommands=1`; `python3 scripts/dev/mongo_rs_init.py --host localhost:27017`; deps; `cd backend && MONGO_URL="mongodb://localhost:27017/?replicaSet=rs0" python -m pytest tests_estate tests_ai tests_security -q -p no:cacheprovider` |
-  | `legacy-standalone` | `services: mongo: image: mongo:7, ports: ["27017:27017"]`; deps; `cd backend && MONGO_URL=mongodb://localhost:27017 python -m pytest tests_estate_standalone tests_ai -q` |
-  | `frontend` | `corepack enable`; `cd frontend && yarn install --ignore-engines`; `yarn lint:live`; `CI=true yarn test --watchAll=false`; `yarn build` |
+  | `backend-tests` | deps (lebih dulu, karena `mongo_rs_init.py` butuh pymongo); `docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all --setParameter enableTestCommands=1`; `python3 scripts/dev/mongo_rs_init.py --host localhost:27017 --timeout 60`; lalu tiga langkah terpisah dengan `MONGO_URL="mongodb://localhost:27017/?replicaSet=rs0"`: `cd backend && python -m pytest tests_estate -q -p no:cacheprovider`, `cd backend && python -m pytest tests_ai -q -p no:cacheprovider`, `cd backend && python -m pytest tests_security -q -p no:cacheprovider` |
+  | `legacy-standalone` | `services: mongo: image: mongo:7, ports: ["27017:27017"]`; deps; lalu dua langkah terpisah dengan `MONGO_URL=mongodb://localhost:27017`: `cd backend && python -m pytest tests_estate_standalone -q -p no:cacheprovider`, `cd backend && python -m pytest tests_ai -q -p no:cacheprovider` |
+  | `frontend` | `corepack enable`; `cd frontend && yarn install --ignore-engines`; `yarn lint:live`; `CI=true yarn test --watchAll=false`; `DISABLE_ESLINT_PLUGIN=true yarn build` (GitHub mengisi `CI=true`, dan CRA lalu menganggap 7 peringatan `react-hooks/exhaustive-deps` legacy sebagai galat; lint sudah dicakup `lint:live`, komponen legacy tidak disentuh di F1) |
   | `security` | unduh gitleaks v8.21.2 + verifikasi sha256 dari berkas checksums rilis; `bash scripts/gates/g12_secret_scan.sh`; deps; `cd frontend && yarn install --ignore-engines`; `python3 scripts/gates/g13_dependency_audit.py --python backend/requirements.txt --frontend frontend` |
-  | `contract` | mongo replica set seperti `backend-tests`; `cd backend && MONGO_URL=... python -m pytest tests_estate/test_g17_openapi_snapshot.py tests_estate/test_pd_openapi_diff.py -q` |
+  | `contract` | deps, lalu mongo replica set seperti `backend-tests` (`docker run ...` yang sama, lalu `mongo_rs_init.py --host localhost:27017 --timeout 60`); `cd backend && MONGO_URL=... python -m pytest tests_estate/test_g17_openapi_snapshot.py tests_estate/test_pd_openapi_diff.py -q` (satu suite, dua berkas) |
+
+  - Satu proses pytest per direktori suite, di semua job. Menggabungkan beberapa direktori `tests_*` dalam satu perintah membuat pytest memakai `backend/pytest.ini` (xdist `-n 2`, asyncio strict) alih-alih `pytest.ini` per suite, dan seed `tests_security`/`tests_ai` bertabrakan di `users.email`.
 
 - **`.pre-commit-config.yaml`** (semua `repo: local`, `language: system`):
 
   | Hook | `entry` | Pemicu |
   |---|---|---|
-  | `ruff` | `ruff check --force-exclude` | `types: [python]` |
+  | `ruff` | `ruff check --force-exclude` | `types: [python]` dan filter `files` (di bawah tabel; R23) |
   | `gates-fast` | `python3 scripts/gates/run.py --only G1,G2,G3,G4,G5,G6,G7,G8,G11,G19 --files` | `types_or: [python, yaml]` |
   | `gitleaks-staged` | `bash scripts/gates/gitleaks_staged.sh` | `pass_filenames: false` |
   | `file-size` | `python3 scripts/validate_compliance.py` | `pass_filenames: false` |
   | `eslint-live` | `frontend/node_modules/.bin/eslint --config frontend/eslint.config.js --no-error-on-unmatched-pattern` | `files: ^frontend/src/prototype/services/live/` |
+
+  - Hook `ruff` memakai `files: ^(backend/(platform_data|estate|tests_estate|tests_estate_standalone)/|scripts/(gates|dev)/)`. Tanpa filter ini, `pre-commit run --all-files` mengirim path legacy secara eksplisit; `--force-exclude` hanya menghormati `exclude`, bukan `include`, sehingga 7586 pelanggaran legacy ikut terlapor (terbukti dengan ruff 0.17.7).
+  - Hook `eslint-live` bergantung pada pola `files: ["**/src/prototype/services/live/**/*.js"]` di `frontend/eslint.config.js` (Task 17); dengan pola tanpa `**/`, hook ini selalu exit 0 dari akar repo.
 
 - **CODEOWNERS:**
 
@@ -2402,11 +2503,21 @@ def test_ci_jobs_and_replica_set():
     sa = ci["jobs"]["legacy-standalone"]
     assert "replSet" not in json.dumps(sa) and "tests_estate_standalone" in json.dumps(sa)
     assert '"3.11"' in text or "'3.11'" in text
+    runs = [s.get("run", "") for j in ci["jobs"].values() for s in j["steps"]]
+    for line in (ln for r in runs for ln in r.splitlines() if "pytest" in ln):         # satu suite per proses
+        assert len(re.findall(r"\btests_[a-z_]+\b(?!/)", line)) <= 1, line
+    for name in ("backend-tests", "contract"):                                       # deps sebelum rs_init
+        steps = [s.get("run", "") for s in ci["jobs"][name]["steps"]]
+        i_deps = next(i for i, r in enumerate(steps) if "install_backend_deps.sh" in r)
+        assert i_deps < next(i for i, r in enumerate(steps) if "mongo_rs_init.py" in r)
+    assert any("DISABLE_ESLINT_PLUGIN=true" in r and "yarn build" in r for r in runs)
 
 def test_precommit_and_codeowners():
     pc = yaml.safe_load((REPO / ".pre-commit-config.yaml").read_text())
     ids = {h["id"] for r in pc["repos"] for h in r["hooks"]}
     assert ids == {"ruff", "gates-fast", "gitleaks-staged", "file-size", "eslint-live"}
+    ruff_hook = next(h for r in pc["repos"] for h in r["hooks"] if h["id"] == "ruff")
+    assert re.search(ruff_hook["files"], "backend/platform_data/x.py") and not re.search(ruff_hook["files"], "backend/server.py")
     owners = (REPO / ".github/CODEOWNERS").read_text()
     for p in ("/quality/", "/docs/adr/", "/backend/platform_data/", "/backend/estate/**/models.py",
               "/backend/estate/adapters/", "/backend/estate/public_api.py"):
@@ -2455,6 +2566,15 @@ git commit -m "ci: GitHub Actions (static, backend-tests RS, legacy-standalone, 
   - Nama berkas `NNNN-<slug>.md`, dengan judul `# NNNN. <judul §10.3 persis>`.
   - Subjudul wajib: `## Status` (isi "Diterima — 2026-12-12"), `## Konteks`, `## Keputusan`, `## Akibat`, `## Gerbang`.
   - Kutip DD/PK dari spec dan rulings rencana ini (misalnya ADR 0013 memuat R3, R6, R7, dan R14).
+  - **ADR 0012 (Alat data legacy)** wajib memuat, di `## Keputusan`, daftar tertutup perubahan legacy #8 persis seperti dikerjakan Task 14:
+    - helper: `backend/estate_refs.py` (baru), `backend/tenant_data.py`;
+    - alat data: `backend/data_mgmt_full_schema.py`, `backend/data_mgmt_full_session.py`, `backend/data_mgmt_purge.py`, `backend/data_mgmt_backup.py`;
+    - router: `backend/routers/data_mgmt_router.py`, `data_mgmt_full_router.py`, `customers_router.py`, `projects_router.py`, `deals_router.py`, `leads_router.py`.
+  - Di `## Konteks`/`## Akibat` ADR 0012 menyatakan deviasinya dari spec §5.4 #8 dan DD-27, dengan maksud spec tetap terjaga (tidak ada rujukan estate yang menggantung; purge/force-delete → 409):
+    - lebih ketat: hapus **non-force** atas baris yang dirujuk estate juga ditolak 409;
+    - `backend/force_delete.py` tidak diubah, karena router memeriksa rujukan sebelum memanggilnya;
+    - `backend/data_mgmt_import.py` tidak diubah, karena hanya meng-upsert koleksi `ENTITIES` legacy (dijaga `test_static_tool_lists_disjoint_from_estate`);
+    - file di luar daftar §5.4 #8 (`tenant_data.py`, `estate_refs.py`, enam router) adalah bagian dari daftar tertutup ini; importir `estate.public_api` tetap dibatasi R25/G3.
 - **`t0-replica-set.md`:** langkah §9.1 secara utuh, dengan perintah konkret:
   - `bash deploy/backup.sh <inst>`;
   - menyetel `MONGO_TOPOLOGY=replset` di `deploy/instances/<inst>.env`;
@@ -2476,6 +2596,14 @@ def test_adrs_complete():
     for n, f in enumerate(files, 1):
         t = f.read_text(); assert t.startswith(f"# {n:04d}. {ADR_TITLES[n]}")
         for h in ("## Status", "## Konteks", "## Keputusan", "## Akibat", "## Gerbang"): assert h in t, (f, h)
+
+def test_adr_0012_closed_list_and_deviation():
+    t = next((REPO / "docs/adr").glob("0012-*.md")).read_text()
+    for p in ("estate_refs.py", "tenant_data.py", "data_mgmt_full_schema.py", "data_mgmt_full_session.py",
+              "data_mgmt_purge.py", "data_mgmt_backup.py", "data_mgmt_router.py", "data_mgmt_full_router.py",
+              "customers_router.py", "projects_router.py", "deals_router.py", "leads_router.py",
+              "force_delete.py", "data_mgmt_import.py", "§5.4", "DD-27"):
+        assert p in t, p
 
 def test_agents_and_claude():
     a = (REPO / "AGENTS.md").read_text()
@@ -2519,7 +2647,7 @@ git commit -m "docs: AGENTS.md/CLAUDE.md, panduan engineering, ADR 0001-0013, ru
 ```bash
 python3 scripts/gates/run.py && python3 -m pytest scripts/gates/tests -q && ruff check && python3 scripts/validate_compliance.py
 cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q
-MONGO_URL="$SA_URL" python -m pytest tests_estate_standalone tests_ai tests_security -q
+for s in tests_estate_standalone tests_ai tests_security; do MONGO_URL="$SA_URL" python -m pytest "$s" -q -p no:cacheprovider || exit 1; done
 cd ../frontend && npx eslint --no-error-on-unmatched-pattern src/prototype/services/live && CI=true npx craco test --watchAll=false
 ```
 
