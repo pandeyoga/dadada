@@ -65,3 +65,4 @@ Biaya terbesar = token berpikir + keluaran Opus (USD 20/MTok); input sistem + al
 
 ## Pertanyaan terbuka untuk pemilik (dari uji live)
 - Agen portal sempat membuat tiket CS sendiri (alat `serahkan_ke_cs`) saat progres rumah terlambat, tanpa diminta pembeli. Pilihan: biarkan proaktif, atau batasi alat itu hanya dipakai bila pembeli meminta / AI tidak bisa menjawab. Bila dibatasi: ubah deskripsi alat + prompt `buyer_cs`, tambah satu uji.
+  - **Diputuskan 12 Des 2026:** pemilik menjawab "ya". Jawaban ini dibaca sebagai: perilaku sekarang dipertahankan, agen boleh membuat tiket proaktif. Kode tidak diubah.
