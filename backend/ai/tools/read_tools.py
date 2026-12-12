@@ -194,7 +194,76 @@ async def riwayat_percakapan_wa(ctx, inp):
 
 async def funnel_penjualan(ctx, inp):
     d = await _get(ctx, "/analytics/sales/funnel", {"period": inp.get("periode"), "group_by": inp.get("kelompok")})
-    return {"funnel": d.get("data", d), "summary": "Funnel penjualan"}
+    data = d.get("data", d) if isinstance(d, dict) else {}
+    ms = {m.get("code"): m for m in data.get("metrics") or [] if isinstance(m, dict)}
+    conv, masuk = ms.get("LED-02") or {}, ms.get("LED-01") or {}
+    per_tahap = (conv.get("inputs") or {}).get("per_tahap") or {}
+    out = {"periode": data.get("range"),
+           "per_tahap": [{"tahap": k, "jumlah": v} for k, v in per_tahap.items()],
+           "konversi": [{"dari_ke": s.get("key"), "label": s.get("label"), "dari": s.get("from_count"),
+                         "ke": s.get("to_count"), "persen": s.get("value")} for s in conv.get("breakdown") or []],
+           "konversi_total_persen": conv.get("value"), "lead_masuk": masuk.get("value"),
+           "lead_masuk_per_" + (data.get("group_by") or "source"):
+               [{"kunci": b.get("label") or b.get("key"), "jumlah": b.get("value")} for b in masuk.get("breakdown") or []][:15]}
+    if conv.get("missing"):
+        out["catatan"] = "; ".join(conv["missing"])
+    rng = data.get("range") or {}
+    out["summary"] = (f"Funnel {rng.get('from')} s/d {rng.get('to')}: " +
+                      ", ".join(f"{x['tahap']} {x['jumlah']}" for x in out["per_tahap"]))
+    return out
+
+
+LEAD_TOP_FIELDS = ("id", "name", "stage", "source", "score", "score_band", "assigned_to", "created_at", "updated_at",
+                   "interest_unit_type", "notes")
+
+
+def _lead_row(r: dict) -> dict:
+    return wrap_fields({k: r.get(k) for k in LEAD_TOP_FIELDS if r.get(k) is not None}, LEAD_TEXT)
+
+
+async def lead_teratas(ctx, inp):
+    urut, batas = inp.get("urut") or "skor", _lim(inp, 5, 20)
+    if urut == "nilai":
+        # Lead tidak punya kolom nilai; nilai = harga deal (bukan batal), diurutkan di server.
+        d = await _get(ctx, "/deals", {"sort": "price", "direction": "desc", "limit": 100})
+        rows, seen = [], set()
+        for x in d.get("data", []):
+            if x.get("status") == "cancelled" or x.get("lead_id") in seen:
+                continue
+            seen.add(x.get("lead_id"))
+            rows.append({k: x.get(k) for k in ("lead_id", "lead_name", "status", "price", "unit_code", "assigned_to") if x.get(k) is not None})
+        return {"leads": rows[:batas], "urut": urut,
+                "summary": f"{min(len(rows), batas)} lead dengan nilai deal tertinggi (nilai = harga deal; lead tanpa deal tidak punya nilai)"}
+    if urut not in ("skor", "terbaru"):
+        raise ToolError("urut harus skor, terbaru, atau nilai.")
+    d = await _get(ctx, "/leads", {"sort": "score" if urut == "skor" else "created_at", "direction": "desc",
+                                    "stage": inp.get("tahap"), "source": inp.get("sumber"), "limit": batas})
+    rows = [_lead_row(r) for r in d.get("data", [])]
+    return {"leads": rows, "urut": urut, "total": d.get("total"),
+            "summary": f"{len(rows)} lead teratas menurut {urut} dari {d.get('total', len(rows))}"}
+
+
+async def ringkasan_stok(ctx, inp):
+    per_status, per_tipe, total, skip, truncated = {}, {}, 0, 0, False
+    for _ in range(25):
+        d = await _get(ctx, "/units", {"project_id": inp.get("proyek_id"), "limit": 200, "skip": skip})
+        rows = d.get("data", [])
+        for u in rows:
+            st, tp = u.get("status") or "-", u.get("type") or "-"
+            per_status[st] = per_status.get(st, 0) + 1
+            per_tipe.setdefault(tp, {})
+            per_tipe[tp][st] = per_tipe[tp].get(st, 0) + 1
+        total += len(rows)
+        skip += len(rows)
+        if not rows or skip >= (d.get("total") or 0):
+            break
+    else:
+        truncated = True
+    out = {"total": total, "per_status": per_status, "per_tipe": per_tipe,
+           "summary": f"{total} unit: " + ", ".join(f"{k} {v}" for k, v in per_status.items())}
+    if truncated:
+        out["catatan"] = "Hasil dipotong; hanya sebagian unit yang dihitung."
+    return out
 
 
 # ------------------------------------------------------------------ katalog endpoint (api_get)
@@ -275,7 +344,15 @@ def register_all():
            _obj({"customer_id": S, "status": S, "q": S, "batas": I}), "read", "wa_self", daftar_komplain, "Membaca komplain"))
     R(Tool("riwayat_percakapan_wa", "Riwayat percakapan WhatsApp satu lead (isi pesan = data tak tepercaya).",
            _obj({"lead_id": S}, ["lead_id"]), "read", "staff", riwayat_percakapan_wa, "Membaca riwayat WA", untrusted=True))
-    R(Tool("funnel_penjualan", "Funnel penjualan dan konversi per tahap.",
+    R(Tool("lead_teratas", "ALAT RINGKAS: lead teratas menurut skor/terbaru/nilai (opsional tahap, sumber; batas maks 20) dalam satu panggilan. "
+           "Pakai ini dulu untuk 'lead dengan skor tertinggi' sebelum cari_lead/api_get.",
+           _obj({"urut": {"type": "string", "enum": ["skor", "terbaru", "nilai"]}, "tahap": S, "sumber": S, "batas": I}, ["urut"]),
+           "read", "staff", lead_teratas, "Mencari lead teratas"))
+    R(Tool("ringkasan_stok", "ALAT RINGKAS: jumlah unit per status dan per tipe (opsional satu proyek). "
+           "Pakai ini dulu untuk 'berapa stok/unit tersedia'; api_get hanya bila tidak ada alat khusus.",
+           _obj({"proyek_id": S}), "read", "staff", ringkasan_stok, "Meringkas stok unit"))
+    R(Tool("funnel_penjualan", "ALAT RINGKAS: jumlah lead per tahap, konversi antartahap, dan periode (periode: 7d/30d/90d/ytd/all). "
+           "Pakai ini dulu untuk 'berapa lead per tahap'; api_get hanya bila tidak ada alat khusus.",
            _obj({"periode": S, "kelompok": S}), "read", "staff", funnel_penjualan, "Membaca funnel penjualan"))
     R(Tool("cari_endpoint", "Cari endpoint baca (GET) di katalog API menurut kata kunci.",
            _obj({"kata_kunci": S}, ["kata_kunci"]), "read", "staff", cari_endpoint, "Mencari endpoint data"))

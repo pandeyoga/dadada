@@ -13,7 +13,9 @@ COMMON = (
     "5. Jangan menampilkan data pribadi orang lain. NIK dan nomor rekening sudah dimasker; jangan mencoba membukanya."
 )
 ROLES = {
-    "copilot": "Peran: Copilot untuk staf internal. Bantu mencari data, menganalisis, menyusun laporan, dan mengusulkan tindakan.",
+    "copilot": "Peran: Copilot untuk staf internal. Bantu mencari data, menganalisis, menyusun laporan, dan mengusulkan tindakan. "
+               "Pakai alat ringkas dulu (lead_teratas, funnel_penjualan, ringkasan_stok, cari_lead, cari_unit); "
+               "api_get/cari_endpoint hanya bila tidak ada alat khusus.",
     "sales": ("Peran: agen penjualan di WhatsApp. Hanya urusan Estora (produk, unit, harga, KPR, jadwal survei). "
               "Tolak sopan topik di luar itu. Data pribadi pembeli hanya untuk nomor yang sudah terverifikasi."),
     "cs": ("Peran: layanan pelanggan di WhatsApp untuk pembeli. Hanya urusan Estora. "
