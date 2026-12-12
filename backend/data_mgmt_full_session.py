@@ -13,6 +13,7 @@ from data_mgmt_full_validate import validate_sheet, parsed_values, key_query, ro
 from data_mgmt_full_checks import cross_checks
 from data_mgmt_full_report import build_report_workbook
 import masterplan
+from pymongo.errors import DuplicateKeyError
 
 logger = logging.getLogger("sipro.data_mgmt.full")
 _REPORTS = {}  # sid → laporan validasi (cache; kadaluarsa saat sesi disunting)
@@ -186,8 +187,7 @@ async def commit(org: str, sid: str, actor: str, mode: str, sheets: list, skip_e
             vals = parsed_values(row, types, cols)
             if row["status"] == "update":
                 patch = {c: vals[c] for c in row["changed"] if c in vals}
-                if coll not in ("orgs", "permission_settings"):
-                    patch.pop("org_id", None)
+                patch.pop("org_id", None)
                 q = key_query(kind, key, coll, org)
                 if patch and q:
                     await db[coll].update_one(q, {"$set": patch})
@@ -201,20 +201,25 @@ async def commit(org: str, sid: str, actor: str, mode: str, sheets: list, skip_e
                 else:
                     doc["id"] = key or new_id()
                     keys.add(doc["id"])
-                if coll not in ("orgs", "permission_settings"):
-                    doc["org_id"] = org
+                doc["org_id"] = org
+                if kind != "_id" and await db[coll].find_one(
+                        {"id": doc["id"], "org_id": {"$ne": org}}, {"_id": 1}):
+                    r["skipped"] += 1
+                    continue
                 doc.setdefault("created_at", now_iso())
                 if coll == "leads":
                     await _lead_defaults(doc, org, actor)
-                await db[coll].insert_one(doc)
+                try:
+                    await db[coll].insert_one(doc)
+                except DuplicateKeyError:
+                    r["skipped"] += 1
+                    continue
                 r["inserted"] += 1
         if mode == "replace":
             q = org_filter(coll, org)
             async for d in db[coll].find(q, {"_id": 1, "id": 1, "role": 1}):
                 k = str(d.get("id") or d["_id"])
                 if k in keys:
-                    continue
-                if coll == "users" and (d.get("id") == actor_user.get("id") or d.get("role") == "super_admin"):
                     continue
                 await db[coll].delete_one({"_id": d["_id"]})
                 r["deleted"] += 1

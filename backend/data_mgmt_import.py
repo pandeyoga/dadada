@@ -5,11 +5,12 @@ Alur per baris: coerce tipe → validasi wajib/enum → resolusi rujukan → ten
 pada berkas yang sama tetap terselesaikan (cache ctx) walau dry_run.
 """
 import logging
+import secrets
 
 from db import db
 from core_utils import new_id, now_iso, normalize_phone_e164, normalize_nik
 from security import hash_password
-from data_mgmt_schema import ENTITIES, DEFAULT_IMPORT_PASSWORD, enum_options
+from data_mgmt_schema import ENTITIES, enum_options
 from data_mgmt_coerce import coerce_row
 import masterplan
 import sequences as seq
@@ -92,14 +93,17 @@ async def _block(ctx: Ctx, cluster: dict, code: str) -> dict:
 
 # ------------------------------------------------------------------ handler per entitas
 async def h_users(ctx, v, warn):
+    from rbac import PLATFORM_ROLES
     email = v["email"]
     ex = await ctx.lookup("users", {"email": email}, ("email", email))
+    glob = await db.users.find_one({"email": email}, {"_id": 0, "role": 1})
+    if v["role"] in PLATFORM_ROLES or (glob or {}).get("role") in PLATFORM_ROLES:
+        raise RowError("Akun dan peran Super Admin tidak bisa diatur lewat impor.")
     pw = v.get("password")
-    if not ex and not pw:
-        warn.append(f"Sandi awal bawaan '{DEFAULT_IMPORT_PASSWORD}' dipakai — minta pengguna mengganti.")
+    if not ex:
+        warn.append("Akun dibuat NONAKTIF dengan sandi acak; aktifkan lewat reset sandi di menu Pengguna.")
     doc = _base(ctx, name=v["name"], email=email, role=v["role"], phone=v.get("phone"),
-                is_active=v.get("is_active", True),
-                password_hash=hash_password(pw or DEFAULT_IMPORT_PASSWORD))
+                is_active=False, password_hash=hash_password(secrets.token_urlsafe(24)))
     patch = _pick(v, "name", "role", "phone", "is_active")
     if pw:
         patch["password_hash"] = hash_password(pw)

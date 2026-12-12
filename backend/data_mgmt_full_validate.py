@@ -187,7 +187,7 @@ def _oid(key: str):
 def key_query(kind: str, key: str, coll: str, org: str):
     if kind == "id":
         return {"id": key, **org_filter(coll, org)}
-    return {"_id": {"$in": [_oid(key), key]}}
+    return {"_id": {"$in": [_oid(key), key]}, **org_filter(coll, org)}
 
 
 # ------------------------------------------------------------------ konteks DB
@@ -220,7 +220,7 @@ async def _existing(coll: str, sheet_rows: list, org: str) -> dict:
     for i in range(0, len(ids), 500):
         chunk = ids[i:i + 500]
         oids = [_oid(k) for k in chunk] + chunk
-        q = {"$or": [{"id": {"$in": chunk}, **org_filter(coll, org)}, {"_id": {"$in": oids}}]}
+        q = {"$or": [{"id": {"$in": chunk}, **org_filter(coll, org)}, {"_id": {"$in": oids}, **org_filter(coll, org)}]}
         async for d in db[coll].find(q):
             out[str(d.get("id") or d["_id"])] = d
     return out

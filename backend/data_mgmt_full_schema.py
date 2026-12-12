@@ -11,9 +11,9 @@ from bson import ObjectId
 
 from db import db
 from data_mgmt_purge import GROUPS, KEEP
+from tenant_data import TENANT_EXCLUDED
 
-EXCLUDED = {"file_blobs", "data_backups", "data_import_sessions", "portal_otps", "wa_webhook_events"}
-NO_ORG = {"orgs", "permission_settings"}
+EXCLUDED = set(TENANT_EXCLUDED) | {"file_blobs"}
 TOO_LARGE = "«TERLALU BESAR — tidak diubah»"
 KEEP_MARK = {"$keep": True}
 CELL_MAX = 32000
@@ -50,10 +50,6 @@ DATE_COL_RE = re.compile(r"(_at|_date|^date|_on|deadline|due)$")
 
 
 def org_filter(coll: str, org: str) -> dict:
-    if coll == "orgs":
-        return {"id": org}
-    if coll == "permission_settings":
-        return {}
     return {"org_id": org}
 
 

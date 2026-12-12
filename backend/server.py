@@ -213,6 +213,9 @@ async def lifespan(app: FastAPI):
     if mig["enums"] or mig["denorm"]:
         logger.info("Migrasi data: %s nilai enum dikanonikalisasi, %s field kopi disinkronkan.",
                     len(mig["enums"]), len(mig["denorm"]))
+    import data_mgmt_backup as _bk
+    for org_id in await db.orgs.distinct("id"):
+        await _bk.prune_snapshots(org_id)
     # Fase 26: pastikan CoA setiap org lengkap (mis. akun baru 2-1450 Titipan Pelanggan).
     orgs = await db.orgs.distinct("id") or [ORG_ID]
     for org_id in orgs:

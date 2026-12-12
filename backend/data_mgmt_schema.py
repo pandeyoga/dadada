@@ -6,8 +6,6 @@ bisa diimpor sekali jalan.
 """
 import reference as ref
 
-DEFAULT_IMPORT_PASSWORD = "Sipro#2026"
-
 
 def _f(key, label, type="str", required=False, enum=None, default=None, desc="", example="",
        ref_to=None, width=None):
@@ -19,7 +17,7 @@ def _f(key, label, type="str", required=False, enum=None, default=None, desc="",
 ENTITIES = [
     {
         "key": "users", "sheet": "Pengguna", "collection": "users", "icon": "users",
-        "desc": "Akun staf. Sandi kosong = sandi awal bawaan (wajib diganti pengguna).",
+        "desc": "Akun staf. Akun baru dibuat NONAKTIF dengan sandi acak; aktifkan lewat reset sandi di menu Pengguna. Peran Super Admin tidak bisa diimpor.",
         "key_fields": ["email"],
         "fields": [
             _f("name", "Nama", required=True, example="Budi Santoso"),
@@ -27,7 +25,7 @@ ENTITIES = [
                desc="Kunci unik (login)."),
             _f("role", "Peran", "enum", required=True, enum="user_role", example="sales"),
             _f("phone", "No. HP", "phone", example="08123456789"),
-            _f("password", "Sandi awal", desc="Kosong = " + DEFAULT_IMPORT_PASSWORD,
+            _f("password", "Sandi awal", desc="Diabaikan untuk akun baru: akun dibuat NONAKTIF dengan sandi acak; aktifkan lewat reset sandi di menu Pengguna.",
                example=""),
             _f("is_active", "Aktif", "bool", default=True, example="TRUE"),
         ],

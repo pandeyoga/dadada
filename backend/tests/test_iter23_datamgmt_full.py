@@ -281,13 +281,13 @@ def test_commit_replace_workers_deletes_missing(H):
 # --- 9. Delete-rows + delete session -----------------------------------------
 def test_delete_rows_and_session(H):
     r = requests.get(f"{API}/data-mgmt/full/export.xlsx", headers=H,
-                     params={"collections": "counters"}, timeout=30)
+                     params={"collections": "units"}, timeout=30)
     r = requests.post(f"{API}/data-mgmt/full/sessions", headers=H,
                       files={"file": ("t.xlsx", r.content)}, timeout=30)
     sid = r.json()["id"]
     before = requests.get(f"{API}/data-mgmt/full/sessions/{sid}", headers=H).json()["totals"]["rows"]
     r = requests.post(f"{API}/data-mgmt/full/sessions/{sid}/delete-rows", headers=H,
-                      json={"sheet": "counters", "rows": [3]}, timeout=30)
+                      json={"sheet": "units", "rows": [3]}, timeout=30)
     assert r.status_code == 200
     after = requests.get(f"{API}/data-mgmt/full/sessions/{sid}", headers=H).json()["totals"]["rows"]
     assert after == before - 1

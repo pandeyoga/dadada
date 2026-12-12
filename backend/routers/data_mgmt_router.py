@@ -16,6 +16,7 @@ from data_mgmt_excel import build_workbook, parse_workbook
 from data_mgmt_import import run_import
 from data_mgmt_export import export_rows, master_counts
 import data_mgmt_backup as bk
+import tenant_data as td
 import data_mgmt_purge as pg
 
 router = APIRouter(prefix="/data-mgmt", tags=["data-mgmt"])
@@ -130,7 +131,8 @@ async def download_snapshot(sid: str, user: dict = Depends(require_data_admin)):
         rec, path = await bk.get_snapshot(_org(user), sid)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    return _attachment(path.read_bytes(), rec["filename"], "application/json")
+    safe = td.sanitize_backup(bk.parse_backup(path.read_bytes()))
+    return _attachment(bk.to_bytes(safe), rec["filename"], "application/json")
 
 
 @router.delete("/snapshots/{sid}")

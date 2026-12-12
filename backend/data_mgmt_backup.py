@@ -1,15 +1,16 @@
 """Backup (JSON penuh per organisasi) & restore, plus snapshot tersimpan di server.
 
-Cakupan: semua koleksi ber-`org_id` milik org, dokumen `orgs` org itu, matriks
-`permission_settings` (global), dan `file_blobs` (opsional — bisa besar). Restore membuat
-snapshot pengaman dulu, dan akun admin yang menjalankan restore tidak boleh hilang.
+Cakupan: hanya koleksi tenant ber-`org_id` milik org, dan `file_blobs` (opsional — bisa
+besar). Akun, org, audit, izin, dan koleksi global lain tidak pernah ikut (lihat
+`tenant_data`); rahasia dicabut. Restore menolak arsip org lain dan membuat snapshot
+pengaman dulu.
 """
 import base64
 import json
 import logging
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from bson import ObjectId
@@ -17,6 +18,7 @@ from pymongo.errors import BulkWriteError
 
 from db import db
 from core_utils import new_id, now_iso
+from tenant_data import SECRET_FIELDS, is_tenant_collection, strip_secrets
 
 logger = logging.getLogger("sipro.data_mgmt.backup")
 FORMAT, VERSION = "sipro-backup", 1
@@ -47,10 +49,6 @@ def _clean(doc: dict) -> dict:
 
 
 async def _org_filter(coll: str, org: str, include_files: bool):
-    if coll == "orgs":
-        return {"id": org}
-    if coll == "permission_settings":
-        return {}
     if coll == "file_blobs":
         return {"path": {"$regex": f"/{re.escape(org)}/"}} if include_files else None
     return {"org_id": org}
@@ -58,13 +56,13 @@ async def _org_filter(coll: str, org: str, include_files: bool):
 
 async def dump_org(org: str, actor: str, include_files: bool = False, label: str = "") -> dict:
     names = sorted(n for n in await db.list_collection_names()
-                   if not n.startswith("system.") and n not in SYSTEM_COLLS)
+                   if (is_tenant_collection(n) and n not in SYSTEM_COLLS) or n == "file_blobs")
     data, counts = {}, {}
     for coll in names:
         q = await _org_filter(coll, org, include_files)
         if q is None:
             continue
-        docs = [_clean(d) async for d in db[coll].find(q)]
+        docs = [strip_secrets(coll, _clean(d)) async for d in db[coll].find(q)]
         if docs:
             data[coll] = docs
             counts[coll] = len(docs)
@@ -108,7 +106,25 @@ async def save_snapshot(org: str, actor: str, include_files: bool, label: str,
            "created_by": actor, "created_at": payload["meta"]["created_at"]}
     await db.data_backups.insert_one(dict(rec))
     rec.pop("_id", None)
+    await prune_snapshots(org)
     return rec
+
+
+async def prune_snapshots(org: str) -> int:
+    """Hapus snapshot (berkas + rekaman) yang lebih tua dari BACKUP_RETENTION_DAYS (bawaan 30)."""
+    try:
+        days = int(os.environ.get("BACKUP_RETENTION_DAYS") or 30)
+    except ValueError:
+        days = 30
+    if days <= 0:
+        return 0
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    n = 0
+    async for rec in db.data_backups.find({"org_id": org, "created_at": {"$lt": cutoff}}):
+        (backup_dir(org) / rec["filename"]).unlink(missing_ok=True)
+        await db.data_backups.delete_one({"_id": rec["_id"]})
+        n += 1
+    return n
 
 
 async def list_snapshots(org: str) -> list:
@@ -138,66 +154,112 @@ async def _unique_indexes(coll: str) -> list:
     return [[k for k, _ in ix["key"]] for ix in info.values() if ix.get("unique")]
 
 
-def _merge_key(d: dict, uniques: list):
-    """Kunci upsert: _id → id → indeks unik koleksi yang semua fieldnya ada di dokumen."""
+def _merge_key(coll: str, d: dict, org: str, uniques: list):
+    """Kunci upsert, selalu terikat org: file_blobs → path; _id/id/indeks unik + org_id."""
+    if coll == "file_blobs":
+        return {"path": d["path"]} if d.get("path") else None
+    base = {"org_id": org}
     if "_id" in d:
-        return {"_id": d["_id"]}
+        return {"_id": d["_id"], **base}
     if d.get("id"):
-        return {"id": d["id"]}
+        return {"id": d["id"], **base}
     for fields in uniques:
         if fields and all(f in d for f in fields):
-            return {f: d[f] for f in fields}
+            return {**{f: d[f] for f in fields}, **base}
     return None
+
+
+async def _carry_secrets(coll: str, docs: list, org: str) -> None:
+    """Arsip tak memuat rahasia; salin dari dokumen yang ada (cocok lewat id) agar tak hilang."""
+    fields = SECRET_FIELDS.get(coll)
+    if not fields:
+        return
+    for d in docs:
+        if not d.get("id"):
+            continue
+        ex = await db[coll].find_one({"id": d["id"], "org_id": org})
+        for f in fields:
+            if ex and f in ex and f not in d:
+                d[f] = ex[f]
+
+
+async def _screen(coll: str, docs: list, org: str, rep: dict) -> list:
+    """Lapis per dokumen (R7): org asing ditolak, tanpa org diberi org, id milik org lain dilewati."""
+    ok = []
+    for d in docs:
+        if not isinstance(d, dict):
+            continue
+        d = {k: v for k, v in d.items() if k != "_id"}
+        if coll == "file_blobs":
+            if f"/{org}/" not in str(d.get("path", "")):
+                rep["rejected_org"] += 1
+                continue
+            ok.append(d)
+            continue
+        if "org_id" in d and d["org_id"] != org:
+            rep["rejected_org"] += 1
+            continue
+        d["org_id"] = org
+        if d.get("id") and await db[coll].find_one(
+                {"id": d["id"], "org_id": {"$ne": org}}, {"_id": 1}):
+            rep["skipped_foreign_id"] += 1
+            continue
+        d.pop("password_hash", None)
+        ok.append(d)
+    return ok
+
+
+def _foreign_archive_error(payload: dict, org: str) -> None:
+    src = (payload.get("meta") or {}).get("org_id")
+    if src and src != org:
+        raise ValueError("Arsip ini milik organisasi lain; restore lintas organisasi tidak diizinkan.")
 
 
 async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: dict) -> dict:
     """mode 'replace' = hapus data org pada koleksi yang ada di backup lalu isi ulang;
-    'merge' = upsert per `id` (dokumen lain dibiarkan)."""
+    'merge' = upsert per `id` (dokumen lain dibiarkan). Hanya koleksi tenant milik `org`."""
     if mode not in ("replace", "merge"):
         raise ValueError("Mode restore harus 'replace' atau 'merge'.")
+    _foreign_archive_error(payload, org)  # sebelum snapshot: tidak ada yang ditulis
     src_org = payload["meta"].get("org_id")
     pre = await save_snapshot(org, actor, include_files=True, label="pra-restore", kind="auto")
     report = {}
     for coll, docs in payload["data"].items():
         if coll in SYSTEM_COLLS or not isinstance(docs, list):
             continue
-        deleted = inserted = updated = 0
-        for d in docs:
-            if "org_id" in d:
-                d["org_id"] = org
-            if coll == "orgs" and d.get("id") == src_org:
-                d["id"] = org
+        if not is_tenant_collection(coll) and coll != "file_blobs":
+            report[coll] = {"ignored": True}
+            continue
+        rep = {"deleted": 0, "inserted": 0, "updated": 0, "rejected_org": 0, "skipped_foreign_id": 0}
+        docs = await _screen(coll, docs, org, rep)
+        await _carry_secrets(coll, docs, org)
         if mode == "replace":
             q = await _org_filter(coll, org, include_files=True)
-            deleted = (await db[coll].delete_many(q)).deleted_count if q is not None else 0
+            rep["deleted"] = (await db[coll].delete_many(q)).deleted_count
             if docs:
                 try:
                     await db[coll].insert_many([dict(d) for d in docs], ordered=False)
-                    inserted = len(docs)
+                    rep["inserted"] = len(docs)
                 except BulkWriteError as e:
-                    inserted = int(e.details.get("nInserted", 0))
+                    rep["inserted"] = int(e.details.get("nInserted", 0))
                     report.setdefault("_warnings", []).append(
-                        f"{coll}: {len(docs) - inserted} dokumen ditolak indeks unik.")
+                        f"{coll}: {len(docs) - rep['inserted']} dokumen ditolak indeks unik.")
         else:
             uniques = await _unique_indexes(coll)
             for d in docs:
-                key = _merge_key(d, uniques)
+                key = _merge_key(coll, d, org, uniques)
                 if key is None:
                     await db[coll].insert_one(dict(d))
-                    inserted += 1
+                    rep["inserted"] += 1
                     continue
                 res = await db[coll].replace_one(key, dict(d), upsert=True)
                 if res.upserted_id is not None:
-                    inserted += 1
+                    rep["inserted"] += 1
                 else:
-                    updated += 1
-        report[coll] = {"deleted": deleted, "inserted": inserted, "updated": updated}
-    if actor_user and not await db.users.find_one({"id": actor_user["id"]}):
-        keep = {k: v for k, v in actor_user.items() if k != "_id"}
-        await db.users.insert_one(keep)
-        report["users"] = {**report.get("users", {}), "admin_restored": True}
+                    rep["updated"] += 1
+        report[coll] = rep
     logger.warning("RESTORE %s oleh %s (org %s): %s koleksi", mode, actor, org, len(report))
     return {"mode": mode, "source_org": src_org, "snapshot_before": pre,
             "collections": report,
-            "documents": sum(r["inserted"] + r["updated"] for r in report.values()
+            "documents": sum(r.get("inserted", 0) + r.get("updated", 0) for r in report.values()
                              if isinstance(r, dict))}

@@ -7,6 +7,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from db import db
+from tenant_data import strip_secrets
 from data_mgmt_full_schema import (columns_for, org_filter, to_cell, group_of, GROUP_LABELS,
                                    TOO_LARGE)
 from data_mgmt_excel import _cell_value
@@ -77,7 +78,8 @@ async def build_full_workbook(org: str, collections: list) -> tuple:
     idx_ws.title = INDEX_SHEET
     used, index_rows = {INDEX_SHEET}, []
     for coll in collections:
-        docs = await db[coll].find(org_filter(coll, org)).to_list(None)
+        docs = [strip_secrets(coll, d)
+                for d in await db[coll].find(org_filter(coll, org)).to_list(None)]
         for d in docs:  # _id hanya dipertahankan bila dokumen tak punya id (kunci impor balik)
             if d.get("id"):
                 d.pop("_id", None)

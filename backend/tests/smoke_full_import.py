@@ -19,7 +19,7 @@ assert r.status_code == 200, r.text
 colls = r.json()["collections"]
 print("collections", len(colls), "groups", {c["group"] for c in colls})
 
-r = requests.get(f"{API}/data-mgmt/full/export.xlsx", headers=H, params={"collections": "projects,units,customers,counters"})
+r = requests.get(f"{API}/data-mgmt/full/export.xlsx", headers=H, params={"collections": "projects,units,customers"})
 assert r.status_code == 200, r.text[:300]
 wb = load_workbook(io.BytesIO(r.content))
 print("sheets", wb.sheetnames)
