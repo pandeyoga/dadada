@@ -1,0 +1,161 @@
+"""OTP portal pembeli: identitas per org, kode di-hash (HMAC), percobaan dihitung atomik,
+laju dibatasi. Respons gagal selalu satu kalimat generik (`GENERIC_FAIL`)."""
+import hashlib
+import hmac
+import logging
+import os
+import re
+import secrets
+
+from fastapi import HTTPException
+from pymongo import ReturnDocument
+
+import rate_limit
+import runtime_config as rc
+from core_utils import due_in, new_id, normalize_phone_e164, now_iso
+from db import ORG_ID, db
+from notifications import send_whatsapp
+
+logger = logging.getLogger("portal_otp")
+
+OTP_DIGITS = 6
+STAFF_CODE_DIGITS = 8
+STAFF_CODE_TTL_MIN = 10
+GENERIC_FAIL = "Kode salah atau sudah tidak berlaku."
+
+
+def new_code(digits: int) -> str:
+    return "".join(str(secrets.randbelow(10)) for _ in range(digits))
+
+
+def otp_ttl_minutes() -> int:
+    return rc.env_int("PORTAL_OTP_TTL_MIN", 5)
+
+
+def max_attempts() -> int:
+    return rc.env_int("PORTAL_OTP_MAX_ATTEMPTS", 5)
+
+
+def _pepper() -> bytes:
+    p = os.environ.get("PORTAL_OTP_PEPPER", "")
+    if p:
+        return p.encode()
+    return hashlib.sha256(b"portal-otp:" + (os.environ.get("JWT_SECRET") or "").encode()).digest()
+
+
+def code_hash(portal_user_id: str, code: str) -> str:
+    return hmac.new(_pepper(), f"{portal_user_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def normalize_identifier(ident: str) -> tuple:
+    ident = (ident or "").strip()
+    if "@" in ident:
+        return "email", ident.lower()
+    return "phone", normalize_phone_e164(ident)
+
+
+def identifier_query(kind: str, val: str) -> dict:
+    if kind == "email":
+        return {"email": {"$regex": f"^{re.escape(val)}$", "$options": "i"}}
+    return {kind: val}
+
+
+async def find_portal_user(ident: str, org: str = ORG_ID):
+    """Auto-provision dari customer — atau LEAD pemegang reservasi (booking fee). Per org."""
+    kind, val = normalize_identifier(ident)
+    if not val:
+        return None
+    q = {**identifier_query(kind, val), "org_id": org}
+    pu = await db.portal_users.find_one(q, {"_id": 0})
+    if pu:
+        return pu if pu.get("is_active", True) else None
+    cust = await db.customers.find_one(q, {"_id": 0})
+    lead = None
+    if not cust:
+        lead = await db.leads.find_one(q, {"_id": 0})
+        if not lead or not await db.deals.find_one(
+                {"lead_id": lead["id"], "org_id": org, "status": {"$in": ["reserved", "booked"]}}, {"_id": 1}):
+            return None
+    src = cust or lead
+    email = src.get("email")
+    pu = {"id": new_id(), "org_id": org, "is_active": True,
+          "customer_id": cust["id"] if cust else None, "lead_id": None if cust else lead["id"],
+          "name": src.get("name"), "phone": src.get("phone"),
+          "email": email.lower() if email else email,
+          "created_at": now_iso(), "last_login_at": None}
+    await db.portal_users.insert_one(dict(pu))
+    pu.pop("_id", None)
+    return pu
+
+
+async def issue_otp(pu: dict):
+    now = now_iso()
+    locked = await db.portal_otps.find_one(
+        {"portal_user_id": pu["id"], "attempts": {"$gte": max_attempts()}, "expires_at": {"$gt": now}},
+        {"_id": 1})
+    if locked:
+        return None
+    code = new_code(OTP_DIGITS)
+    await db.portal_otps.update_one(
+        {"portal_user_id": pu["id"]},
+        {"$set": {"portal_user_id": pu["id"], "org_id": pu["org_id"], "code_hash": code_hash(pu["id"], code),
+                  "attempts": 0, "expires_at": due_in(minutes=otp_ttl_minutes()), "created_at": now},
+         "$unset": {"code": ""}},
+        upsert=True)
+    return code
+
+
+async def send_otp(pu: dict, code: str):
+    if not pu.get("phone"):
+        return None
+    tpl = await db.wa_templates.find_one(
+        {"org_id": pu["org_id"], "code": os.environ.get("PORTAL_OTP_TEMPLATE_CODE") or "portal_otp",
+         "status": "approved"}, {"_id": 0})
+    return await send_whatsapp(
+        pu["phone"],
+        f"Kode OTP Portal Estora Anda: {code} (berlaku {otp_ttl_minutes()} menit). Jangan bagikan kode ini.",
+        kind="otp", org_id=pu["org_id"], template=tpl, template_params=[code] if tpl else None)
+
+
+def _too_many(n: int) -> HTTPException:
+    return HTTPException(429, f"Terlalu sering meminta kode. Coba lagi dalam {n} detik.",
+                         headers={"Retry-After": str(n)})
+
+
+def check_request_limits(ip: str, ident_key: str) -> None:
+    n = rate_limit.hit("otp_req_ip", ip, rc.env_int("PORTAL_OTP_IP_MAX", 20), 600)
+    if not n:
+        n = rate_limit.hit("otp_cooldown", ident_key, 1, rc.env_int("PORTAL_OTP_COOLDOWN_S", 60))
+    if not n:
+        n = rate_limit.hit("otp_hourly", ident_key, rc.env_int("PORTAL_OTP_MAX_SENDS_PER_HOUR", 5), 3600)
+    if n:
+        raise _too_many(n)
+
+
+def check_verify_limits(ip: str) -> None:
+    n = rate_limit.hit("otp_verify_ip", ip, rc.env_int("PORTAL_OTP_VERIFY_IP_MAX", 30), 600)
+    if n:
+        raise HTTPException(429, f"Terlalu banyak percobaan. Coba lagi dalam {n} detik.",
+                            headers={"Retry-After": str(n)})
+
+
+async def verify(pu: dict, code: str) -> str:
+    now = now_iso()
+    if rc.master_otp_matches(code):
+        logger.warning("OTP master dipakai untuk portal_user %s", pu["id"])
+        return "master"
+    if len(code) == OTP_DIGITS:
+        rec = await db.portal_otps.find_one_and_update(
+            {"portal_user_id": pu["id"], "attempts": {"$lt": max_attempts()}, "expires_at": {"$gt": now}},
+            {"$inc": {"attempts": 1}}, return_document=ReturnDocument.AFTER)
+        if rec:
+            if hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
+                res = await db.portal_otps.delete_one({"_id": rec["_id"]})
+                if res.deleted_count == 1:
+                    return "otp"
+            raise HTTPException(400, GENERIC_FAIL)
+        if await db.portal_otps.find_one(
+                {"portal_user_id": pu["id"], "attempts": {"$gte": max_attempts()}, "expires_at": {"$gt": now}},
+                {"_id": 1}):
+            raise HTTPException(429, "Terlalu banyak percobaan. Minta kode baru setelah kode ini kedaluwarsa.")
+    raise HTTPException(400, GENERIC_FAIL)

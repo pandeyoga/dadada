@@ -28,6 +28,11 @@ def _extract_token(request: Request):
     return c[0] if c else None
 
 
+def _query_token_allowed(path: str) -> bool:
+    return path.startswith("/api/portal/") and (
+        path.startswith("/api/portal/files/") or path.endswith("/pdf"))
+
+
 def _candidates(request: Request) -> list:
     """Bekal sesi portal — **header dulu**, lalu cookie, lalu parameter `?auth=`.
 
@@ -40,8 +45,9 @@ def _candidates(request: Request) -> list:
     `security.candidate_tokens()`: yang SENGAJA dikirim pemanggil menang atas yang
     dilampirkan peramban otomatis, dan penolakan hanya terjadi bila SEMUA kandidat gagal.
 
-    `?auth=` tetap ada di urutan terakhir karena tautan PDF (`<a>`/`<iframe>`) tidak bisa
-    membawa tajuk — itu jalur sah, bukan celah.
+    `?auth=` hanya diterima di `/api/portal/files/…` dan path portal berakhiran `/pdf`
+    (tautan `<a>`/`<iframe>` tidak bisa membawa tajuk). Di path lain ia diabaikan sehingga
+    token tidak bocor lewat URL API biasa.
     """
     out = []
     header = request.headers.get("Authorization", "")
@@ -49,7 +55,8 @@ def _candidates(request: Request) -> list:
         tok = header[7:].strip()
         if tok:
             out.append(tok)
-    for extra in (request.cookies.get("portal_token"), request.query_params.get("auth")):
+    qt = request.query_params.get("auth") if _query_token_allowed(request.url.path) else None
+    for extra in (request.cookies.get("portal_token"), qt):
         if extra and extra not in out:
             out.append(extra)
     return out

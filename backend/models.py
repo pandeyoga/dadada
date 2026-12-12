@@ -471,12 +471,12 @@ class SlikUpdate(BaseModel):
 
 # ----------------------------- EPIC M1 — Customer Portal -----------------------------
 class PortalOtpRequest(BaseModel):
-    identifier: str  # phone or email
+    identifier: str = Field(min_length=3, max_length=254)  # phone or email
 
 
 class PortalOtpVerify(BaseModel):
-    identifier: str
-    code: str
+    identifier: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=6, max_length=12, pattern=r"^\d+$")
 
 
 class ComplaintCreate(BaseModel):

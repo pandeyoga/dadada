@@ -9,7 +9,7 @@ Nothing here blocks the app: if credentials are absent the simulation path runs 
 the feature is fully functional now; add env vars later to go live.
 """
 import os
-import random
+import secrets
 import asyncio
 import logging
 
@@ -28,11 +28,11 @@ def whatsapp_configured() -> bool:
 
 async def send_whatsapp(to: str, message: str, *, kind: str = "notification",
                         conversation_id: str = None, actor: str = "system", template: dict = None,
-                        template_params: list = None) -> dict:
+                        template_params: list = None, org_id: str = None) -> dict:
     """Kirim teks WA lewat gateway tunggal (`wa_gateway`): live bila kredensial + mode live,
     selain itu simulasi yang TERCATAT (status `simulated`). Gagal = `failed` + alasan."""
     import wa_gateway as gw
-    msg = await gw.send(ORG_ID, to, kind=kind, body=message, conversation_id=conversation_id, actor=actor,
+    msg = await gw.send(org_id or ORG_ID, to, kind=kind, body=message, conversation_id=conversation_id, actor=actor,
                         template=template, template_params=template_params)
     status = msg.get("status")
     provider = "whatsapp_cloud" if msg.get("mode") == "live" else "simulation"
@@ -42,7 +42,7 @@ async def send_whatsapp(to: str, message: str, *, kind: str = "notification",
 
 
 def gen_otp(n: int = 6) -> str:
-    return "".join(str(random.randint(0, 9)) for _ in range(n))
+    return "".join(str(secrets.randbelow(10)) for _ in range(n))
 
 
 # ----------------------------- E-sign -----------------------------

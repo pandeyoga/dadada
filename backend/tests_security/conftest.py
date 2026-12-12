@@ -77,5 +77,31 @@ def prod(monkeypatch):
 
 @pytest_asyncio.fixture(autouse=True)
 async def _bersih(client):
+    import rate_limit
     client.cookies.clear()
+    rate_limit.reset_all()
     yield
+    rate_limit.reset_all()
+
+
+@pytest.fixture
+def codes(monkeypatch):
+    import portal_otp
+    c = {6: "".join(str(secrets.randbelow(10)) for _ in range(6)),
+         8: "".join(str(secrets.randbelow(10)) for _ in range(8))}
+    monkeypatch.setattr(portal_otp, "new_code", lambda digits: c[digits])
+    return c
+
+
+@pytest_asyncio.fixture
+async def make_customer(client):
+    from db import db, ORG_ID
+    from core_utils import new_id, now_iso
+
+    async def _make(org=ORG_ID, phone=True, email=None):
+        doc = {"id": new_id(), "org_id": org, "name": "Pembeli Uji " + secrets.token_hex(2),
+               "phone": ("+62812" + "".join(str(secrets.randbelow(10)) for _ in range(8))) if phone else None,
+               "email": email, "created_at": now_iso()}
+        await db.customers.insert_one(dict(doc))
+        return doc
+    return _make

@@ -2,8 +2,7 @@
 unit/payment/progress/documents + complaint channel with SLA.
 
 Auth is via portal JWT (type='portal'); staff tokens are rejected. OTP is sent
-via the WhatsApp provider (simulation reveals the code in dev). A master OTP
-(PORTAL_MASTER_OTP, hanya bila diizinkan runtime_config) is accepted for deterministic testing.
+via the WhatsApp provider (simulation reveals the code only when demo shortcuts are allowed).
 """
 import io
 
@@ -19,7 +18,7 @@ import p28_utils as p28
 import payment_intake as intake
 import reference as ref
 import storage
-from core_utils import new_id, now_iso, serialize_doc, due_in, normalize_phone_e164
+from core_utils import now_iso, serialize_doc
 from engine import build_s_curve, create_notification
 from pdf_utils import build_document_pdf
 import booking_fee as bf
@@ -27,7 +26,8 @@ from portal_security import create_portal_token, get_portal_user
 import portal_scope as scope
 import complaint_intake as ci
 from complaint_intake import buyer_customer as _customer, buyer_deals as _deals
-from notifications import send_whatsapp, gen_otp
+import portal_otp as po
+from notifications import send_whatsapp
 import handover_engine as he
 import warranty_engine as we
 from models import PortalOtpRequest, PortalOtpVerify, ComplaintCreate
@@ -40,37 +40,6 @@ router = APIRouter(prefix="/portal", tags=["portal"])
 
 
 # ----------------------------- helpers -----------------------------
-def _norm(ident: str):
-    ident = (ident or "").strip()
-    if "@" in ident:
-        return "email", ident.lower()
-    return "phone", normalize_phone_e164(ident)
-
-
-async def _find_portal_user(ident: str):
-    """Auto-provision dari customer — atau LEAD pemegang reservasi (booking fee, Fase 69B)."""
-    kind, val = _norm(ident)
-    pu = await db.portal_users.find_one({kind: val}, {"_id": 0})
-    if pu:
-        return pu
-    cust = await db.customers.find_one({kind: val}, {"_id": 0})
-    lead = None
-    if not cust:
-        lead = await db.leads.find_one({kind: val}, {"_id": 0})
-        if not lead or not await db.deals.find_one(
-                {"lead_id": lead["id"], "status": {"$in": ["reserved", "booked"]}}, {"_id": 1}):
-            return None
-    src = cust or lead
-    ts = now_iso()
-    pu = {"id": new_id(), "org_id": src.get("org_id", ORG_ID), "is_active": True,
-          "customer_id": cust["id"] if cust else None, "lead_id": None if cust else lead["id"],
-          "name": src.get("name"), "phone": src.get("phone"), "email": src.get("email"),
-          "created_at": ts, "last_login_at": None}
-    await db.portal_users.insert_one(dict(pu))
-    pu.pop("_id", None)
-    return pu
-
-
 def _payment_summary(inv: dict) -> dict:
     if not inv:
         return {"total": 0, "paid": 0, "outstanding": 0, "next_due": None, "next_amount": 0}
@@ -90,26 +59,23 @@ def _payment_summary(inv: dict) -> dict:
 
 # ----------------------------- auth -----------------------------
 @router.post("/auth/request-otp")
-async def request_otp(payload: PortalOtpRequest):
-    pu = await _find_portal_user(payload.identifier)
-    if not pu:
-        raise HTTPException(status_code=404, detail="Data pembeli tidak ditemukan untuk kontak tersebut.")
-    code = gen_otp()
-    await db.portal_otps.update_one(
-        {"portal_user_id": pu["id"]},
-        {"$set": {"portal_user_id": pu["id"], "code": code, "attempts": 0,
-                  "expires_at": due_in(minutes=10), "created_at": now_iso()}},
-        upsert=True,
-    )
-    to = pu.get("phone") or pu.get("email")
-    channel = "whatsapp" if pu.get("phone") else "email"
-    res = await send_whatsapp(to, f"Kode OTP Portal Estora Anda: {code} (berlaku 10 menit). Jangan bagikan kode ini.")
-    simulated = res.get("provider") == "simulation"
-    return {
-        "sent": True, "channel": channel, "masked": _mask(to),
-        "dev_code": code if simulated else None,
-        "message": "OTP dikirim." + (" Mode simulasi: kode ditampilkan untuk pengujian." if simulated else ""),
-    }
+async def request_otp(payload: PortalOtpRequest, request: Request):
+    ip = request.client.host if request.client else "unknown"
+    kind, val = po.normalize_identifier(payload.identifier)
+    po.check_request_limits(ip, f"{kind}:{val}")
+    pu = await po.find_portal_user(payload.identifier)
+    code, res = None, None
+    if pu and pu.get("phone"):
+        code = await po.issue_otp(pu)
+        if code:
+            res = await po.send_otp(pu, code)
+    show = bool(code and res and res.get("provider") == "simulation" and rc.demo_shortcuts_allowed())
+    msg = ("Bila kontak terdaftar, kode OTP dikirim lewat WhatsApp (berlaku 5 menit). "
+           "Belum menerima? Minta kode masuk ke staf kami.")
+    if show:
+        msg += " Mode simulasi: kode ditampilkan untuk pengujian."
+    return {"sent": True, "channel": "whatsapp", "masked": _mask(val),
+            "dev_code": code if show else None, "message": msg}
 
 
 def _mask(s: str) -> str:
@@ -122,19 +88,14 @@ def _mask(s: str) -> str:
 
 
 @router.post("/auth/verify-otp")
-async def verify_otp(payload: PortalOtpVerify):
-    pu = await _find_portal_user(payload.identifier)
+async def verify_otp(payload: PortalOtpVerify, request: Request):
+    po.check_verify_limits(request.client.host if request.client else "unknown")
+    pu = await po.find_portal_user(payload.identifier)
     if not pu:
-        raise HTTPException(status_code=404, detail="Data pembeli tidak ditemukan.")
-    code = (payload.code or "").strip()
-    if not rc.master_otp_matches(code):
-        rec = await db.portal_otps.find_one({"portal_user_id": pu["id"]}, {"_id": 0})
-        if not rec or rec.get("code") != code:
-            raise HTTPException(status_code=400, detail="Kode OTP salah.")
-        if rec.get("expires_at") and rec["expires_at"] < now_iso():
-            raise HTTPException(status_code=400, detail="Kode OTP kedaluwarsa. Minta kode baru.")
-    await db.portal_otps.delete_one({"portal_user_id": pu["id"]})
-    await db.portal_users.update_one({"id": pu["id"]}, {"$set": {"last_login_at": now_iso()}})
+        raise HTTPException(status_code=400, detail=po.GENERIC_FAIL)
+    await po.verify(pu, (payload.code or "").strip())
+    await db.portal_users.update_one({"id": pu["id"], "org_id": pu["org_id"]},
+                                     {"$set": {"last_login_at": now_iso()}})
     token = create_portal_token(pu)
     return {"token": token, "profile": {"name": pu.get("name"), "customer_id": pu.get("customer_id"),
                                          "phone": pu.get("phone"), "email": pu.get("email")}}
