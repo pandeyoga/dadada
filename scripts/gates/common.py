@@ -1,4 +1,5 @@
 """Kerangka bersama gerbang statis AST."""
+
 from __future__ import annotations
 
 import ast
@@ -73,7 +74,7 @@ PARSE_ERRORS: list[tuple[Path, int]] = []
 
 
 def parse(p: Path) -> ast.Module:
-    """Parse berkas; bila gagal, catat di PARSE_ERRORS dan kembalikan modul kosong (gerbang lain tetap jalan)."""
+    """Parse berkas; bila gagal, catat di PARSE_ERRORS dan kembalikan modul kosong."""
     try:
         return ast.parse(Path(p).read_text(encoding="utf-8"), filename=str(p))
     except (SyntaxError, UnicodeDecodeError, ValueError) as e:
@@ -120,7 +121,7 @@ def is_pkg_file(p: Path) -> bool:
 
 
 def import_aliases(tree: ast.Module) -> dict[str, str]:
-    """Nama lokal -> nama dotted asal, dari semua impor: `import os as o` -> o:os; `from os import getenv as g` -> g:os.getenv."""
+    """Nama lokal -> nama dotted asal, dari semua impor (`import os as o` -> o:os)."""
     out: dict[str, str] = {}
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):

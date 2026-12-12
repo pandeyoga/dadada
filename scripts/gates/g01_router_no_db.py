@@ -1,10 +1,21 @@
 """G1: router tidak menyentuh db. Legacy = ratchet; estate/api = blocking."""
+
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
-from scripts.gates.common import GateResult, Violation, imports, module_name, parse, py_files, rel, top, is_pkg_file
+from scripts.gates.common import (
+    GateResult,
+    Violation,
+    imports,
+    is_pkg_file,
+    module_name,
+    parse,
+    py_files,
+    rel,
+    top,
+)
 
 GATE = "G1"
 DB_TOPS = {"db", "pymongo"}
@@ -19,7 +30,9 @@ def _db_uses(tree: ast.Module) -> list[int]:
     return [
         n.lineno
         for n in ast.walk(tree)
-        if isinstance(n, (ast.Attribute, ast.Subscript)) and isinstance(n.value, ast.Name) and n.value.id == "db"
+        if isinstance(n, (ast.Attribute, ast.Subscript))
+        and isinstance(n.value, ast.Name)
+        and n.value.id == "db"
     ]
 
 

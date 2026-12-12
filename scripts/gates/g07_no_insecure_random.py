@@ -1,4 +1,5 @@
 """G7: modul random dilarang. Kode baru = blocking; legacy = ratchet."""
+
 from __future__ import annotations
 
 import ast

@@ -1,11 +1,22 @@
 """G19: adapter estate hanya menyentuh modul dan koleksi yang ada di ALLOWLIST."""
+
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
 from scripts.gates.common import (
-    STDLIB, THIRD_PARTY_PLATFORM, GateResult, Violation, imports, is_pkg_file, module_name, parse, py_files, rel, top,
+    STDLIB,
+    THIRD_PARTY_PLATFORM,
+    GateResult,
+    Violation,
+    imports,
+    is_pkg_file,
+    module_name,
+    parse,
+    py_files,
+    rel,
+    top,
 )
 
 GATE = "G19"
@@ -35,13 +46,20 @@ def _collection_uses(tree: ast.Module) -> list[tuple[str | None, int]]:
             out.append((n.attr, n.lineno))
         elif isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "db":
             s = n.slice
-            out.append((s.value if isinstance(s, ast.Constant) and isinstance(s.value, str) else None, n.lineno))
+            out.append(
+                (s.value if isinstance(s, ast.Constant) and isinstance(s.value, str) else None, n.lineno)
+            )
         elif (
-            isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get_collection"
-            and isinstance(n.func.value, ast.Name) and n.func.value.id == "db"
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "get_collection"
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == "db"
         ):
             a = n.args[0] if n.args else None
-            out.append((a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else None, n.lineno))
+            out.append(
+                (a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else None, n.lineno)
+            )
     return out
 
 

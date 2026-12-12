@@ -1,18 +1,35 @@
 """G11: higiene waktu (tanpa utcnow/today/now naif) dan uang (tanpa round/float di jalur uang)."""
+
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
-from scripts.gates.common import GateResult, Violation, import_aliases, legacy_py, new_py, parse, rel, resolve_dotted
+from scripts.gates.common import (
+    GateResult,
+    Violation,
+    import_aliases,
+    legacy_py,
+    new_py,
+    parse,
+    rel,
+    resolve_dotted,
+)
 
 GATE = "G11"
-MONEY_PATHS = ("backend/estate/billing/", "backend/estate/payments/", "backend/estate/ledger/", "backend/platform_data/money.py")
+MONEY_PATHS = (
+    "backend/estate/billing/",
+    "backend/estate/payments/",
+    "backend/estate/ledger/",
+    "backend/platform_data/money.py",
+)
 
 
 def _is_dt(v: ast.expr, aliases: dict[str, str]) -> bool:
     d = resolve_dotted(v, aliases)
-    return d in ("datetime.datetime", "datetime.date") or (isinstance(v, ast.Name) and v.id in ("date", "datetime") and v.id not in aliases)
+    return d in ("datetime.datetime", "datetime.date") or (
+        isinstance(v, ast.Name) and v.id in ("date", "datetime") and v.id not in aliases
+    )
 
 
 def _naive_now(n: ast.Call) -> bool:
@@ -31,7 +48,7 @@ def _is_dt_literal(v: ast.expr) -> bool:
 
 
 def time_uses(tree: ast.Module, legacy: bool = False) -> list[int]:
-    """legacy=True memakai pencocok sempit (nama literal, tanpa alias/None-tz) demi kontinuitas baseline ratchet."""
+    """legacy=True memakai pencocok sempit (nama literal, tanpa alias/None-tz) demi baseline ratchet."""
     aliases = import_aliases(tree)
     is_dt = (lambda v, _a: _is_dt_literal(v)) if legacy else _is_dt
     now_ok = (lambda n: not n.args and not n.keywords) if legacy else _naive_now
@@ -56,7 +73,9 @@ def money_uses(tree: ast.Module) -> list[tuple[int, str]]:
             out.append((n.lineno, "round() dilarang di jalur uang; pakai money.*"))
         elif isinstance(n, ast.ClassDef):
             for s in n.body:
-                if isinstance(s, ast.AnnAssign) and any(isinstance(x, ast.Name) and x.id == "float" for x in ast.walk(s.annotation)):
+                if isinstance(s, ast.AnnAssign) and any(
+                    isinstance(x, ast.Name) and x.id == "float" for x in ast.walk(s.annotation)
+                ):
                     out.append((s.lineno, "anotasi float dilarang di jalur uang; pakai int rupiah"))
     return out
 

@@ -43,3 +43,18 @@ cd backend && python -m pytest tests_ai -q
 
 `AI_TEST_DB` (opsional, default `estora_ai_test`) memilih nama DB uji, berguna bila beberapa proses uji berbagi satu mongod.
 
+
+## MongoDB replica set untuk tests_estate
+
+`tests_estate` memakai transaksi, jadi wajib MongoDB replica set (suite berhenti dengan kode 3 bila tidak).
+Dev: mongod kedua dengan `--replSet`, lalu inisiasi sekali (idempoten):
+```
+D=<scratchpad>
+mongod --replSet rs0 --port 27018 --dbpath $D/mongo-rs --bind_ip 127.0.0.1 \
+  --setParameter enableTestCommands=1 --fork --logpath $D/mongod-rs.log
+python3 scripts/dev/mongo_rs_init.py --host 127.0.0.1:27018
+export RS_URL="mongodb://127.0.0.1:27018/?replicaSet=rs0"
+cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q
+```
+`enableTestCommands=1` dibutuhkan uji failpoint server-side (`configureFailPoint failCommand`).
+`ESTATE_TEST_DB` (opsional) menetapkan nama DB uji; bawaannya acak (`pd_test_<hex>`) dan dihapus di akhir sesi.

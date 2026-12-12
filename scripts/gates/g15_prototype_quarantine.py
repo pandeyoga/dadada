@@ -1,4 +1,5 @@
-"""G15: karantina prototipe. Hitungan useProto( per berkas = ratchet; services/live/ tidak boleh menyentuh store/demo."""
+"""G15: karantina prototipe. Hitungan useProto( per berkas = ratchet; live/ tak boleh pakai store/demo."""
+
 from __future__ import annotations
 
 import re
@@ -26,7 +27,12 @@ def _bad_spec(spec: str) -> bool:
     parts = [s for s in spec.split("/") if s not in ("", ".", "..")]
     if not parts:
         return False
-    return Path(parts[-1]).stem in BAD_BASENAMES or "services/demo" in spec or parts[0] == "demo" or "/demo/" in spec
+    return (
+        Path(parts[-1]).stem in BAD_BASENAMES
+        or "services/demo" in spec
+        or parts[0] == "demo"
+        or "/demo/" in spec
+    )
 
 
 def check(root: Path) -> GateResult:
@@ -44,7 +50,11 @@ def check(root: Path) -> GateResult:
             continue
         text = p.read_text(encoding="utf-8", errors="replace")
         for m in re.finditer(r"\buseProto\(", text):
-            res.blocking.append(Violation(GATE, r, text.count("\n", 0, m.start()) + 1, "services/live dilarang memakai useProto"))
+            res.blocking.append(
+                Violation(
+                    GATE, r, text.count("\n", 0, m.start()) + 1, "services/live dilarang memakai useProto"
+                )
+            )
         for m in IMPORT_RE.finditer(text):
             spec = next(g for g in m.groups() if g)
             if _bad_spec(spec):

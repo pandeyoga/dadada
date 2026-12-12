@@ -1,9 +1,10 @@
 """Ratchet: angka pelanggaran legacy hanya boleh turun."""
+
 from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ENV_REASON = "RATCHET_ALLOW_INCREASE"
@@ -36,7 +37,7 @@ def load(path: Path) -> dict:
 def write(path: Path, log_path: Path, current: dict, allow_reason: str | None) -> None:
     baseline = load(path)
     lines: list[str] = []
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(UTC).date().isoformat()
     denied: list[str] = []
     for gate, cur in current.items():
         if gate not in baseline:

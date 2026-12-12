@@ -1,0 +1,64 @@
+"""Kerangka uji estate: in-process ke MongoDB replica set. Env diset SEBELUM `db`/`server` diimpor."""
+
+import os
+import secrets
+import sys
+import tempfile
+from pathlib import Path
+
+DB_NAME = os.environ.get("ESTATE_TEST_DB") or f"pd_test_{secrets.token_hex(4)}"
+if not os.environ.get("MONGO_URL"):
+    raise SystemExit(
+        "MONGO_URL wajib (replica set). Jalankan scripts/dev/mongo_rs_init.py lalu "
+        "set MONGO_URL ke replica set itu (lihat backend/tests_ai/README.md)."
+    )
+os.environ["DB_NAME"] = DB_NAME
+for _k in ("JWT_SECRET", "SUPERADMIN_PASSWORD", "DEMO_USER_PASSWORD", "PORTAL_OTP_PEPPER"):
+    os.environ[_k] = secrets.token_urlsafe(32)
+os.environ["SEED_DEMO_USERS"] = "true"
+os.environ["AI_WORKER"] = "off"
+os.environ["STORAGE_PROVIDER"] = "mongo"
+os.environ["BACKUP_DIR"] = tempfile.mkdtemp()
+os.environ["PD_TEST_FAILPOINTS"] = "1"
+for _k in list(os.environ):
+    if _k in (
+        "ENV",
+        "DEMO_MODE",
+        "PORTAL_MASTER_OTP",
+        "ANTHROPIC_API_KEY",
+        "EMERGENT_LLM_KEY",
+    ) or _k.startswith("WHATSAPP_"):
+        del os.environ[_k]
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pymongo  # noqa: E402
+import pytest  # noqa: E402
+import pytest_asyncio  # noqa: E402
+
+
+def pytest_sessionstart(session):
+    c = pymongo.MongoClient(os.environ["MONGO_URL"], serverSelectionTimeoutMS=3000)
+    try:
+        hello = c.admin.command("hello")
+    except pymongo.errors.PyMongoError as exc:
+        pytest.exit(f"tests_estate: MongoDB tidak terjangkau ({type(exc).__name__}).", returncode=3)
+    finally:
+        c.close()
+    if not hello.get("setName"):
+        pytest.exit(
+            "tests_estate butuh MongoDB replica set — jalankan scripts/dev/mongo_rs_init.py "
+            "(lihat backend/tests_ai/README.md)",
+            returncode=3,
+        )
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def _pd_session():
+    from platform_data import tx
+
+    await tx.detect()
+    yield
+    from db import client as mongo
+
+    await mongo.drop_database(DB_NAME)

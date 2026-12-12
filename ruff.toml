@@ -1,0 +1,24 @@
+target-version = "py311"
+line-length = 110
+# Hanya kode baru (R23). Hook pre-commit juga memfilter `files:` ke direktori yang sama.
+include = [
+    "backend/platform_data/**/*.py",
+    "backend/estate/**/*.py",
+    "backend/tests_estate/**/*.py",
+    "backend/tests_estate_standalone/**/*.py",
+    "scripts/gates/**/*.py",
+    "scripts/dev/**/*.py",
+]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body", "fastapi.Path"]
+
+[lint.per-file-ignores]
+"scripts/gates/**" = ["S603", "S607"]
+"scripts/dev/**" = ["S603", "S607"]
+"backend/tests_estate/**" = ["S603", "S607"]
+"backend/tests_estate_standalone/**" = ["S603", "S607"]

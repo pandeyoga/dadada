@@ -1,4 +1,5 @@
 """G14: batas ukuran berkas, lewat scripts/validate_compliance.py (akar via COMPLIANCE_ROOT)."""
+
 from __future__ import annotations
 
 import os
@@ -17,5 +18,7 @@ def check(root: Path) -> GateResult:
     env = {**os.environ, "COMPLIANCE_ROOT": str(Path(root).resolve())}
     proc = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
-        res.blocking.append(Violation(GATE, "scripts/validate_compliance.py", 0, proc.stdout.strip() or proc.stderr.strip()))
+        res.blocking.append(
+            Violation(GATE, "scripts/validate_compliance.py", 0, proc.stdout.strip() or proc.stderr.strip())
+        )
     return res

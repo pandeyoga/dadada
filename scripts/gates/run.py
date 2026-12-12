@@ -1,4 +1,5 @@
-"""Penjalan gerbang statis: python3 scripts/gates/run.py [--only G1,G2] [--files P ...] [--write-baseline] [--root DIR]."""
+"""Penjalan gerbang statis: python3 scripts/gates/run.py [--only G1,G2] [--files P ...] [--root DIR]."""
+
 from __future__ import annotations
 
 import argparse
@@ -9,15 +10,32 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from scripts.gates import common  # noqa: E402
 from scripts.gates import (  # noqa: E402
-    g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g06_secret_defaults, g07_no_insecure_random,
-    g08_no_raw_body_set, g11_time_money_hygiene, g14_file_size, g15_prototype_quarantine, g19_adapter_allowlist, ratchet,
+    common,  # noqa: E402
+    g01_router_no_db,
+    g02_estate_boundary,
+    g03_legacy_touch_estate,
+    g06_secret_defaults,
+    g07_no_insecure_random,
+    g08_no_raw_body_set,
+    g11_time_money_hygiene,
+    g14_file_size,
+    g15_prototype_quarantine,
+    g19_adapter_allowlist,
+    ratchet,
 )
 
 GATES = [
-    g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g06_secret_defaults, g07_no_insecure_random,
-    g08_no_raw_body_set, g11_time_money_hygiene, g14_file_size, g15_prototype_quarantine, g19_adapter_allowlist,
+    g01_router_no_db,
+    g02_estate_boundary,
+    g03_legacy_touch_estate,
+    g06_secret_defaults,
+    g07_no_insecure_random,
+    g08_no_raw_body_set,
+    g11_time_money_hygiene,
+    g14_file_size,
+    g15_prototype_quarantine,
+    g19_adapter_allowlist,
 ]
 
 

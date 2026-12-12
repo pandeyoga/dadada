@@ -1,11 +1,22 @@
 """G2: batas impor estate dan platform_data."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
 from scripts.gates.common import (
-    STDLIB, THIRD_PARTY_ESTATE, THIRD_PARTY_PLATFORM, GateResult, Violation,
-    imports, is_pkg_file, module_name, parse, py_files, rel, top,
+    STDLIB,
+    THIRD_PARTY_ESTATE,
+    THIRD_PARTY_PLATFORM,
+    GateResult,
+    Violation,
+    imports,
+    is_pkg_file,
+    module_name,
+    parse,
+    py_files,
+    rel,
+    top,
 )
 
 GATE = "G2"

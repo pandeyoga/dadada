@@ -14,5 +14,8 @@ def test_g15_live_clean_and_absent_dir(tree):
     assert g15_prototype_quarantine.check(tree.root).blocking == []
     tree("frontend/src/prototype/services/live/ok.js", "import { api } from '../api';\n")
     assert g15_prototype_quarantine.check(tree.root).blocking == []
-    tree("frontend/src/prototype/services/live/bad.js", "const f = require('../fixtures');\nimport x from '../demo/seed';\n")
+    tree(
+        "frontend/src/prototype/services/live/bad.js",
+        "const f = require('../fixtures');\nimport x from '../demo/seed';\n",
+    )
     assert len(g15_prototype_quarantine.check(tree.root).blocking) == 2

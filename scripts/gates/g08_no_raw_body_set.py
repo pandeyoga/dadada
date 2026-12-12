@@ -1,4 +1,5 @@
 """G8: body mentah tidak boleh masuk ke Mongo. Estate/api = blocking; legacy = ratchet."""
+
 from __future__ import annotations
 
 import ast
@@ -11,7 +12,14 @@ VERBS = {"get", "post", "put", "patch", "delete"}
 DEP_CALLS = {"Depends", "Query", "Header", "Path", "Cookie"}
 DUMPS = {"dict", "model_dump"}
 WRITES = {
-    "insert", "patch", "insert_one", "insert_many", "update_one", "update_many", "replace_one", "find_one_and_update",
+    "insert",
+    "patch",
+    "insert_one",
+    "insert_many",
+    "update_one",
+    "update_many",
+    "replace_one",
+    "find_one_and_update",
 }
 
 
@@ -53,7 +61,7 @@ def _body_params(fn) -> set[str]:
     a = fn.args
     pos = [*a.posonlyargs, *a.args]
     defaults = [None] * (len(pos) - len(a.defaults)) + list(a.defaults)
-    pairs = list(zip(pos, defaults)) + list(zip(a.kwonlyargs, a.kw_defaults))
+    pairs = list(zip(pos, defaults, strict=False)) + list(zip(a.kwonlyargs, a.kw_defaults, strict=False))
     out = set()
     for arg, d in pairs:
         if isinstance(d, ast.Call) and getattr(d.func, "id", getattr(d.func, "attr", "")) in DEP_CALLS:
@@ -95,7 +103,7 @@ def _tainted(e: ast.expr, params: set[str]) -> bool:
     if _dump_of(e, params):
         return True
     if isinstance(e, ast.Dict):
-        return any(k is None and _tainted(v, params) for k, v in zip(e.keys, e.values))
+        return any(k is None and _tainted(v, params) for k, v in zip(e.keys, e.values, strict=False))
     return False
 
 
@@ -107,10 +115,14 @@ def legacy_count(tree: ast.Module) -> int:
             if isinstance(c, ast.Dict):
                 n += sum(
                     1
-                    for k, v in zip(c.keys, c.values)
+                    for k, v in zip(c.keys, c.values, strict=False)
                     if isinstance(k, ast.Constant) and k.value == "$set" and _tainted(v, params)
                 )
-            elif isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("insert_one", "insert_many"):
+            elif (
+                isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Attribute)
+                and c.func.attr in ("insert_one", "insert_many")
+            ):
                 n += sum(1 for arg in c.args if _tainted(arg, params))
     return n
 
