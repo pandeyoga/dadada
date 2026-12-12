@@ -234,3 +234,39 @@ async def test_pause_turn_does_not_count_toward_limit(login):
         assert ev[-1]["type"] == "done"
     finally:
         await _set_rounds(6)
+
+
+async def test_limit_note_not_carried_after_failed_final_call(login):
+    from ai.client import ClaudeError
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    await _set_rounds(2)
+    try:
+        set_override(FakeClaude(_tool_loop(2)[:2] + [ClaudeError("overloaded")]))
+        conv, ev = await _run(ctx)
+        assert ev[-1]["type"] == "error"
+        nxt = FakeClaude([{"content": [{"type": "text", "text": "jawab"}]}])
+        set_override(nxt)
+        [e async for e in agent.run_turn(ctx, conv["id"], [{"type": "text", "text": "ulang"}])]
+        sent = nxt.calls[0]["messages"]
+        assert not any(b.get("type") == "text" and LIMIT_NOTE_START in b["text"] for m in sent for b in m["content"])
+        assert sent[-1]["content"][-1]["text"] == "ulang"
+        assert sent[-2]["role"] == "user" and sent[-2]["content"][0]["type"] == "tool_result"
+        assert sent[-2]["content"][0]["tool_use_id"] == "toolu_2"
+    finally:
+        await _set_rounds(6)
+
+
+async def test_final_call_happens_at_max_setting_with_continuation(login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    await _set_rounds(12)
+    try:
+        script = [{"content": [{"type": "text", "text": "pot"}], "stop_reason": "max_tokens"}]
+        script += [{"content": [_tu(i, "cari_unit")], "stop_reason": "tool_use"} for i in range(1, 13)]
+        script += [{"content": [{"type": "text", "text": "akhir"}]}]
+        fake = FakeClaude(script)
+        set_override(fake)
+        _, ev = await _run(ctx)
+        assert fake.calls[-1]["tool_choice"] == {"type": "none"}
+        assert ev[-1]["type"] == "done" and not any(e["type"] == "error" for e in ev)
+    finally:
+        await _set_rounds(6)

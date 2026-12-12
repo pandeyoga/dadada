@@ -116,8 +116,11 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
     max_tool_rounds = s["copilot_max_tool_rounds"] if ctx.channel == "web" else None
     tool_rounds = 0
 
-    for _round in range(MAX_ROUNDS + (1 if max_tool_rounds else 0)):
-        final = max_tool_rounds is not None and tool_rounds >= max_tool_rounds
+    # Turn web: batas iterasi = putaran alat + 1 panggilan akhir + sisa untuk pause_turn/"Lanjutkan." (tidak dihitung);
+    # iterasi terakhir selalu panggilan akhir tanpa alat, jadi jawaban akhir pasti terjadi.
+    n_iter = (max_tool_rounds + 1 + 6) if max_tool_rounds else MAX_ROUNDS
+    for _round in range(n_iter):
+        final = max_tool_rounds is not None and (tool_rounds >= max_tool_rounds or _round == n_iter - 1)
         if _round and await _budget_stopped(ctx):
             msg = "Saya berhenti karena anggaran AI bulan ini habis."
             sm = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
@@ -229,6 +232,11 @@ async def run_turn(ctx: ToolContext, conv_id: str, user_content: list, attachmen
         await conversations.append(conv_id, {"role": "user", "content": results, **extra})
         messages.append({"role": "user", "content": results})
 
+    if max_tool_rounds:  # turn web: tidak pernah berakhir galat setelah jawaban sebagian
+        m = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": LIMIT_STOP_MSG}]})
+        yield {"type": "text_delta", "text": LIMIT_STOP_MSG}
+        yield {"type": "done", "message_id": m["id"], "usage": await _finish_usage(org, usage_total, m["id"]), "stop": "ok"}
+        return
     msg = "Saya berhenti karena terlalu banyak langkah. Mohon persempit permintaan Anda."
     m = await conversations.append(conv_id, {"role": "assistant", "content": [{"type": "text", "text": msg}]})
     await _save_partial(org, usage_total, m["id"])

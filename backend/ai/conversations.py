@@ -66,6 +66,8 @@ def _blocks(m: dict) -> list:
 
 def _starts_clean(m: dict) -> bool:
     """Giliran pengguna sungguhan (bukan pesan yang hanya berisi tool_result)."""
+    if m.get("limit_note"):  # pesan hasil alat + catatan batas langkah: bukan awal giliran pengguna
+        return False
     return m["role"] == "user" and any(b.get("type") != "tool_result" for b in _blocks(m))
 
 
@@ -153,6 +155,13 @@ def _strip_old_turn(content: list) -> list:
     return out or [{"type": "text", "text": "(tanpa teks)"}]
 
 
+def _drop_limit_note(m: dict) -> dict:
+    """Catatan batas langkah hanya berlaku untuk giliran yang menghasilkannya; jangan terbawa ke pertanyaan berikutnya."""
+    if not m.get("limit_note"):
+        return m
+    return {**m, "content": [b for b in _blocks(m) if b.get("type") != "text"]}
+
+
 async def history_for_api(conv_id: str) -> list:
     """Riwayat untuk API, dipanggil sekali di awal giliran (setelah pesan pengguna baru disimpan).
 
@@ -174,7 +183,7 @@ async def history_for_api(conv_id: str) -> list:
     msgs = await attachments.expand(msgs, conv["org_id"], conv["owner_id"])
     last_user = max((i for i, m in enumerate(msgs) if _starts_clean(m)), default=len(msgs))
     out = [{"role": m["role"], "content": _strip_old_turn(_blocks(m))} if m["role"] == "assistant" and i < last_user
-           else _api_msg(m) for i, m in enumerate(msgs)]
+           else _api_msg(_drop_limit_note(m)) if i < last_user else _api_msg(m) for i, m in enumerate(msgs)]
     if conv.get("channel") == "wa" and conv.get("summary"):
         note = {"type": "text", "text": f"[Ringkasan percakapan sebelumnya] {conv['summary']}"}
         if out and out[0]["role"] == "user":
