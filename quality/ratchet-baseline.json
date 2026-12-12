@@ -116,8 +116,59 @@
     "backend/routers/work_router.py": 33,
     "backend/routers/workhub_router.py": 25
   },
+  "G11": {
+    "backend/ai/prompts.py": 1,
+    "backend/ai/reports.py": 1,
+    "backend/allin_amend.py": 1,
+    "backend/backend_test_fase47.py": 1,
+    "backend/data_mgmt_excel.py": 1,
+    "backend/data_mgmt_full_export.py": 1,
+    "backend/data_mgmt_full_report.py": 1,
+    "backend/tax_engine.py": 1
+  },
   "G14": {},
+  "G15": {
+    "frontend/src/prototype/lib/useLoad.js": 1,
+    "frontend/src/prototype/surfaces/buyer/BuyerAccount.js": 1,
+    "frontend/src/prototype/surfaces/buyer/BuyerHome.js": 3,
+    "frontend/src/prototype/surfaces/buyer/Referral.js": 1,
+    "frontend/src/prototype/surfaces/demo/Launcher.js": 4,
+    "frontend/src/prototype/surfaces/manager/IplAdmin.js": 1,
+    "frontend/src/prototype/surfaces/manager/ManagerHome.js": 1,
+    "frontend/src/prototype/surfaces/manager/SecurityAdmin.js": 1,
+    "frontend/src/prototype/surfaces/manager/TicketsAdmin.js": 2,
+    "frontend/src/prototype/surfaces/partner/PartnerHome.js": 2,
+    "frontend/src/prototype/surfaces/resident/Notifications.js": 1,
+    "frontend/src/prototype/surfaces/resident/ResidentAccount.js": 2,
+    "frontend/src/prototype/surfaces/resident/ResidentHome.js": 4,
+    "frontend/src/prototype/surfaces/resident/community/Market.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/AreaCameras.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/AreaSecurity.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/DoorCard.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/DoorLock.js": 3,
+    "frontend/src/prototype/surfaces/resident/security/Gate.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/Guests.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/SecurityHome.js": 3,
+    "frontend/src/prototype/surfaces/resident/security/Sos.js": 2,
+    "frontend/src/prototype/surfaces/resident/security/SosContacts.js": 1,
+    "frontend/src/prototype/surfaces/resident/security/useDoor.js": 1,
+    "frontend/src/prototype/surfaces/satpam/GuardCctv.js": 1,
+    "frontend/src/prototype/surfaces/satpam/GuardHome.js": 2,
+    "frontend/src/prototype/surfaces/satpam/GuestScan.js": 2,
+    "frontend/src/prototype/surfaces/satpam/Patrol.js": 2,
+    "frontend/src/prototype/surfaces/satpam/SosAlert.js": 1,
+    "frontend/src/prototype/surfaces/satpam/useActiveSos.js": 1,
+    "frontend/src/prototype/surfaces/transition/Welcome.js": 3
+  },
   "G19": {},
   "G2": {},
-  "G3": {}
+  "G3": {},
+  "G6": {},
+  "G7": {
+    "backend/legal_pages.py": 1,
+    "backend/seed_phase40.py": 1
+  },
+  "G8": {
+    "backend/routers/bank_router.py": 1
+  }
 }

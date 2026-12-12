@@ -11,10 +11,14 @@ if str(REPO) not in sys.path:
 
 from scripts.gates import common  # noqa: E402
 from scripts.gates import (  # noqa: E402
-    g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g14_file_size, g19_adapter_allowlist, ratchet,
+    g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g06_secret_defaults, g07_no_insecure_random,
+    g08_no_raw_body_set, g11_time_money_hygiene, g14_file_size, g15_prototype_quarantine, g19_adapter_allowlist, ratchet,
 )
 
-GATES = [g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g14_file_size, g19_adapter_allowlist]
+GATES = [
+    g01_router_no_db, g02_estate_boundary, g03_legacy_touch_estate, g06_secret_defaults, g07_no_insecure_random,
+    g08_no_raw_body_set, g11_time_money_hygiene, g14_file_size, g15_prototype_quarantine, g19_adapter_allowlist,
+]
 
 
 def _norm(root: Path, f: str) -> str:
