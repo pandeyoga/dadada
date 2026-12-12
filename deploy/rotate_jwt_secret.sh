@@ -7,6 +7,7 @@
 # (rahasia lama dikirim lewat stdin, tidak pernah dicetak).
 # Sebelum restart, rahasia LAMA disalin ke <env>.bak-<waktu> dan rahasia BARU ke <env>.jwt-baru-<waktu>
 # (keduanya chmod 600), jadi tidak ada kunci yang bisa hilang.
+# - `docker compose up` gagal → rahasia lama dipulihkan; cadangan rahasia BARU dibiarkan (disebut di layar).
 # - rekey keluar 3 (gagal SEBELUM ada penulisan) → rahasia lama dipulihkan.
 # - rekey gagal dengan kode lain → rahasia BARU dipertahankan; ulangi rekey (aman diulang).
 # Akibat: semua sesi staf dan pembeli berakhir; pengguna masuk ulang.
@@ -34,7 +35,14 @@ for inst in $TARGETS; do
   ( umask 077; printf 'JWT_SECRET=%s\n' "$NEW" > "$newbak" ); chmod 600 "$newbak"
   envset "$f" JWT_SECRET "$NEW"
   unset NEW
-  dc "$inst" up -d --no-build backend
+  if ! dc "$inst" up -d --no-build backend; then
+    # `up` sendiri gagal (bukan sekadar tidak sehat): pulihkan rahasia lama dan nyalakan lagi.
+    # Cadangan rahasia BARU tidak dihapus: bila backend sempat jalan dengannya, kuncinya tetap ada.
+    envset "$f" JWT_SECRET "$OLD"
+    dc "$inst" up -d --no-build backend || true
+    warn "[$inst] cadangan JWT_SECRET baru tetap di $newbak (chmod 600); hapus dengan shred -u setelah login terverifikasi"
+    die "[$inst] 'docker compose up' gagal dengan rahasia baru — rahasia lama dipulihkan"
+  fi
   if ! wait_healthy "$inst" 6; then
     envset "$f" JWT_SECRET "$OLD"; rm -f "$newbak"
     dc "$inst" up -d --no-build backend || true

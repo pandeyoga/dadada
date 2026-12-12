@@ -113,6 +113,8 @@ dc() {  # catat argv saja (stdin tidak); jalankan python -c sungguhan dari direk
     "run "*) (cd "$BACKEND_DIR" && "$STUB_PY" -c "${!#}") ;;
     *"rekey-secrets"*) cat > "$STUB_DIR/rekey.stdin"; return "${STUB_REKEY_RC:-0}" ;;
     *"set-password"*) cat > /dev/null; echo "OK: sandi uji (peran super_admin) diperbarui." ;;
+    *"up -d"*)  # STUB_UP_FAIL: `up` pertama gagal (mis. dependensi/jaringan), berikutnya berhasil
+      if [ -n "${STUB_UP_FAIL:-}" ] && [ ! -f "$STUB_DIR/up.gagal" ]; then : > "$STUB_DIR/up.gagal"; return 1; fi ;;
     *) return 0 ;;
   esac
 }
@@ -219,3 +221,35 @@ def test_rotate_jwt_secret_keeps_or_restores_keys_by_rekey_exit_code(tmp_path):
             assert p.returncode == 0, rc
         else:
             assert p.returncode != 0 and "JANGAN pulihkan" in keluaran and "rekey-secrets" in keluaran, rc
+
+
+def test_rotate_jwt_secret_restores_old_key_when_compose_up_fails(tmp_path):
+    """`dc up` yang gagal di bawah `set -e` dulu menghentikan skrip dengan rahasia BARU di .env."""
+    import secrets
+    lama = secrets.token_hex(24)
+    p, inst, log, d = _stub_run(tmp_path, "rotate_jwt_secret.sh", ["uji"],
+                                f"JWT_SECRET={lama}\nDOMAIN=uji.example.com\n", STUB_UP_FAIL="1")
+    keluaran = p.stdout + p.stderr
+    dipulihkan = _envval(inst, "JWT_SECRET") == [lama]
+    baru_bak = list((d / "instances").glob("uji.env.jwt-baru-*"))
+    baru_disimpan = (len(baru_bak) == 1 and _envval(baru_bak[0], "JWT_SECRET") not in ([], [lama])
+                     and oct(baru_bak[0].stat().st_mode & 0o777) == "0o600")
+    bocor = lama in keluaran or lama in log or any(v in keluaran for v in _envval(baru_bak[0], "JWT_SECRET"))
+    assert p.returncode != 0 and dipulihkan and baru_disimpan and not bocor
+    assert log.count("up -d --no-build backend") == 2 and not (d / "rekey.stdin").exists()
+    assert "dipulihkan" in keluaran and baru_bak[0].name in keluaran
+
+
+def test_runbook_covers_final_review_items():
+    """Runbook: pembersihan akun demo/sandi bawaan tepat setelah update (I4), org demo (I3), .bak tidak
+    dihapus saat rekey belum tuntas, saran XFF yang cocok dengan uvicorn 0.25, jalur lama deploy/.env,
+    dan WHATSAPP_APP_SECRET wajib untuk WA resmi."""
+    from routers.auth_router import WEAK_DEFAULT_PASSWORD_MSG
+    rb = "docs/RUNBOOK_KEAMANAN_P0.md"
+    miss = _lacks(rb, present=["changed_meanwhile", "failed_fields", "deploy/.env", "WHATSAPP_APP_SECRET",
+                               "demo_org_present", "org-nusa", "Super Admin › Organisasi", "orgs_active",
+                               WEAK_DEFAULT_PASSWORD_MSG, "set-password", "## 3. Segera setelah update"],
+                  absent=["batasi `--forwarded-allow-ips`", "&& shred -u"])
+    assert not miss
+    t = (ROOT / rb).read_text()
+    assert t.index("## 2. Update") < t.index("## 3. Segera setelah update") < t.index("Setel sandi Super Admin")

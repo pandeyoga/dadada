@@ -104,8 +104,8 @@ Lihat `/app/memory/test_credentials.md`.
 
 ## 2026-10-02 — Rebrand Estora + Super Admin baru
 - Semua teks merek yang terlihat pengguna SIPRO → Estora (judul tab, manifest PWA, login, sidebar, topbar, portal pembeli, nama file ekspor/template, PDF/WA/OTP/notifikasi, API title). Kode internal/testId/logger tidak diubah.
-- Super Admin bawaan: superadmin@estora.id / test1234. `ensure_superadmin` me-rename akun super admin lama (SUPERADMIN_RENAME_FROM, default superadmin@sipro.co.id) → id & riwayat tetap.
-- VPS: `deploy/set_superadmin.sh` (semua instance, backup env, recreate backend, uji login). `add_instance.sh` default superadmin@estora.id/test1234, org "Estora".
+- Super Admin bawaan: email superadmin@estora.id, **tanpa sandi bawaan** (sejak perbaikan keamanan P0). `SUPERADMIN_PASSWORD` hanya dipakai untuk membuat akun super admin di DB kosong dan tidak pernah me-reset akun yang sudah ada; reset sandi lewat CLI `python manage_security.py set-password --email E` (sandi dibaca dari stdin). `ensure_superadmin` me-rename akun super admin lama (SUPERADMIN_RENAME_FROM, default superadmin@sipro.co.id) → id & riwayat tetap.
+- VPS: `deploy/set_superadmin.sh` (semua instance, backup env, recreate backend, set-password lewat CLI; sandi diminta tanpa tampil, tanpa nilai bawaan). `add_instance.sh` default superadmin@estora.id dengan sandi acak di env instance (tidak dicetak), org "Estora".
 - Fix lib.sh `envget` tidak lagi menghentikan skrip saat kunci env tidak ada (set -e + pipefail).
 
 ## 2026-11-28 — Estora AI Tahap 1 (Agen CS + CRM, Claude)
