@@ -27,7 +27,7 @@ DEFAULTS_AI: dict = {d["key"]: d for d in [
        sensitive=True, options=["off", "simulation", "live"]),
     _d("ai.model_main", "claude-opus-5-5", "str", "Model utama", "Model untuk Copilot & agen WhatsApp."),
     _d("ai.model_triage", "claude-haiku-5-5", "str", "Model pemilah", "Model murah untuk triase/klasifikasi."),
-    _d("ai.effort_copilot", "high", "str", "Effort Copilot", "low|medium|high|xhigh|max",
+    _d("ai.effort_copilot", "medium", "str", "Effort Copilot", "low|medium|high|xhigh|max",
        options=["low", "medium", "high", "xhigh", "max"]),
     _d("ai.effort_wa", "medium", "str", "Effort agen WhatsApp", "low|medium|high|xhigh|max",
        options=["low", "medium", "high", "xhigh", "max"]),

@@ -63,3 +63,13 @@ async def test_rbac_defaults(app):
     matrix = await rbac.get_matrix()
     for res in matrix:
         assert not await rbac.can("ai_agent", res, "delete"), res
+
+
+async def test_effort_copilot_default_medium_and_stored_value_wins(app):
+    import settings_store as ss
+    from ai import config
+    await ss.reset("ai.effort_copilot", actor="t", org_id=ORG_ID)
+    assert (await config.get_ai_settings(ORG_ID))["effort_copilot"] == "medium"
+    await ss.set_value("ai.effort_copilot", "high", actor="t", reason="uji", org_id=ORG_ID)
+    assert (await config.get_ai_settings(ORG_ID))["effort_copilot"] == "high"
+    await ss.reset("ai.effort_copilot", actor="t", org_id=ORG_ID)

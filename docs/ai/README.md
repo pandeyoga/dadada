@@ -35,6 +35,13 @@ kunci dites dan batas biaya diisi.
   melihat pesan bahwa anggaran habis. Naikkan batas atau tunggu bulan berikutnya untuk membuka kembali.
 - Model dan effort (kedalaman berpikir) punya nilai bawaan yang masuk akal; ubah hanya bila perlu, karena memengaruhi biaya.
 
+### Effort dan batas langkah Copilot
+
+- Effort Copilot (`ai.effort_copilot`) kini bawaan **`medium`** untuk menekan biaya per pertanyaan. Nilai yang sudah Anda simpan tidak berubah.
+- Naikkan ke **`high`** bila jawaban terasa dangkal, misalnya analisis lintas modul atau laporan panjang. Atur di **Pengaturan → AI → `ai.effort_copilot`** (pilihan: low | medium | high | xhigh | max). Makin tinggi, makin mahal per jawaban.
+- `ai.copilot_max_tool_rounds` (bawaan 6, rentang 2-12) membatasi jumlah putaran alat per pertanyaan; setelah batas itu AI menjawab dengan data yang sudah ada.
+- Admin melihat **≈ Rp** di setiap jawaban Copilot, dan jawaban termahal per periode lewat `GET /api/ai/usage?detail=turns`.
+
 ## 4. Copilot (staf)
 
 Menu **Estora AI**. Chat bergaya Claude untuk sales, CS, manajer, owner.
