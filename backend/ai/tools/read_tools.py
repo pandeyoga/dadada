@@ -3,6 +3,7 @@ import re
 from urllib.parse import parse_qsl
 
 import kpr_schedule
+import reference as ref
 from ai import config
 from ai.tools import internal_api as api
 from ai.tools.registry import Tool, ToolContext, ToolError, register, wrap_untrusted
@@ -221,25 +222,54 @@ def _lead_row(r: dict) -> dict:
     return wrap_fields({k: r.get(k) for k in LEAD_TOP_FIELDS if r.get(k) is not None}, LEAD_TEXT)
 
 
+def _check_filter(val, valid: tuple, label: str):
+    if not val:
+        return None
+    parts = [x.strip() for x in str(val).split(",") if x.strip()]
+    bad = [x for x in parts if x not in valid]
+    if bad:
+        raise ToolError(f"{label} tidak dikenal: {', '.join(bad)}. Nilai yang valid: {', '.join(valid)}.")
+    return ",".join(parts)
+
+
 async def lead_teratas(ctx, inp):
     urut, batas = inp.get("urut") or "skor", _lim(inp, 5, 20)
+    tahap = _check_filter(inp.get("tahap"), ref.values("lead_stage"), "tahap")
+    sumber = _check_filter(inp.get("sumber"), ref.values("lead_source"), "sumber")
     if urut == "nilai":
         # Lead tidak punya kolom nilai; nilai = harga deal (bukan batal), diurutkan di server.
-        d = await _get(ctx, "/deals", {"sort": "price", "direction": "desc", "limit": 100})
-        rows, seen = [], set()
+        # Filter tahap/sumber melekat pada lead: tiap lead kandidat dibaca lewat /leads/{id} (RBAC endpoint).
+        rows, seen, fetched, truncated = [], set(), 0, False
+        deals_params = {"sort": "price", "direction": "desc", "limit": 100, "status": "reserved,booked,completed"}
+        d = await _get(ctx, "/deals", deals_params)
         for x in d.get("data", []):
-            if x.get("status") == "cancelled" or x.get("lead_id") in seen or not x.get("price"):
+            if x.get("lead_id") in seen or not x.get("price"):
                 continue
             seen.add(x.get("lead_id"))
+            if tahap or sumber:
+                if fetched >= 60:
+                    truncated = True
+                    break
+                fetched += 1
+                st, ld = await api.call(ctx.token, "GET", f"/leads/{x.get('lead_id')}")
+                ld = ld.get("data") if st < 400 and isinstance(ld, dict) else None
+                if not ld or (tahap and ld.get("stage") not in tahap.split(",")) \
+                        or (sumber and ld.get("source") not in sumber.split(",")):
+                    continue
             rows.append(wrap_fields({k: x.get(k) for k in ("lead_id", "lead_name", "status", "price", "unit_code", "assigned_to")
                                      if x.get(k) is not None}, ("lead_name",) + LEAD_TEXT))
-        note = "" if len(rows) >= batas else f" (hanya {len(rows)} dari {batas} diminta; dihitung dari 100 deal bernilai tertinggi)"
+            if len(rows) >= batas:
+                break
+        filt = "".join([f", tahap={tahap}" if tahap else "", f", sumber={sumber}" if sumber else ""])
+        note = "" if len(rows) >= batas else f" (hanya {len(rows)} dari {batas} diminta; dihitung dari 100 deal bernilai tertinggi{filt})"
+        if truncated:
+            note += "; pencarian dibatasi 60 lead, mungkin ada lead lain yang cocok"
         return {"leads": rows[:batas], "urut": urut,
-                "summary": f"{min(len(rows), batas)} lead dengan nilai deal tertinggi (nilai = harga deal; lead tanpa deal tidak punya nilai){note}"}
+                "summary": f"{min(len(rows), batas)} lead dengan nilai deal tertinggi{filt} (nilai = harga deal; lead tanpa deal tidak punya nilai){note}"}
     if urut not in ("skor", "terbaru"):
         raise ToolError("urut harus skor, terbaru, atau nilai.")
     d = await _get(ctx, "/leads", {"sort": "score" if urut == "skor" else "created_at", "direction": "desc",
-                                    "stage": inp.get("tahap"), "source": inp.get("sumber"), "limit": batas})
+                                    "stage": tahap, "source": sumber, "limit": batas})
     rows = [_lead_row(r) for r in d.get("data", [])]
     return {"leads": rows, "urut": urut, "total": d.get("total"),
             "summary": f"{len(rows)} lead teratas menurut {urut} dari {d.get('total', len(rows))}"}
@@ -348,7 +378,10 @@ def register_all():
            _obj({"lead_id": S}, ["lead_id"]), "read", "staff", riwayat_percakapan_wa, "Membaca riwayat WA", untrusted=True))
     R(Tool("lead_teratas", "ALAT RINGKAS: lead teratas menurut skor/terbaru/nilai (opsional tahap, sumber; batas maks 20) dalam satu panggilan. "
            "Pakai ini dulu untuk 'lead dengan skor tertinggi' sebelum cari_lead/api_get.",
-           _obj({"urut": {"type": "string", "enum": ["skor", "terbaru", "nilai"]}, "tahap": S, "sumber": S, "batas": I}, ["urut"]),
+           _obj({"urut": {"type": "string", "enum": ["skor", "terbaru", "nilai"]},
+                 "tahap": {"type": "string", "description": "Salah satu: " + ", ".join(ref.values("lead_stage"))},
+                 "sumber": {"type": "string", "description": "Salah satu: " + ", ".join(ref.values("lead_source"))},
+                 "batas": I}, ["urut"]),
            "read", "staff", lead_teratas, "Mencari lead teratas"))
     R(Tool("ringkasan_stok", "ALAT RINGKAS: jumlah unit per status dan per tipe (opsional satu proyek). "
            "Pakai ini dulu untuk 'berapa stok/unit tersedia'; api_get hanya bila tidak ada alat khusus.",

@@ -3,6 +3,9 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import AutonomyTable from "../settings/AutonomyTable";
 import ApiKeyCard from "../settings/ApiKeyCard";
+import CopilotCard from "../settings/CopilotCard";
+import { saveSettings } from "../aiApi";
+import { fireEvent, waitFor } from "@testing-library/react";
 
 jest.mock("../aiApi", () => ({
   setCategoryMode: jest.fn(), saveApiKey: jest.fn(), testConnection: jest.fn(), saveSettings: jest.fn(),
@@ -26,4 +29,17 @@ test("kunci API tidak pernah tampil utuh", () => {
   expect(container.textContent).toContain("9XyZ");
   expect(container.textContent).not.toContain("sk-ant-RAHASIA");
   expect(container.innerHTML).not.toContain("sk-ant-RAHASIA");
+});
+
+test("kartu Copilot menyimpan effort dan batas langkah, menolak di luar 2-12", async () => {
+  saveSettings.mockResolvedValue({});
+  render(<CopilotCard settings={{ effort_copilot: "medium", copilot_max_tool_rounds: 6 }} />);
+  fireEvent.change(screen.getByLabelText(/Effort Copilot/), { target: { value: "high" } });
+  fireEvent.change(screen.getByLabelText(/Batas langkah alat Copilot/), { target: { value: "13" } });
+  fireEvent.click(screen.getByText("Simpan pengaturan Copilot"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("2 sampai 12");
+  expect(saveSettings).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText(/Batas langkah alat Copilot/), { target: { value: "9" } });
+  fireEvent.click(screen.getByText("Simpan pengaturan Copilot"));
+  await waitFor(() => expect(saveSettings).toHaveBeenCalledWith({ effort_copilot: "high", copilot_max_tool_rounds: 9 }));
 });

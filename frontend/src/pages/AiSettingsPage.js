@@ -6,11 +6,12 @@ import ChannelCards from "@/components/ai/settings/ChannelCards";
 import BudgetCard from "@/components/ai/settings/BudgetCard";
 import PortalAgentCard from "@/components/ai/settings/PortalAgentCard";
 import ApiKeyCard from "@/components/ai/settings/ApiKeyCard";
+import CopilotCard from "@/components/ai/settings/CopilotCard";
 import AiOpsSettingsCard from "@/components/ai/settings/AiOpsSettingsCard";
 import PrivacyCard from "@/components/ai/settings/PrivacyCard";
 import { getSettings, getAccuracy, getChannels, getUsage, saveSettings, friendlyError } from "@/components/ai/aiApi";
 
-const NAV = [["otonomi", "Kemandirian agen"], ["kanal", "Kanal WhatsApp"], ["portal", "Asisten portal"], ["biaya", "Batas biaya"],
+const NAV = [["otonomi", "Kemandirian agen"], ["kanal", "Kanal WhatsApp"], ["portal", "Asisten portal"], ["biaya", "Batas biaya"], ["copilot", "Copilot"],
   ["operasi", "Operasi AI"], ["kunci", "Kunci API"], ["privasi", "Privasi & data"]];
 
 export default function AiSettingsPage() {
@@ -59,6 +60,7 @@ export default function AiSettingsPage() {
         {channels ? <ChannelCards channels={channels} onChanged={load} /> : null}
         <PortalAgentCard settings={settings} usage={usage} onChanged={load} />
         <BudgetCard settings={settings} usage={usage} onChanged={load} />
+        <CopilotCard settings={settings} onChanged={load} />
         <AiOpsSettingsCard settings={settings} onChanged={load} />
         <ApiKeyCard settings={settings} onChanged={load} />
         <PrivacyCard settings={settings} onChanged={load} />

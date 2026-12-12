@@ -196,11 +196,13 @@ async def test_tool_round_limit_final_call_still_tool_use_ends_cleanly(login):
         assert len(fake.calls) == 3 and fake.calls[2]["tool_choice"] == {"type": "none"}
         assert ev[-1]["type"] == "done" and ev[-1]["stop"] == "ok" and not any(e["type"] == "error" for e in ev)
         assert sum(1 for e in ev if e["type"] == "step_done") == 2  # tool_use terakhir tidak dijalankan
+        from ai.conversations import _orphans
+        raw = await db.ai_messages.find({"conversation_id": conv["id"]}, {"_id": 0}).sort("seq", 1).to_list(500)
+        assert not _orphans(raw)  # pesan TERSIMPAN (sebelum perbaikan riwayat) tak punya tool_use yatim
+        assert not any(m.get("repaired") for m in raw)
         hist = await conversations.history_for_api(conv["id"])
         assert hist[-1]["role"] == "assistant" and hist[-1]["content"][-1]["type"] == "text"
         assert "persempit" in hist[-1]["content"][-1]["text"]
-        from ai.conversations import _orphans
-        assert not any(m for m in _orphans(hist) if m)  # tidak ada tool_use yatim
     finally:
         await _set_rounds(6)
 

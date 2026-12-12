@@ -141,3 +141,28 @@ async def test_lead_teratas_nilai_sales_view_own(client, login, auth):
     assert mine["id"] in ids and other["id"] not in ids
     deals = await db.deals.find({"lead_id": {"$in": ids}}, {"_id": 0, "assigned_to": 1}).to_list(100)
     assert deals and all(d.get("assigned_to") == "sales@sipro.co.id" for d in deals)
+
+
+async def test_lead_teratas_nilai_applies_sumber_and_tahap(client, login, auth):
+    t = await login("owner@sipro.co.id")
+    ig = await make_lead(client, auth, t, "Nilai Meta")
+    wa = await make_lead(client, auth, t, "Nilai WA")
+    await db.leads.update_one({"id": ig["id"]}, {"$set": {"source": "meta_ads", "stage": "nurturing"}})
+    await db.leads.update_one({"id": wa["id"]}, {"$set": {"source": "whatsapp", "stage": "acquisition"}})
+    await _deal(ig, 9_100_000_000_000, "booked", "owner@sipro.co.id")
+    await _deal(wa, 9_200_000_000_000, "booked", "owner@sipro.co.id")
+    ctx = await ctx_for("owner@sipro.co.id", t)
+    r = await registry.run(ctx, "lead_teratas", {"urut": "nilai", "sumber": "meta_ads", "batas": 20})
+    assert r["ok"], r
+    ids = [x["lead_id"] for x in r["data"]["leads"]]
+    assert ig["id"] in ids and wa["id"] not in ids and "sumber=meta_ads" in r["summary"]
+    r = await registry.run(ctx, "lead_teratas", {"urut": "nilai", "tahap": "acquisition", "batas": 20})
+    ids = [x["lead_id"] for x in r["data"]["leads"]]
+    assert wa["id"] in ids and ig["id"] not in ids
+
+
+async def test_lead_teratas_rejects_invalid_filter_values(client, login):
+    ctx = await ctx_for("owner@sipro.co.id", await login("owner@sipro.co.id"))
+    for inp in ({"urut": "nilai", "sumber": "instagram"}, {"urut": "skor", "tahap": "baru"}):
+        r = await registry.run(ctx, "lead_teratas", inp)
+        assert not r["ok"] and "Nilai yang valid" in str(r)

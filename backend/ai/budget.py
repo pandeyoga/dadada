@@ -58,7 +58,7 @@ async def month_spend_idr(org_id: str = ORG_ID) -> int:
 
 
 async def top_turns(org_id: str, month: str, limit: int = 50) -> list:
-    """Giliran Copilot termahal bulan `month` (YYYY-MM) milik org ini. Pesan tak membawa org_id: gabung via percakapan."""
+    """Giliran AI termahal (semua kanal: Copilot, WA, portal) bulan `month` (YYYY-MM) milik org ini. Pesan tak membawa org_id: gabung via percakapan."""
     rows = await db.ai_messages.aggregate([
         {"$match": {"usage_summary": {"$exists": True}, "created_at": {"$regex": f"^{month}"}}},
         {"$lookup": {"from": "ai_conversations", "localField": "conversation_id", "foreignField": "id", "as": "c"}},
