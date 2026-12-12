@@ -26,6 +26,8 @@ logger = logging.getLogger("sipro.migrations_security_p0")
 
 MIGRATION_NAME = "keamanan_p0_2026_12"
 OTP_BODY_RE = re.compile(r"^Kode OTP Portal Estora Anda: \d{4,8}")
+# Sebelum rebrand (commit 6baef81) OTP tercatat dengan awalan "SIPRO" dan kind "notification".
+LEGACY_OTP_BODY_RE = re.compile(r"^Kode OTP Portal (Estora|SIPRO) Anda: \d{4,8}")
 EMAIL_COLLECTIONS = ("customers", "leads", "portal_users")
 # Akun demo org kedua yang dibuat seed (lihat seed.seed_if_empty).
 EXTRA_DEMO_EMAILS = ("owner@nusaproperti.co.id",)
@@ -88,7 +90,8 @@ async def _redact_otp_messages() -> int:
     from wa_gateway import REDACTED_OTP_BODY
     res = await db.messages.update_many(
         {"body": {"$ne": REDACTED_OTP_BODY},
-         "$or": [{"kind": "otp"}, {"body": {"$regex": OTP_BODY_RE.pattern}}]},
+         "$or": [{"kind": "otp"}, {"body": {"$regex": OTP_BODY_RE.pattern}},
+                 {"body": {"$regex": LEGACY_OTP_BODY_RE.pattern}}]},
         {"$set": {"body": REDACTED_OTP_BODY, "redacted": True}})
     return res.modified_count
 

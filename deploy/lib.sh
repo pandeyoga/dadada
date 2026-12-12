@@ -17,10 +17,13 @@ die()  { printf '\n\033[1;31mGAGAL: %s\033[0m\n' "$*" >&2; exit 1; }
 envget() { { grep -E "^$2=" "$1" 2>/dev/null || true; } | tail -1 | cut -d= -f2-; }
 
 envset() {  # envset FILE KEY VALUE  (ganti bila ada, tambah bila belum)
+  # Nilai dibawa lewat ENVIRON, bukan `awk -v`: tanpa olahan escape (\n tetap verbatim) dan tidak
+  # muncul di argv proses (ps).
   local f="$1" k="$2" v="$3"
   if grep -qE "^$k=" "$f"; then
     local tmp; tmp="$(mktemp)"
-    awk -v k="$k" -v v="$v" 'BEGIN{FS=OFS="="} $1==k{print k"="v; next} {print}' "$f" > "$tmp"
+    ENVSET_K="$k" ENVSET_V="$v" awk 'BEGIN{FS=OFS="="; k=ENVIRON["ENVSET_K"]; v=ENVIRON["ENVSET_V"]}
+      $1==k{print k"="v; next} {print}' "$f" > "$tmp"
     cat "$tmp" > "$f"; rm -f "$tmp"
   else
     [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && printf '\n' >> "$f"

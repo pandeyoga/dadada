@@ -9,6 +9,7 @@ import secrets
 
 import pytest
 import pytest_asyncio
+from pymongo.errors import PyMongoError
 
 import manage_security as ms
 import migrations_security_p0 as mig
@@ -51,7 +52,7 @@ async def test_security_migration_idempotent_and_reports(bersihkan):
     bersihkan("leads", {"id": "l-org-kosong"})
     bersihkan("portal_users", {"id": "pu-x"})
     bersihkan("portal_otps", {"portal_user_id": "pu-lama"})
-    bersihkan("messages", {"id": {"$in": ["m-lama", "m-kind"]}})
+    bersihkan("messages", {"id": {"$in": ["m-lama", "m-kind", "m-sipro"]}})
     bersihkan("users", {"id": "u-sa2"})
     bersihkan("audit_logs", {"id": "a-grant-lama"})
     await db.portal_otps.insert_one({"portal_user_id": "pu-lama", "code": kode})
@@ -64,7 +65,10 @@ async def test_security_migration_idempotent_and_reports(bersihkan):
     await db.messages.insert_many([
         {"id": "m-lama", "org_id": ORG_ID, "kind": "notification",
          "body": f"Kode OTP Portal Estora Anda: {kode} (berlaku 10 menit)."},
-        {"id": "m-kind", "org_id": ORG_ID, "kind": "otp", "body": f"kode {kode}"}])
+        {"id": "m-kind", "org_id": ORG_ID, "kind": "otp", "body": f"kode {kode}"},
+        # Format sebelum rebrand (sebelum commit 6baef81): kind "notification", awalan SIPRO.
+        {"id": "m-sipro", "org_id": ORG_ID, "kind": "notification",
+         "body": f"Kode OTP Portal SIPRO Anda: {kode} (berlaku 10 menit)."}])
     await db.users.insert_one({"id": "u-sa2", "org_id": ORG_ID, "email": "sa2@uji.local", "role": "super_admin"})
     await db.audit_logs.insert_one({"id": "a-grant-lama", "org_id": ORG_ID, "resource": "users",
                                     "action": "update", "meta": {"role": "super_admin"}})
@@ -80,10 +84,10 @@ async def test_security_migration_idempotent_and_reports(bersihkan):
     assert "pu-x" in rep["portal_org_mismatch"] and "sa2@uji.local" in rep["superadmins_to_review"]
     assert seed.SUPERADMIN_EMAIL not in rep["superadmins_to_review"]
     assert "a-grant-lama" in rep["superadmin_grants_in_audit"]
-    for mid in ("m-lama", "m-kind"):
+    for mid in ("m-lama", "m-kind", "m-sipro"):
         m = await db.messages.find_one({"id": mid})
-        assert kode not in m["body"] and m["redacted"] is True
-    assert rep["messages_redacted"] >= 2
+        assert kode not in m["body"] and m.get("redacted") is True, mid
+    assert rep["messages_redacted"] >= 3
     assert rep["docs_without_org_id"]["customers"] >= 1 and rep["docs_without_org_id"]["leads"] >= 1
     assert "org_id" not in await db.customers.find_one({"id": "c-tanpa-org"})
     assert rep["demo_accounts_active"] == []  # bukan produksi
@@ -207,6 +211,79 @@ async def test_cli_rekey_writes_nothing_when_a_field_fails(monkeypatch, bersihka
     out = await ms.rekey_secrets(lama)
     assert out["failed"] >= 1
     assert (await db.channel_accounts.find_one({"id": "ch-baik"}))["token_enc"] == enc
+    # Kontrak kode keluar: gagal sebelum penulisan = kode khusus (skrip boleh memulihkan rahasia lama).
+    assert await ms.run_cli(["rekey-secrets"], io.StringIO(lama)) == ms.EXIT_REKEY_NOTHING_WRITTEN
+    assert await ms.run_cli(["rekey-secrets"], io.StringIO("")) == ms.EXIT_REKEY_NOTHING_WRITTEN
+    assert (await db.channel_accounts.find_one({"id": "ch-baik"}))["token_enc"] == enc
+
+
+class _GagalTulis:
+    """Proksi koleksi: `update_one` ke-`ke` dan seterusnya melempar galat Mongo."""
+
+    def __init__(self, asli, ke):
+        self._asli, self._ke, self.n = asli, ke, 0
+
+    def __getattr__(self, nama):
+        return getattr(self._asli, nama)
+
+    async def update_one(self, *a, **k):
+        self.n += 1
+        if self.n >= self._ke:
+            raise PyMongoError("simulasi koneksi putus")
+        return await self._asli.update_one(*a, **k)
+
+
+class _DbProksi:
+    def __init__(self, asli, koleksi):
+        self._asli, self.channel_accounts = asli, koleksi
+
+    def __getattr__(self, nama):
+        return getattr(self._asli, nama)
+
+
+@pytest_asyncio.fixture
+async def rekey_uji(monkeypatch, bersihkan):
+    """Dua channel berkunci lama, env sudah memakai kunci baru. Teardown mengembalikan SEMUA
+    channel ke kunci harness (rekey diulang aman) lalu menghapus data uji."""
+    import wa_gateway as gw
+    bersihkan("channel_accounts", {"id": {"$in": ["ch-r1", "ch-r2"]}})
+    bersihkan("audit_logs", {"actor": "cli", "action": "cli_rekey_secrets"})
+    lama, baru, nilai = os.environ["JWT_SECRET"], secrets.token_urlsafe(48), secrets.token_hex(8)
+    await db.channel_accounts.insert_many([{"id": f"ch-r{i}", "org_id": ORG_ID, "code": f"r{i}",
+                                            "token_enc": gw.encrypt(nilai)} for i in (1, 2)])
+    monkeypatch.setenv("JWT_SECRET", baru)
+    yield lama, baru, nilai
+    monkeypatch.undo()  # env, ms.db, rbac.audit_log kembali asli
+    balik = await ms.rekey_secrets(baru)
+    assert balik["failed"] == 0
+
+
+async def test_cli_rekey_write_error_after_first_write_returns_incomplete(rekey_uji, monkeypatch):
+    import wa_gateway as gw
+    lama, _, nilai = rekey_uji
+    kol = _GagalTulis(db.channel_accounts, ke=2)
+    monkeypatch.setattr(ms, "db", _DbProksi(db, kol))
+    code = await ms.run_cli(["rekey-secrets"], io.StringIO(lama))
+    assert code == ms.EXIT_REKEY_INCOMPLETE and code not in (0, ms.EXIT_REKEY_NOTHING_WRITTEN)
+    assert kol.n == 2  # satu dokumen sudah ditulis dengan kunci baru sebelum galat
+    # Pemulihan sesuai instruksi skrip: kunci baru dipertahankan, rekey diulang dengan rahasia lama.
+    monkeypatch.setattr(ms, "db", db)
+    assert await ms.run_cli(["rekey-secrets"], io.StringIO(lama)) == 0
+    for d in await db.channel_accounts.find({"id": {"$in": ["ch-r1", "ch-r2"]}}).to_list(None):
+        assert gw.decrypt(d["token_enc"]) == nilai
+
+
+async def test_cli_rekey_audit_failure_after_writes_still_succeeds(rekey_uji, monkeypatch):
+    import rbac
+    import wa_gateway as gw
+    lama, _, nilai = rekey_uji
+
+    async def audit_rusak(*a, **k):
+        raise PyMongoError("simulasi audit gagal")
+    monkeypatch.setattr(rbac, "audit_log", audit_rusak)
+    assert await ms.run_cli(["rekey-secrets"], io.StringIO(lama)) == 0
+    for d in await db.channel_accounts.find({"id": {"$in": ["ch-r1", "ch-r2"]}}).to_list(None):
+        assert gw.decrypt(d["token_enc"]) == nilai
 
 
 async def test_cli_reads_password_from_stdin_and_never_prints_it(client, capsys, pulihkan_user, bersihkan):

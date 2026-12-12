@@ -7,7 +7,8 @@ Dijalankan di container backend, mis. `docker compose ... exec -T backend python
   revoke --email E --role R  cabut super admin, ganti ke peran R (peran dikenal, bukan peran platform)
   list                     daftar akun peran platform
   rekey-secrets            JWT_SECRET LAMA dibaca dari stdin; kredensial channel dienkripsi ulang
-                           dengan JWT_SECRET sekarang (setelah rotasi, lihat deploy/rotate_jwt_secret.sh)
+                           dengan JWT_SECRET sekarang (setelah rotasi, lihat deploy/rotate_jwt_secret.sh).
+                           Keluar 3 = tidak ada yang ditulis; 4 = gagal setelah penulisan dimulai (ulangi).
   report                   laporan migrasi keamanan P0 terakhir (JSON)
 
 Sandi dan rahasia tidak pernah dicetak. Semua perubahan dicatat di audit log (actor "cli").
@@ -16,6 +17,7 @@ import argparse
 import asyncio
 import getpass
 import json
+import logging
 import os
 import re
 import sys
@@ -27,7 +29,14 @@ import runtime_config as rc
 from core_utils import now_iso
 from db import db, ORG_ID
 
+logger = logging.getLogger("sipro.manage_security")
+
 MIN_PASSWORD = 12
+# Kode keluar `rekey-secrets`, dibaca deploy/rotate_jwt_secret.sh:
+#   3 = gagal SEBELUM ada penulisan → aman memulihkan JWT_SECRET lama;
+#   4 = gagal SETELAH penulisan dimulai → JWT_SECRET baru WAJIB dipertahankan, rekey diulang.
+EXIT_REKEY_NOTHING_WRITTEN = 3
+EXIT_REKEY_INCOMPLETE = 4
 # Akun layanan (tidak bisa login lewat form) bukan tujuan pencabutan super admin.
 NON_TARGET_ROLES = frozenset({"ai_agent"})
 _CLI_ACTOR = {"email": "cli", "role": "system"}
@@ -105,6 +114,14 @@ async def list_super_admins() -> list:
     return rows
 
 
+class RekeyAborted(Exception):
+    """Rekey berhenti sebelum ada dokumen yang ditulis."""
+
+
+class RekeyIncomplete(Exception):
+    """Rekey gagal setelah penulisan dimulai: sebagian dokumen mungkin sudah memakai kunci baru."""
+
+
 def _rekey_value(value: str, old, new):
     """(nilai baru | None bila sudah memakai kunci sekarang). InvalidToken bila tidak terbaca."""
     try:
@@ -116,44 +133,82 @@ def _rekey_value(value: str, old, new):
 
 async def rekey_secrets(old_secret: str) -> dict:
     """Enkripsi ulang semua `*_enc` di `channel_accounts` dari kunci lama ke JWT_SECRET sekarang.
-    Bila satu field saja gagal didekripsi, tidak ada yang ditulis."""
+    Bila satu field saja gagal didekripsi, tidak ada yang ditulis (`failed` > 0).
+
+    `RekeyAborted`: berhenti sebelum penulisan. `RekeyIncomplete`: gagal setelah penulisan dimulai;
+    aman diulang dengan rahasia lama yang sama (field yang sudah berkunci baru dihitung `already`)."""
     from wa_gateway import fernet_for
     if not old_secret:
-        raise ValueError("JWT_SECRET lama kosong.")
-    old, new = fernet_for(old_secret), fernet_for(os.environ["JWT_SECRET"])
+        raise RekeyAborted("JWT_SECRET lama kosong.")
     updates, fields, already, failed = {}, 0, 0, []
-    async for doc in db.channel_accounts.find({}):
-        for key, val in doc.items():
-            if not key.endswith("_enc"):
-                continue
-            items = val.items() if isinstance(val, dict) else [(None, val)]
-            for sub, v in items:
-                if not isinstance(v, str) or not v:
+    try:
+        old, new = fernet_for(old_secret), fernet_for(os.environ["JWT_SECRET"])
+        async for doc in db.channel_accounts.find({}):
+            for key, val in doc.items():
+                if not key.endswith("_enc"):
                     continue
-                path = f"{key}.{sub}" if sub is not None else key
-                try:
-                    out = _rekey_value(v, old, new)
-                except InvalidToken:
-                    failed.append(f"{doc.get('id') or doc['_id']}:{path}")
-                    continue
-                if out is None:
-                    already += 1
-                    continue
-                updates.setdefault(doc["_id"], {})[path] = (v, out)
-                fields += 1
+                items = val.items() if isinstance(val, dict) else [(None, val)]
+                for sub, v in items:
+                    if not isinstance(v, str) or not v:
+                        continue
+                    path = f"{key}.{sub}" if sub is not None else key
+                    try:
+                        out = _rekey_value(v, old, new)
+                    except InvalidToken:
+                        failed.append(f"{doc.get('id') or doc['_id']}:{path}")
+                        continue
+                    if out is None:
+                        already += 1
+                        continue
+                    updates.setdefault(doc["_id"], {})[path] = (v, out)
+                    fields += 1
+    except Exception as e:  # noqa: BLE001 — belum ada yang ditulis
+        raise RekeyAborted(f"membaca channel_accounts gagal ({type(e).__name__})") from e
     result = {"docs": len(updates), "fields": fields, "failed": len(failed), "already": already,
               "failed_fields": failed}
     if failed:
         return result
-    for _id, upd in updates.items():
-        # Bersyarat nilai lama: kredensial yang baru disimpan lewat aplikasi selama rekey tidak tertimpa.
-        res = await db.channel_accounts.update_one({"_id": _id, **{k: old_v for k, (old_v, _) in upd.items()}},
-                                                   {"$set": {k: new_v for k, (_, new_v) in upd.items()}})
-        if not res.matched_count:
-            result["changed_meanwhile"] = result.get("changed_meanwhile", 0) + 1
-    await _audit(ORG_ID, "cli_rekey_secrets", "channel_accounts", None,
-                 {"docs": result["docs"], "fields": fields, "already": already})
+    done = 0
+    try:
+        for _id, upd in updates.items():
+            # Bersyarat nilai lama: kredensial yang baru disimpan lewat aplikasi selama rekey tidak tertimpa.
+            res = await db.channel_accounts.update_one({"_id": _id, **{k: old_v for k, (old_v, _) in upd.items()}},
+                                                       {"$set": {k: new_v for k, (_, new_v) in upd.items()}})
+            if not res.matched_count:
+                result["changed_meanwhile"] = result.get("changed_meanwhile", 0) + 1
+            done += 1
+    except Exception as e:  # noqa: BLE001
+        raise RekeyIncomplete(f"penulisan gagal setelah {done} dari {len(updates)} dokumen ({type(e).__name__})") from e
+    try:  # semua penulisan sudah berhasil: audit yang gagal tidak boleh membuat rekey tampak gagal
+        await _audit(ORG_ID, "cli_rekey_secrets", "channel_accounts", None,
+                     {"docs": result["docs"], "fields": fields, "already": already})
+    except Exception:  # noqa: BLE001
+        logger.exception("Audit cli_rekey_secrets gagal; rekey tetap berhasil.")
     return result
+
+
+async def _cli_rekey(stdin: TextIO) -> int:
+    try:
+        out = await rekey_secrets(_read_secret(stdin, "JWT_SECRET lama: "))
+    except RekeyAborted as e:
+        print(f"GAGAL: {e}; tidak ada yang ditulis.", file=sys.stderr)
+        return EXIT_REKEY_NOTHING_WRITTEN
+    except RekeyIncomplete as e:
+        print(f"GAGAL setelah penulisan dimulai: {e}. Pertahankan JWT_SECRET baru, lalu jalankan ulang "
+              "rekey-secrets dengan JWT_SECRET lama yang sama (aman diulang).", file=sys.stderr)
+        return EXIT_REKEY_INCOMPLETE
+    if out["failed"]:
+        print(f"GAGAL: {out['failed']} field tidak bisa didekripsi dengan kunci lama; tidak ada yang ditulis.",
+              file=sys.stderr)
+        for f in out["failed_fields"]:
+            print(f"  {f}", file=sys.stderr)
+        return EXIT_REKEY_NOTHING_WRITTEN
+    print(f"OK: {out['fields']} field di {out['docs']} dokumen dienkripsi ulang "
+          f"({out['already']} sudah memakai kunci baru).")
+    if out.get("changed_meanwhile"):
+        print(f"PERINGATAN: {out['changed_meanwhile']} dokumen berubah selama rekey dan dilewati; "
+              "jalankan ulang rekey-secrets dengan rahasia lama yang sama.", file=sys.stderr)
+    return 0
 
 
 async def latest_report():
@@ -205,18 +260,7 @@ async def run_cli(argv: list, stdin: TextIO) -> int:
                 print(f"{r.get('email')}\taktif={r.get('is_active', True)}\torg={r.get('org_id')}"
                       f"\tdibuat={r.get('created_via') or '-'}\tdiberi={r.get('platform_granted_via') or '-'}")
         elif args.cmd == "rekey-secrets":
-            out = await rekey_secrets(_read_secret(stdin, "JWT_SECRET lama: "))
-            if out["failed"]:
-                print(f"GAGAL: {out['failed']} field tidak bisa didekripsi dengan kunci lama; tidak ada yang ditulis.",
-                      file=sys.stderr)
-                for f in out["failed_fields"]:
-                    print(f"  {f}", file=sys.stderr)
-                return 1
-            print(f"OK: {out['fields']} field di {out['docs']} dokumen dienkripsi ulang "
-                  f"({out['already']} sudah memakai kunci baru).")
-            if out.get("changed_meanwhile"):
-                print(f"PERINGATAN: {out['changed_meanwhile']} dokumen berubah selama rekey dan dilewati; "
-                      "jalankan ulang rekey-secrets dengan rahasia lama yang sama.", file=sys.stderr)
+            return await _cli_rekey(stdin)
         elif args.cmd == "report":
             rep = await latest_report()
             if not rep:

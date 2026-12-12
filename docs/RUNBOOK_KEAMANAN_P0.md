@@ -103,9 +103,15 @@ bash deploy/set_superadmin.sh            # semua instance; sandi diminta tanpa t
 bash deploy/set_superadmin.sh hl5        # satu instance
 ```
 
-Startup tidak lagi me-reset sandi akun yang sudah ada. Skrip ini menyimpan sandi di `.env` lalu
-memanggil `manage_security.py set-password`. Bila email belum super admin, skrip memberi peringatan;
-jalankan `grant` hanya bila memang dimaksud.
+Startup tidak lagi me-reset sandi akun yang sudah ada. Skrip ini:
+1. Memeriksa sandi **sebelum** `.env` disentuh: aturan karakter yang sama dengan `add_instance.sh`
+   (tanpa `$`, spasi, `#`, `\`, tanda kutip, karakter kontrol), lalu pemeriksaan startup yang
+   sesungguhnya (`runtime_config.is_weak_secret`, daftar blokir) lewat container sekali jalan. Sandi
+   dikirim lewat stdin, tidak pernah lewat argumen perintah.
+2. Menyalin `.env` ke `<nama>.env.bak-<waktu>`, menyimpan sandi di `.env`, lalu me-restart backend.
+   Bila backend gagal start atau tidak sehat, `.env` dipulihkan dari salinan itu.
+3. Memanggil `manage_security.py set-password`. Bila email belum super admin, skrip memberi
+   peringatan; jalankan `grant` hanya bila memang dimaksud.
 
 ## 4. Rotasi `JWT_SECRET`
 
@@ -113,13 +119,33 @@ jalankan `grant` hanya bila memang dimaksud.
 bash deploy/rotate_jwt_secret.sh --all   # atau: bash deploy/rotate_jwt_secret.sh hl5
 ```
 
-Per instance, skrip ini menjalankan empat langkah:
-1. Membangkitkan `JWT_SECRET` baru.
-2. Me-restart backend.
-3. Mengenkripsi ulang kredensial WA/AI di `channel_accounts`. Kuncinya diturunkan dari `JWT_SECRET`.
-4. Bila enkripsi ulang gagal, memulihkan rahasia lama.
+Per instance, skrip ini menjalankan langkah berikut:
+1. Menyalin `.env` (berisi `JWT_SECRET` lama) ke `<nama>.env.bak-<waktu>` dan menyimpan `JWT_SECRET`
+   baru ke `<nama>.env.jwt-baru-<waktu>`. Keduanya hanya bisa dibaca root (`chmod 600`), jadi tidak ada
+   kunci yang bisa hilang.
+2. Menulis `JWT_SECRET` baru ke `.env` dan me-restart backend. Bila backend tidak sehat, rahasia lama
+   dipulihkan.
+3. Mengenkripsi ulang kredensial WA/AI di `channel_accounts` (`manage_security.py rekey-secrets`,
+   rahasia lama lewat stdin). Kuncinya diturunkan dari `JWT_SECRET`.
+4. Menindaklanjuti kode keluar `rekey-secrets`:
+   - **0**: selesai. Bila audit gagal ditulis, hanya muncul catatan di log; rotasi tetap berhasil.
+   - **3**: rekey berhenti **sebelum ada yang ditulis** (rahasia lama tidak cocok atau ada field yang
+     tidak bisa dibuka). Skrip memulihkan `JWT_SECRET` lama; kredensial tidak berubah.
+   - **kode lain**: penulisan mungkin sudah dimulai. Skrip **mempertahankan** `JWT_SECRET` baru dan
+     berhenti sebelum instance berikutnya. Jangan pulihkan rahasia lama. Ulangi rekey dengan rahasia
+     lama dari salinan `.bak-<waktu>` (aman diulang; skrip mencetak perintah persisnya):
+
+     ```bash
+     bash -c 'source deploy/lib.sh; envget deploy/instances/hl5.env.bak-<waktu> JWT_SECRET \
+       | dc hl5 exec -T backend python manage_security.py rekey-secrets'
+     ```
 
 **Semua sesi staf dan pembeli berakhir; pengguna masuk ulang.**
+
+Setelah login staf, login portal, dan WhatsApp terverifikasi, **hapus salinan yang memuat kredensial**:
+`deploy/instances/<nama>.env.bak-*` (dari langkah 1, 3, dan 4),
+`deploy/instances/<nama>.env.jwt-baru-*`, dan `/root/jwt-lama-<nama>` bila masih ada dari langkah 1.
+Hapus dengan `shred -u`, dan hanya setelah `rekey-secrets` keluar 0.
 
 ## 5. Token verifikasi webhook Meta
 
@@ -173,14 +199,20 @@ menit, sekali pakai. Staf mengirimnya lewat WA atau telepon, lalu pembeli memasu
 - **Satu worker.** Pembatas laju OTP dan login disimpan di memori proses. Ini mengandaikan satu worker
   uvicorn per instance (`--workers 1` di `deploy/Dockerfile.backend`). Jangan menambah worker atau
   replika backend sebelum pembatas dipindah ke penyimpanan bersama.
-- **IP klien dan proxy.** Batas OTP dan login dihitung per IP klien. Uvicorn mengambil IP itu dari
-  `X-Forwarded-For` (`--proxy-headers --forwarded-allow-ips "*"` di `deploy/Dockerfile.backend`).
-  Susunan bawaan aman:
-  - Caddy bawaan **mengganti** `X-Forwarded-For` kiriman klien.
-  - Port backend hanya `expose`, tidak dipublikasikan ke luar.
+- **IP klien dan proxy.** Batas OTP dan login dihitung per IP klien. Uvicorn berjalan dengan
+  `--proxy-headers --forwarded-allow-ips "*"` (`deploy/Dockerfile.backend`), jadi ia memercayai semua
+  pengirim dan memakai entri **paling kiri** `X-Forwarded-For` sebagai IP klien.
+  - **Susunan bawaan aman.** Caddy bawaan **mengganti** `X-Forwarded-For` kiriman klien dengan IP
+    koneksi yang sebenarnya, dan port backend hanya `expose`, tidak dipublikasikan ke luar.
+  - **CDN atau proxy di depan Caddy.** Bila proxy itu **menambahkan** ke `X-Forwarded-For` (bukan
+    mengganti), entri paling kiri adalah kiriman klien. Pilih salah satu:
+    - batasi `--forwarded-allow-ips` ke alamat proxy itu, atau
+    - atur CDN agar **menimpa** `X-Forwarded-For` dengan IP klien yang sebenarnya.
 
-  Bila Anda memasang CDN atau proxy lain di depan Caddy yang **menambahkan** ke `X-Forwarded-For`,
-  atur *trusted proxies* di sana. Tanpa itu, klien bisa memalsukan IP-nya dan menghindari batas per IP.
+    Tanpa itu, klien bisa memalsukan IP-nya dan menghindari batas per IP.
+  - **Caddy bawaan di belakang CDN.** Caddy mengganti header tadi dengan IP CDN, jadi semua klien
+    tampak ber-IP sama. Akibatnya batas per IP terpicu bersama dan banyak pengguna terkena 429
+    sekaligus. Atur *trusted proxies* Caddy ke rentang IP CDN sebelum memasang CDN.
 - **Tanpa rahasia bawaan.** Compose dan skrip deploy tidak membawa sandi, OTP, atau token bawaan.
   `add_instance.sh` membangkitkannya acak dan tidak mencetaknya. Kredensial ada di `.env` instance
   (`chmod 600`).

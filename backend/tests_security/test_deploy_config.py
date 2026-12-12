@@ -97,3 +97,125 @@ def test_scripts_never_echo_secret_values():
              re.compile(r"(echo|say|ok|warn)\b[^\n|]*\$\{?(SA_PASSWORD|OLD)\b"))
     bad = [f.name for f in (ROOT / "deploy").glob("*.sh") for b in bocor if b.search(f.read_text())]
     assert not bad
+
+
+# ---- Uji logika skrip dengan `dc`/`wait_healthy` palsu (tidak pernah menyentuh docker/host) ----
+# Nilai uji dibangkitkan saat uji berjalan; hasil diperiksa sebagai boolean supaya pytest tidak
+# mencetaknya.
+
+_STUB_LIB = r'''
+source "$REAL_DEPLOY/lib.sh"
+INST_DIR="$STUB_DIR/instances"
+dc() {  # catat argv saja (stdin tidak); jalankan python -c sungguhan dari direktori backend
+  local inst="$1"; shift
+  printf '%s %s\n' "$inst" "$*" >> "$STUB_DIR/dc.log"
+  case "$*" in
+    "run "*) (cd "$BACKEND_DIR" && "$STUB_PY" -c "${!#}") ;;
+    *"rekey-secrets"*) cat > "$STUB_DIR/rekey.stdin"; return "${STUB_REKEY_RC:-0}" ;;
+    *"set-password"*) cat > /dev/null; echo "OK: sandi uji (peran super_admin) diperbarui." ;;
+    *) return 0 ;;
+  esac
+}
+wait_healthy() { return "${STUB_HEALTHY:-0}"; }
+'''
+
+
+def _stub_run(tmp_path, script: str, args=(), env_text="", **env):
+    import os
+    import sys
+    d = tmp_path / "deploy"
+    (d / "instances").mkdir(parents=True)
+    (d / script).write_text((ROOT / "deploy" / script).read_text())
+    (d / "lib.sh").write_text(_STUB_LIB)
+    inst = d / "instances" / "uji.env"
+    inst.write_text(env_text)
+    full = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "REAL_DEPLOY": str(ROOT / "deploy"),
+            "STUB_DIR": str(d), "BACKEND_DIR": str(ROOT / "backend"), "STUB_PY": sys.executable, **env}
+    p = subprocess.run(["bash", str(d / script), *args], env=full, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True)
+    log = d / "dc.log"
+    return p, inst, (log.read_text() if log.exists() else ""), d
+
+
+def _envval(path, key):
+    return [ln.split("=", 1)[1] for ln in path.read_text().splitlines() if ln.startswith(key + "=")]
+
+
+def test_envset_keeps_value_verbatim_and_out_of_awk_argv(tmp_path):
+    import os
+    import secrets
+    import shutil
+    real_awk = shutil.which("awk")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "awk").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "$AWK_ARGV_LOG"\nexec {real_awk} "$@"\n')
+    (stub / "awk").chmod(0o755)
+    nilai = "uji\\n\"kutip'$HOME" + secrets.token_hex(4)  # backslash-n harfiah, kutip, dan $
+    f = tmp_path / "x.env"
+    f.write_text("A=1\nSUPERADMIN_PASSWORD=lama\n# komentar\nB=x=y")  # tanpa newline akhir
+    env = {"PATH": f"{stub}:{os.environ['PATH']}", "AWK_ARGV_LOG": str(tmp_path / "awk.argv"),
+           "F": str(f), "V": nilai, "HOME": str(tmp_path)}
+    p = subprocess.run(["bash", "-c", f'source "{ROOT}/deploy/lib.sh"; envset "$F" SUPERADMIN_PASSWORD "$V"; '
+                        'envset "$F" BARU "$V"; [ "$(envget "$F" BARU)" = "$V" ] && echo SAMA'],
+                       env=env, capture_output=True, text=True)
+    sesuai = f.read_text() == f"A=1\nSUPERADMIN_PASSWORD={nilai}\n# komentar\nB=x=y\nBARU={nilai}\n"
+    argv = (tmp_path / "awk.argv").read_text()
+    lewat_awk, bocor_argv = "ENVIRON" in argv, nilai in argv or "uji\\n" in argv
+    assert p.returncode == 0 and p.stdout.strip() == "SAMA"
+    assert sesuai and lewat_awk and not bocor_argv
+
+
+def test_set_superadmin_rejects_weak_or_bad_chars_before_touching_env(tmp_path):
+    awal = "SUPERADMIN_EMAIL=superadmin@sipro.co.id\nDOMAIN=uji.example.com\n"
+    for i, (nilai, tanda) in enumerate((("aaaabbbbcccc", "ditolak"), ("Abcd\\efgh1234", "tanda kutip"))):
+        p, inst, log, d = _stub_run(tmp_path / str(i), "set_superadmin.sh", ["uji"], awal, SA_PASSWORD=nilai)
+        utuh = inst.read_text() == awal and not list((d / "instances").glob("*.bak-*"))
+        di_argv = nilai in log or nilai in p.stdout + p.stderr
+        assert p.returncode != 0 and tanda in p.stderr and utuh and "up -d" not in log and not di_argv
+
+
+def test_set_superadmin_restores_env_when_backend_unhealthy_and_sets_password_otherwise(tmp_path):
+    import secrets
+    nilai = "Uji" + secrets.token_hex(10)
+    awal = "SUPERADMIN_EMAIL=superadmin@sipro.co.id\nDOMAIN=uji.example.com\n"
+    p, inst, log, _ = _stub_run(tmp_path / "sakit", "set_superadmin.sh", ["uji"], awal,
+                                SA_PASSWORD=nilai, STUB_HEALTHY="1")
+    dipulihkan = inst.read_text() == awal
+    assert p.returncode != 0 and dipulihkan and log.count("up -d --no-build backend") == 2
+    assert "set-password" not in log and nilai not in log
+
+    p, inst, log, _ = _stub_run(tmp_path / "sehat", "set_superadmin.sh", ["uji"], awal, SA_PASSWORD=nilai)
+    disetel = _envval(inst, "SUPERADMIN_PASSWORD") == [nilai]
+    bocor = nilai in log or nilai in p.stdout + p.stderr
+    assert p.returncode == 0 and disetel and not bocor and "set-password" in log
+    assert _envval(inst, "SUPERADMIN_EMAIL") == ["superadmin@estora.id"]
+
+
+def test_rotate_jwt_secret_keeps_or_restores_keys_by_rekey_exit_code(tmp_path):
+    import secrets
+    import manage_security as ms
+    assert "REKEY_NOTHING_WRITTEN=3 " in (ROOT / "deploy/rotate_jwt_secret.sh").read_text()
+    assert ms.EXIT_REKEY_NOTHING_WRITTEN == 3 and ms.EXIT_REKEY_INCOMPLETE != 3
+    for rc in (0, ms.EXIT_REKEY_NOTHING_WRITTEN, ms.EXIT_REKEY_INCOMPLETE):
+        lama = secrets.token_hex(24)
+        p, inst, log, d = _stub_run(tmp_path / str(rc), "rotate_jwt_secret.sh", ["uji"],
+                                    f"JWT_SECRET={lama}\nDOMAIN=uji.example.com\n", STUB_REKEY_RC=str(rc))
+        kini = _envval(inst, "JWT_SECRET")
+        baru_bak = list((d / "instances").glob("uji.env.jwt-baru-*"))
+        lama_bak = list((d / "instances").glob("uji.env.bak-*"))
+        keluaran = p.stdout + p.stderr
+        stdin_lama = (d / "rekey.stdin").read_text() == lama
+        lama_aman = len(lama_bak) == 1 and _envval(lama_bak[0], "JWT_SECRET") == [lama]
+        lama_aman = lama_aman and oct(lama_bak[0].stat().st_mode & 0o777) == "0o600"
+        bocor = lama in keluaran or lama in log or any(k and k in keluaran for k in kini)
+        assert stdin_lama and lama_aman and not bocor, rc
+        if rc == ms.EXIT_REKEY_NOTHING_WRITTEN:
+            assert p.returncode != 0 and kini == [lama] and not baru_bak, rc
+            continue
+        baru_ok = (len(baru_bak) == 1 and _envval(baru_bak[0], "JWT_SECRET") == kini and kini != [lama]
+                   and oct(baru_bak[0].stat().st_mode & 0o777) == "0o600")
+        assert baru_ok, rc
+        if rc == 0:
+            assert p.returncode == 0, rc
+        else:
+            assert p.returncode != 0 and "JANGAN pulihkan" in keluaran and "rekey-secrets" in keluaran, rc

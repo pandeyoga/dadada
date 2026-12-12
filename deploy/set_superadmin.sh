@@ -23,23 +23,42 @@ if [ -z "$SA_PASSWORD" ]; then
   fi
 fi
 [ "${#SA_PASSWORD}" -ge 12 ] || die "sandi minimal 12 karakter"
-case "$SA_PASSWORD" in *'$'*|*' '*|*'#'*) die "sandi jangan memuat \$, spasi, atau # (dibaca dari file env)";; esac
+# Aturan karakter sama dengan add_instance.sh: nilainya ditulis ke file env.
+case "$SA_PASSWORD" in *'$'*|*' '*|*'#'*|*\\*|*'"'*|*"'"*) die "sandi jangan memuat \$, spasi, #, \\, atau tanda kutip (dibaca dari file env)";; esac
+if [[ "$SA_PASSWORD" =~ [[:cntrl:]] ]]; then die "sandi jangan memuat karakter kontrol"; fi
 
 TARGETS="${1:-$(inst_list)}"
+for inst in $TARGETS; do [ -f "$(inst_env "$inst")" ] || die "instance '$inst' tidak ada"; done
+# Pemeriksaan yang SAMA dengan startup (daftar blokir, ragam karakter) SEBELUM env disentuh, supaya
+# backend tidak gagal start. Sandi lewat stdin, tidak pernah lewat argv. Keluar 7 = sandi lemah.
+WEAK_PY='import sys, runtime_config as rc; sys.exit(7 if rc.is_weak_secret(sys.stdin.read(), 12) else 0)'
+for first in $TARGETS; do break; done  # image backend sama untuk semua instance
+if printf '%s' "$SA_PASSWORD" | dc "$first" run --rm --no-deps -T backend python -c "$WEAK_PY"; then
+  ok "sandi lolos pemeriksaan startup"
+else
+  rc=$?
+  [ "$rc" = 7 ] && die "sandi ditolak: terlalu monoton atau termasuk daftar sandi lemah"
+  die "pemeriksaan sandi gagal dijalankan (kode $rc); env belum diubah"
+fi
+
 for inst in $TARGETS; do
-  f="$(inst_env "$inst")"; [ -f "$f" ] || die "instance '$inst' tidak ada"
+  f="$(inst_env "$inst")"
   old="$(envget "$f" SUPERADMIN_EMAIL)"; old="${old:-superadmin@sipro.co.id}"
   say "[$inst] Super Admin: $old → $SA_EMAIL"
-  cp -p "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
+  bak="$f.bak-$(date +%Y%m%d%H%M%S)"
+  cp -p "$f" "$bak"
   prev="$(envget "$f" SUPERADMIN_RENAME_FROM)"
   rename="$(printf '%s\n' superadmin@sipro.co.id $old ${prev//,/ } | tr 'A-Z' 'a-z' | { grep -vx "$SA_EMAIL" || true; } | sort -u | paste -sd, -)"
   envset "$f" SUPERADMIN_EMAIL "$SA_EMAIL"
   envset "$f" SUPERADMIN_PASSWORD "$SA_PASSWORD"
   envset "$f" SUPERADMIN_RENAME_FROM "$rename"
-  dc "$inst" up -d --no-build backend
-  wait_healthy "$inst" 6 || die "backend '$inst' tidak sehat — env lama ada di $f.bak-*"
+  if ! dc "$inst" up -d --no-build backend || ! wait_healthy "$inst" 6; then
+    cp -p "$bak" "$f"
+    dc "$inst" up -d --no-build backend || true
+    die "[$inst] backend tidak sehat dengan env baru — env lama dipulihkan dari $bak"
+  fi
   hasil="$(printf '%s' "$SA_PASSWORD" | dc "$inst" exec -T backend python manage_security.py set-password --email "$SA_EMAIL")" \
-    || die "[$inst] set-password gagal (lihat pesan di atas); env lama ada di $f.bak-*"
+    || die "[$inst] set-password gagal (lihat pesan di atas); env lama ada di $bak"
   echo "  $hasil"
   case "$hasil" in
     *"(peran super_admin)"*) ok "[$inst] sandi $SA_EMAIL disetel" ;;
@@ -49,3 +68,4 @@ done
 
 say "Selesai"
 for inst in $TARGETS; do echo "  https://$(envget "$(inst_env "$inst")" DOMAIN)  →  $SA_EMAIL (sandi tidak dicetak)"; done
+echo "  Setelah login terverifikasi, hapus cadangan yang memuat sandi lama: deploy/instances/<nama>.env.bak-*"
