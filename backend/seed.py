@@ -11,7 +11,8 @@ import os
 
 from db import db, ORG_ID, ORG_NAME
 from core_utils import new_id, now_iso, due_in
-from security import hash_password, verify_password
+from security import hash_password
+import runtime_config as rc
 from rbac import DEFAULT_PERMISSIONS
 from engine import add_activity, create_notification, compute_lead_score, recompute_project_progress, dispatch_pending
 import finance_engine as fe
@@ -25,18 +26,10 @@ from seed_indexes import ensure_indexes  # noqa: F401 — index dipisah (batas u
 
 logger = logging.getLogger("sipro.seed")
 
-TEST_PASSWORD = "Sipro#2026"
-
-# Akun super admin: email & sandi dari env (produksi). Tanpa env → nilai demo di bawah.
+# Konstanta kompatibilitas (dibaca saat impor). Tanpa bawaan: tidak ada sandi di kode.
+TEST_PASSWORD = os.environ.get("DEMO_USER_PASSWORD")
+SUPERADMIN_PASSWORD = os.environ.get("SUPERADMIN_PASSWORD")
 SUPERADMIN_EMAIL = os.environ.get("SUPERADMIN_EMAIL", "superadmin@estora.id").lower()
-SUPERADMIN_PASSWORD = os.environ.get("SUPERADMIN_PASSWORD", "test1234")
-# Email super admin lama yang diganti namanya (riwayat & id akun tetap) bila email baru belum ada.
-SUPERADMIN_RENAME_FROM = [e.strip().lower() for e in os.environ.get(
-    "SUPERADMIN_RENAME_FROM", "superadmin@sipro.co.id").split(",") if e.strip()]
-# Akun staf demo (owner/sales/finance/...) hanya dibuat bila SEED_DEMO_USERS=true.
-SEED_DEMO_USERS = os.environ.get("SEED_DEMO_USERS", "false").lower() == "true"
-
-SUPERADMIN_USER = {"name": "Super Admin", "email": SUPERADMIN_EMAIL, "role": "super_admin"}
 
 DEMO_USERS = [
     {"name": "Budi Owner", "email": "owner@sipro.co.id", "role": "owner"},
@@ -49,31 +42,39 @@ DEMO_USERS = [
     {"name": "Eko Site", "email": "site@sipro.co.id", "role": "site_engineer"},
 ]
 
-SEED_USERS = [SUPERADMIN_USER] + (DEMO_USERS if SEED_DEMO_USERS else [])
+
+def seed_users() -> list:
+    """Akun yang disambut notifikasi: super admin + (bila diizinkan) akun demo."""
+    return [{"email": SUPERADMIN_EMAIL}] + (DEMO_USERS if rc.seed_demo_users_enabled() else [])
 
 
-async def ensure_superadmin():
-    """Idempoten: super admin selalu ada; sandi mengikuti SUPERADMIN_PASSWORD bila diubah."""
+async def ensure_superadmin() -> str:
+    """Idempoten. Membuat super admin hanya di DB tanpa akun itu; tidak pernah me-reset sandi akun ada.
+
+    Mengembalikan "exists", "created", "renamed", atau "skipped" (tanpa SUPERADMIN_PASSWORD).
+    """
+    email = os.environ.get("SUPERADMIN_EMAIL", "superadmin@estora.id").strip().lower()
+    rename_from = [e.strip().lower() for e in os.environ.get(
+        "SUPERADMIN_RENAME_FROM", "superadmin@sipro.co.id").split(",") if e.strip()]
     ts = now_iso()
-    existing = await db.users.find_one({"email": SUPERADMIN_EMAIL})
-    if not existing:
-        old = await db.users.find_one({"email": {"$in": SUPERADMIN_RENAME_FROM}, "role": "super_admin"})
-        if old:
-            await db.users.update_one({"_id": old["_id"]}, {"$set": {
-                "email": SUPERADMIN_EMAIL, "password_hash": hash_password(SUPERADMIN_PASSWORD),
-                "is_active": True, "updated_at": ts}})
-            logger.info("Super admin %s diganti menjadi %s", old["email"], SUPERADMIN_EMAIL)
-            return
-        await db.users.insert_one({
-            "id": new_id(), "org_id": ORG_ID, "name": "Super Admin", "email": SUPERADMIN_EMAIL,
-            "role": "super_admin", "phone": None, "password_hash": hash_password(SUPERADMIN_PASSWORD),
-            "is_active": True, "created_at": ts, "updated_at": ts})
-        logger.info("Super admin dibuat: %s", SUPERADMIN_EMAIL)
-        return
-    if not verify_password(SUPERADMIN_PASSWORD, existing.get("password_hash", "")):
-        await db.users.update_one({"email": SUPERADMIN_EMAIL}, {"$set": {
-            "password_hash": hash_password(SUPERADMIN_PASSWORD), "is_active": True, "updated_at": ts}})
-        logger.info("Sandi super admin disinkronkan dari SUPERADMIN_PASSWORD")
+    if await db.users.find_one({"email": email}):
+        return "exists"
+    old = await db.users.find_one({"email": {"$in": rename_from}, "role": "super_admin"}) if rename_from else None
+    if old:
+        await db.users.update_one({"_id": old["_id"]}, {"$set": {
+            "email": email, "is_active": True, "updated_at": ts}})
+        logger.info("Super admin %s diganti menjadi %s", old["email"], email)
+        return "renamed"
+    pw = rc.superadmin_password()
+    if not pw:
+        logger.warning("SUPERADMIN_PASSWORD tidak disetel: super admin tidak dibuat.")
+        return "skipped"
+    await db.users.insert_one({
+        "id": new_id(), "org_id": ORG_ID, "name": "Super Admin", "email": email,
+        "role": "super_admin", "phone": None, "password_hash": hash_password(pw),
+        "is_active": True, "created_via": "seed", "created_at": ts, "updated_at": ts})
+    logger.info("Super admin dibuat: %s", email)
+    return "created"
 
 SPR_TEMPLATE = (
     "Pada hari ini {{date}}, telah dilakukan pemesanan unit properti dengan rincian berikut.\n\n"
@@ -123,23 +124,25 @@ async def seed_if_empty():
     ts = now_iso()
     await db.orgs.insert_one({"id": ORG_ID, "name": ORG_NAME, "status": "active", "created_at": ts})
     # EPIC M4 — 2nd (empty) demo tenant so multi-tenant switching is demonstrable & isolated.
-    if SEED_DEMO_USERS:
+    demo = rc.seed_demo_users_enabled()
+    demo_pw = rc.demo_user_password()
+    if demo:
         await db.orgs.insert_one({"id": "org-nusa", "name": "PT Nusa Properti Sejahtera",
                                   "status": "active", "created_at": ts})
         await db.users.update_one({"email": "owner@nusaproperti.co.id"}, {"$setOnInsert": {
             "id": new_id(), "org_id": "org-nusa", "name": "Hendra Wijaya (Owner Nusa)",
             "email": "owner@nusaproperti.co.id", "role": "owner", "phone": None,
-            "password_hash": hash_password(TEST_PASSWORD), "is_active": True,
+            "password_hash": hash_password(demo_pw), "is_active": True,
             "created_at": ts, "updated_at": ts}}, upsert=True)
 
     # Users
     await ensure_superadmin()
-    for u in DEMO_USERS if SEED_DEMO_USERS else []:
+    for u in DEMO_USERS if demo else []:
         await db.users.update_one(
             {"email": u["email"]},
             {"$setOnInsert": {
                 "id": new_id(), "org_id": ORG_ID, "name": u["name"], "email": u["email"],
-                "role": u["role"], "phone": None, "password_hash": hash_password(TEST_PASSWORD),
+                "role": u["role"], "phone": None, "password_hash": hash_password(demo_pw),
                 "is_active": True, "created_at": ts, "updated_at": ts,
             }}, upsert=True,
         )
@@ -754,7 +757,7 @@ async def seed_if_empty():
     await add_activity(entity_type="lead", entity_id=lead2, type="comment",
                        body="Sudah dihubungi, tertarik unit Tipe 45. Jadwalkan survey.",
                        actor="sales@sipro.co.id")
-    for u in SEED_USERS:
+    for u in seed_users():
         await create_notification(user_email=u["email"], title="Selamat datang di Estora",
                                   body="Buka 'Hari Saya' untuk melihat tugas & prioritas Anda.",
                                   type="info")
@@ -762,5 +765,5 @@ async def seed_if_empty():
     # Dispatch outbox now so subledger events post to the GL immediately (idempotent).
     await dispatch_pending()
     await seed_tax_setoran(ORG_ID, ts)
-    logger.info("Seed complete: org=%s users=%d", ORG_NAME, len(SEED_USERS))
+    logger.info("Seed complete: org=%s users=%d", ORG_NAME, len(seed_users()))
     return True

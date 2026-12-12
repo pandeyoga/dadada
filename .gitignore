@@ -121,3 +121,7 @@ docs/marketing/video-tools/assets/label_*.png
 docs/marketing/video-tools/assets/bg.png
 docs/marketing/video-tools/assets/*_frame.png
 docs/marketing/video-tools/assets/*_mask.png
+
+# Token verifikasi WA lokal & snapshot skrip mutasi basi
+memory/.wa_verify_token
+memory/mutasi*_snapshot/

@@ -84,10 +84,10 @@ async def session_payload(user: dict) -> dict:
     import settings_store as cfg
     u["ui"] = {"table_page_size": int(await cfg.get("ui.table_page_size",
                                                     org_id=user.get("org_id", ORG_ID)) or 25)}
-    # Indikator data uji: akun/transaksi demo hanya ada bila SEED_DEMO_USERS=true di luar
-    # produksi. Dikirim ke klien agar layar bisa menandai "DATA DEMO" secara global.
-    import seed as _seed
-    u["demo_data"] = bool(_seed.SEED_DEMO_USERS) and os.environ.get("ENV") != "production"
+    # Indikator data uji: akun/transaksi demo hanya ada bila jalan pintas demo diizinkan dan
+    # SEED_DEMO_USERS=true. Dikirim ke klien agar layar bisa menandai "DATA DEMO" secara global.
+    import runtime_config as _rc
+    u["demo_data"] = _rc.seed_demo_users_enabled()
     return u
 
 

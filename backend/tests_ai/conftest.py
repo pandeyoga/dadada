@@ -1,5 +1,6 @@
 """Kerangka uji AI: aplikasi dijalankan in-process (tanpa server HTTP) ke MongoDB lokal."""
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -8,7 +9,9 @@ DB_NAME = os.environ.get("AI_TEST_DB", "estora_ai_test")
 if not os.environ.get("MONGO_URL"):
     raise SystemExit("Set MONGO_URL ke MongoDB lokal uji (lihat tests_ai/README.md) sebelum menjalankan tests_ai.")
 os.environ["DB_NAME"] = DB_NAME
-os.environ.setdefault("JWT_SECRET", "test-secret-estora-ai-0123456789abcdef")
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+os.environ.setdefault("SUPERADMIN_PASSWORD", secrets.token_urlsafe(18))
+os.environ.setdefault("DEMO_USER_PASSWORD", secrets.token_urlsafe(18))
 os.environ["SEED_DEMO_USERS"] = "true"
 os.environ["AI_WORKER"] = "off"  # uji memanggil wa_agent.process_job langsung; tanpa worker latar
 os.environ.setdefault("STORAGE_PROVIDER", "mongo")
@@ -45,7 +48,7 @@ async def login(client):
     import seed
 
     async def _login(email: str) -> str:
-        pw = seed.SUPERADMIN_PASSWORD if email.lower() == seed.SUPERADMIN_EMAIL else seed.TEST_PASSWORD
+        pw = os.environ["SUPERADMIN_PASSWORD"] if email.lower() == seed.SUPERADMIN_EMAIL else os.environ["DEMO_USER_PASSWORD"]
         r = await client.post("/api/auth/login", json={"email": email, "password": pw})
         assert r.status_code == 200, r.text
         return r.json()["access_token"]

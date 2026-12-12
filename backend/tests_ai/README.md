@@ -3,7 +3,7 @@
 Aplikasi FastAPI dijalankan in-process (`httpx.ASGITransport`) ke MongoDB lokal; tidak memakai
 `REACT_APP_BACKEND_URL`. DB uji: `estora_ai_test` (ganti lewat env `AI_TEST_DB`), di-drop tiap sesi.
 Fixture: `app`, `client`, `login(email) -> token` (async), `auth(token) -> headers`.
-Sandi demo mengikuti `seed.py` (`TEST_PASSWORD` = `Sipro#2026`; super admin = `SUPERADMIN_PASSWORD`).
+Sandi demo = env `DEMO_USER_PASSWORD` (acak per run); super admin = env `SUPERADMIN_PASSWORD`.
 
 ## Pasang MongoDB 8.0 (Ubuntu 24.04 noble)
 ```

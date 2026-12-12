@@ -154,6 +154,7 @@ from routers.stock_router import router as stock_router
 from routers.data_mgmt_router import router as data_mgmt_router
 from routers.data_mgmt_full_router import router as data_mgmt_full_router
 from storage import init_storage
+import runtime_config as rc
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -162,6 +163,8 @@ logger = logging.getLogger("sipro")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    for w in rc.validate_startup():
+        logger.warning(w)
     await ensure_indexes()
     seeded = await seed_if_empty()
     if seeded:

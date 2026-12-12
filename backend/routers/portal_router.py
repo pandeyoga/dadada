@@ -3,14 +3,14 @@ unit/payment/progress/documents + complaint channel with SLA.
 
 Auth is via portal JWT (type='portal'); staff tokens are rejected. OTP is sent
 via the WhatsApp provider (simulation reveals the code in dev). A master OTP
-(PORTAL_MASTER_OTP, default '000000') is accepted for deterministic testing.
+(PORTAL_MASTER_OTP, hanya bila diizinkan runtime_config) is accepted for deterministic testing.
 """
 import io
-import os
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
+import runtime_config as rc
 from db import db, ORG_ID, ORG_NAME
 import build_monitor as bm
 import cancellation_engine as cx
@@ -126,9 +126,8 @@ async def verify_otp(payload: PortalOtpVerify):
     pu = await _find_portal_user(payload.identifier)
     if not pu:
         raise HTTPException(status_code=404, detail="Data pembeli tidak ditemukan.")
-    master = os.environ.get("PORTAL_MASTER_OTP", "000000")
     code = (payload.code or "").strip()
-    if code != master:
+    if not rc.master_otp_matches(code):
         rec = await db.portal_otps.find_one({"portal_user_id": pu["id"]}, {"_id": 0})
         if not rec or rec.get("code") != code:
             raise HTTPException(status_code=400, detail="Kode OTP salah.")

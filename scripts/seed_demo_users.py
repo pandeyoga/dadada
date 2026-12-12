@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv("/app/backend/.env")
 os.environ["SEED_DEMO_USERS"] = "true"
+if not os.environ.get("DEMO_USER_PASSWORD"):
+    raise SystemExit("Set env DEMO_USER_PASSWORD (sandi akun demo) sebelum menjalankan skrip ini.")
 
 import seed  # noqa: E402
 from core_utils import new_id, now_iso  # noqa: E402
@@ -18,7 +20,7 @@ async def main():
     for u in seed.DEMO_USERS:
         await db.users.update_one({"email": u["email"]}, {"$setOnInsert": {
             "id": new_id(), "org_id": seed.ORG_ID, "name": u["name"], "email": u["email"],
-            "role": u["role"], "phone": None, "password_hash": hash_password(seed.TEST_PASSWORD),
+            "role": u["role"], "phone": None, "password_hash": hash_password(os.environ["DEMO_USER_PASSWORD"]),
             "is_active": True, "created_at": ts, "updated_at": ts}}, upsert=True)
     print("users:", await db.users.count_documents({}))
 

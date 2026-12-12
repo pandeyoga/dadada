@@ -71,8 +71,6 @@ async def ensure_reminder_templates(org_id: str, extra: list = None) -> int:
 
 logger = logging.getLogger("sipro.seed")
 
-TEST_PASSWORD = "Sipro#2026"
-
 # Pengguna baru: pemimpin & anggota divisi yang tadinya tidak terwakili.
 NEW_USERS = [
     {"name": "Nadia DM", "email": "dmlead@sipro.co.id", "role": "dm_supervisor",
@@ -87,13 +85,14 @@ NEW_USERS = [
 async def seed_phase29(org_id: str = ORG_ID) -> dict:
     ts = now_iso()
     created = 0
-    from seed import SEED_DEMO_USERS
-    for u in NEW_USERS if SEED_DEMO_USERS else []:
+    import runtime_config as rc
+    demo_pw = rc.demo_user_password()
+    for u in NEW_USERS if rc.seed_demo_users_enabled() else []:
         res = await db.users.update_one(
             {"email": u["email"]},
             {"$setOnInsert": {
                 "id": new_id(), "org_id": org_id, "name": u["name"], "email": u["email"],
-                "role": u["role"], "phone": None, "password_hash": hash_password(TEST_PASSWORD),
+                "role": u["role"], "phone": None, "password_hash": hash_password(demo_pw),
                 "division": u["division"], "level": u["level"], "supervisor_email": None,
                 "is_active": True, "created_at": ts, "updated_at": ts,
             }}, upsert=True)

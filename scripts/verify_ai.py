@@ -27,6 +27,7 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -38,7 +39,9 @@ if not os.environ.get("MONGO_URL"):
     sys.exit(SKIP_EXIT)
 DB_NAME = f"estora_ai_gate_{os.getpid()}"
 os.environ["DB_NAME"] = DB_NAME
-os.environ.setdefault("JWT_SECRET", "gate-secret-estora-ai-0123456789abcdef")
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+os.environ.setdefault("SUPERADMIN_PASSWORD", secrets.token_urlsafe(18))
+os.environ.setdefault("DEMO_USER_PASSWORD", secrets.token_urlsafe(18))
 os.environ["SEED_DEMO_USERS"] = "true"
 os.environ["AI_WORKER"] = "off"
 os.environ.setdefault("STORAGE_PROVIDER", "mongo")
@@ -79,7 +82,7 @@ async def main():
     await mongo.drop_database(DB_NAME)
     async with server.app.router.lifespan_context(server.app):
         http = httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app), base_url="http://gate")
-        r = await http.post("/api/auth/login", json={"email": "owner@sipro.co.id", "password": seed.TEST_PASSWORD})
+        r = await http.post("/api/auth/login", json={"email": "owner@sipro.co.id", "password": os.environ["DEMO_USER_PASSWORD"]})
         assert r.status_code == 200, r.text
         tok = r.json()["access_token"]
         hdr = {"Authorization": f"Bearer {tok}"}
@@ -411,7 +414,7 @@ async def main():
 
         print("Invarian 11 — briefing milik penerimanya saja, tanpa bagian yang 403 bagi penerima")
         mgr = await db.users.find_one({"email": "manager@sipro.co.id"}, {"_id": 0, "password_hash": 0})
-        r = await http.post("/api/auth/login", json={"email": "manager@sipro.co.id", "password": seed.TEST_PASSWORD})
+        r = await http.post("/api/auth/login", json={"email": "manager@sipro.co.id", "password": os.environ["DEMO_USER_PASSWORD"]})
         mhdr = {"Authorization": f"Bearer {r.json()['access_token']}"}
         prev = await db.permission_settings.find_one({"key": "rbac_matrix"})
         matrix = dict((prev or {}).get("matrix") or {})
