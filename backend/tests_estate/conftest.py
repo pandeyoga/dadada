@@ -66,3 +66,29 @@ async def _pd_session():
     from db import client as mongo
 
     await mongo.drop_database(DB_NAME)
+
+
+@pytest.fixture
+def ctx_a():
+    from platform_data.repo import Ctx
+    from platform_data.schema import ActorRef
+
+    return Ctx(org_id=f"org-a-{secrets.token_hex(4)}", actor=ActorRef(type="staff", id="u-a"))
+
+
+@pytest.fixture
+def ctx_b():
+    from platform_data.repo import Ctx
+    from platform_data.schema import ActorRef
+
+    return Ctx(org_id=f"org-b-{secrets.token_hex(4)}", actor=ActorRef(type="staff", id="u-b"))
+
+
+@pytest_asyncio.fixture
+async def probe():
+    from platform_data import collections
+    from platform_data.testing.specs import probe_spec, temp_spec
+
+    with temp_spec(probe_spec(f"tst_probe_{secrets.token_hex(4)}", estate_scoped=True)) as spec:
+        yield spec
+        await collections.raw(spec).drop()
