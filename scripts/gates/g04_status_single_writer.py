@@ -1,7 +1,11 @@
-"""G4: field status hanya ditulis pemiliknya (atau platform_data/transitions.py).
+"""G4: field status hanya ditulis mentah oleh transitions() dan pemilik koleksi platform.
 
-Kode baru (blocking): dict `$set` / argumen `fields` `.patch(` yang memuat status_field sebuah spec,
-di luar modul `owner` spec itu. Legacy (ratchet): dict `$set` berkunci status/state/*_status.
+Kode baru (blocking): dict `$set` / argumen kedua atau `fields=` `.patch(` yang memuat status_field
+sebuah spec terdaftar hanya boleh ada di (1) `backend/platform_data/transitions.py` dan (2) modul
+`owner` spec ber-`base_fields=False` (koleksi platform `pd_*`) yang punya status_field itu. Pemilik
+spec ber-`base_fields=True` (konteks estate) pun wajib lewat `transition()` (CAS, history,
+`pd_state_transitions`); modul lain mana pun diblokir.
+Legacy (ratchet): dict `$set` berkunci status/state/*_status.
 """
 
 from __future__ import annotations
@@ -45,23 +49,25 @@ def check(root: Path) -> GateResult:
     res = GateResult(GATE)
     specs, errs = common.gate_specs(root, GATE)
     res.blocking += errs
-    owners: dict[str, set[str]] = {}
+    # status_field -> modul yang boleh menulisnya mentah (hanya pemilik spec base_fields=False).
+    raw_writers: dict[str, set[str]] = {}
     for s in specs:
         if s.status_field:
-            owners.setdefault(s.status_field, set()).add(s.owner)
+            writers = raw_writers.setdefault(s.status_field, set())
+            if not getattr(s, "base_fields", True):  # tanpa atribut: anggap estate (gagal-tertutup)
+                writers.add(s.owner)
     for p in new_py(root):
         r = rel(root, p)
-        if r == TRANSITIONS_FILE or not owners:
+        if r == TRANSITIONS_FILE or not raw_writers:
             continue
         mod = module_name(root, p)
         tree = parse(p)
         for d in [*_set_dicts(tree), *_patch_dicts(tree)]:
-            for f in sorted(_str_keys(d) & owners.keys()):
-                if mod not in owners[f]:
-                    who = ", ".join(sorted(owners[f]))
-                    res.blocking.append(
-                        Violation(GATE, r, d.lineno, f"status `{f}` hanya ditulis {who} atau transitions()")
-                    )
+            for f in sorted(_str_keys(d) & raw_writers.keys()):
+                if mod not in raw_writers[f]:
+                    also = "".join(f", {w}" for w in sorted(raw_writers[f]))
+                    msg = f"status `{f}` wajib lewat transition(); tulis mentah hanya di transitions.py{also}"
+                    res.blocking.append(Violation(GATE, r, d.lineno, msg))
     for p in legacy_py(root):
         n = sum(1 for d in _set_dicts(parse(p)) if any(_legacy_status_key(k) for k in _str_keys(d)))
         if n:

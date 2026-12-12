@@ -48,6 +48,7 @@ def fake_spec(**over) -> SimpleNamespace:
         design_card="backend/estate/identity/design_card.md",
         model=None,
         money=False,
+        base_fields=True,
     )
     base.update(over)
     return SimpleNamespace(**base)
