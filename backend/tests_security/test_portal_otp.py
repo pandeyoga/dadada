@@ -25,23 +25,59 @@ async def test_dev_code_only_when_shortcuts_allowed(client, make_customer, codes
     assert (await req(client, c["phone"])).json()["dev_code"] == codes[6]
 
 
-async def test_t12b_wrong_codes_lock_after_five_attempts(client, prod, make_customer, codes):
+async def test_t12b_wrong_codes_lock_after_five_attempts(client, prod, make_customer, codes, monkeypatch):
+    import rate_limit
+    import portal_otp
+    from portal_otp import GENERIC_FAIL
+    monkeypatch.setenv("PORTAL_OTP_VERIFY_IP_MAX", "1000")
     c = await make_customer()
     await req(client, c["phone"])
-    st = [(await ver(client, c["phone"], rand6())).status_code for _ in range(40)]
-    assert st[:5] == [400] * 5 and set(st[5:]) == {429}
-    assert (await ver(client, c["phone"], codes[6])).status_code == 429
+    rs = [await ver(client, c["phone"], rand6()) for _ in range(40)]
+    assert all(r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL for r in rs)
+    rate_limit.reset_all()
+    r = await ver(client, c["phone"], codes[6])           # kode benar, tetapi sudah terkunci
+    assert r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL
     pu = await db.portal_users.find_one({"customer_id": c["id"]})
-    assert (await db.portal_otps.find_one({"portal_user_id": pu["id"]}))["attempts"] == 5
+    assert (await db.portal_otps.find_one({"portal_user_id": pu["id"]}))["attempts"] == portal_otp.max_attempts()
 
 
 async def test_t12b_concurrent_wrong_codes_cannot_exceed_attempt_limit(client, prod, make_customer, codes):
+    from portal_otp import GENERIC_FAIL
     c = await make_customer()
     await req(client, c["phone"])
     rs = await asyncio.gather(*[ver(client, c["phone"], rand6()) for _ in range(12)])
-    assert Counter(r.status_code for r in rs) == Counter({400: 5, 429: 7})
+    assert all(r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL for r in rs)
     pu = await db.portal_users.find_one({"customer_id": c["id"]})
     assert (await db.portal_otps.find_one({"portal_user_id": pu["id"]}))["attempts"] == 5
+
+
+async def test_request_otp_background_send_same_response_registered_or_not(client, prod, make_customer,
+                                                                          codes, monkeypatch):
+    import portal_otp
+    calls = []
+
+    async def fake_send(pu, code):
+        calls.append(pu["id"])
+        return {"provider": "whatsapp_cloud"}
+    monkeypatch.setattr(portal_otp, "send_otp", fake_send)
+    c = await make_customer()
+    unknown = "+62812" + "".join(str(secrets.randbelow(10)) for _ in range(8))
+    a, b = await req(client, c["phone"]), await req(client, unknown)
+    assert a.status_code == b.status_code == 200
+    ja, jb = a.json(), b.json()
+    assert ja["dev_code"] is None and jb["dev_code"] is None
+    assert {k: v for k, v in ja.items() if k != "masked"} == {k: v for k, v in jb.items() if k != "masked"}
+    assert len(calls) == 1                                  # terkirim lewat jalur latar belakang
+
+
+async def test_background_send_failure_is_not_surfaced(client, prod, make_customer, codes, monkeypatch):
+    import portal_otp
+
+    async def boom(pu, code):
+        raise RuntimeError("gateway mati")
+    monkeypatch.setattr(portal_otp, "send_otp", boom)
+    c = await make_customer()
+    assert (await req(client, c["phone"])).status_code == 200
 
 
 async def test_otp_single_use_and_expiry(client, prod, make_customer, codes):

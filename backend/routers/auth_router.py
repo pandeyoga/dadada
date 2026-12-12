@@ -98,13 +98,13 @@ async def login(payload: LoginRequest, response: Response, request: Request):
     email = payload.email.lower()
     lkey = f"{request.client.host if request.client else 'unknown'}|{email}"
     lmax, lwin = rc.env_int("LOGIN_MAX_FAILURES", 10), rc.env_int("LOGIN_FAIL_WINDOW_S", 900)
-    wait = rate_limit.exceeded("login_fail", lkey, lmax, lwin)
+    # Jatah dipesan atomik SEBELUM lookup/await: permintaan serentak tak bisa lolos bersamaan.
+    wait = rate_limit.hit("login_fail", lkey, lmax, lwin)
     if wait:
         raise HTTPException(status_code=429, detail=f"Terlalu banyak percobaan masuk. Coba lagi dalam {wait} detik.",
                             headers={"Retry-After": str(wait)})
     user = await db.users.find_one({"email": email})
     if not user or not verify_password(payload.password, user.get("password_hash", "")):
-        rate_limit.hit("login_fail", lkey, lmax, lwin)
         raise HTTPException(status_code=401, detail="Email atau kata sandi salah")
     rate_limit.clear("login_fail", lkey)
     if not user.get("is_active", True):

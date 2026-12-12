@@ -6,7 +6,7 @@ via the WhatsApp provider (simulation reveals the code only when demo shortcuts 
 """
 import io
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
 import runtime_config as rc
@@ -59,7 +59,7 @@ def _payment_summary(inv: dict) -> dict:
 
 # ----------------------------- auth -----------------------------
 @router.post("/auth/request-otp")
-async def request_otp(payload: PortalOtpRequest, request: Request):
+async def request_otp(payload: PortalOtpRequest, request: Request, bg: BackgroundTasks):
     ip = request.client.host if request.client else "unknown"
     kind, val = po.normalize_identifier(payload.identifier)
     po.check_request_limits(ip, f"{kind}:{val}")
@@ -67,8 +67,10 @@ async def request_otp(payload: PortalOtpRequest, request: Request):
     code, res = None, None
     if pu and pu.get("phone"):
         code = await po.issue_otp(pu)
-        if code:
-            res = await po.send_otp(pu, code)
+        if code and rc.demo_shortcuts_allowed():
+            res = await po.send_otp(pu, code)  # inline: kode dev ditampilkan hanya bila simulasi
+        elif code:
+            bg.add_task(po.send_otp_safe, pu, code)  # setelah respons: waktu tak membocorkan registrasi
     show = bool(code and res and res.get("provider") == "simulation" and rc.demo_shortcuts_allowed())
     msg = ("Bila kontak terdaftar, kode OTP dikirim lewat WhatsApp (berlaku 5 menit). "
            "Belum menerima? Minta kode masuk ke staf kami.")

@@ -117,6 +117,13 @@ async def send_otp(pu: dict, code: str):
         kind="otp", org_id=pu["org_id"], template=tpl, template_params=[code] if tpl else None)
 
 
+async def send_otp_safe(pu: dict, code: str) -> None:
+    try:
+        await send_otp(pu, code)
+    except Exception:  # noqa: BLE001
+        logger.exception("Pengiriman OTP portal gagal untuk portal_user %s", pu.get("id"))
+
+
 def _too_many(n: int) -> HTTPException:
     return HTTPException(429, f"Terlalu sering meminta kode. Coba lagi dalam {n} detik.",
                          headers={"Retry-After": str(n)})
@@ -154,8 +161,5 @@ async def verify(pu: dict, code: str) -> str:
                 if res.deleted_count == 1:
                     return "otp"
             raise HTTPException(400, GENERIC_FAIL)
-        if await db.portal_otps.find_one(
-                {"portal_user_id": pu["id"], "attempts": {"$gte": max_attempts()}, "expires_at": {"$gt": now}},
-                {"_id": 1}):
-            raise HTTPException(429, "Terlalu banyak percobaan. Minta kode baru setelah kode ini kedaluwarsa.")
+        # Kode terkunci/habis jatah: respons SAMA dengan kode salah (tidak membocorkan registrasi).
     raise HTTPException(400, GENERIC_FAIL)
