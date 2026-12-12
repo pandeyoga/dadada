@@ -20,15 +20,19 @@ os.environ["AI_WORKER"] = "off"
 os.environ["STORAGE_PROVIDER"] = "mongo"
 os.environ["BACKUP_DIR"] = tempfile.mkdtemp()
 os.environ["PD_TEST_FAILPOINTS"] = "1"
-for _k in list(os.environ):
-    if _k in (
-        "ENV",
-        "DEMO_MODE",
-        "PORTAL_MASTER_OTP",
-        "ANTHROPIC_API_KEY",
-        "EMERGENT_LLM_KEY",
-    ) or _k.startswith("WHATSAPP_"):
-        del os.environ[_k]
+# Dikosongkan, bukan dihapus: db.py memanggil load_dotenv yang mengisi kunci yang hilang.
+for _k in (
+    "ENV",
+    "DEMO_MODE",
+    "PORTAL_MASTER_OTP",
+    "ANTHROPIC_API_KEY",
+    "EMERGENT_LLM_KEY",
+    "WHATSAPP_TOKEN",
+    "WHATSAPP_PHONE_ID",
+    "WHATSAPP_VERIFY_TOKEN",
+    *[k for k in os.environ if k.startswith("WHATSAPP_")],
+):
+    os.environ[_k] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 

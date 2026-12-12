@@ -50,9 +50,14 @@ async def run_in_transaction(fn: Callable[[Any], Awaitable[T]]) -> T:
         raise ReplicaSetRequired()
     async with await collections.client().start_session() as s:
         key = id(s)
+
+        async def attempt(sess: Any) -> T:
+            _ON_COMMIT.pop(key, None)  # retry memakai sesi yang sama: buang callback percobaan yang batal
+            return await fn(sess)
+
         try:
             result = await s.with_transaction(
-                fn,
+                attempt,
                 read_concern=ReadConcern("snapshot"),
                 write_concern=WriteConcern("majority"),
                 read_preference=ReadPreference.PRIMARY,
