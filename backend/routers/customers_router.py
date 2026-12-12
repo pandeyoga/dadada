@@ -155,6 +155,9 @@ async def create_portal_login_code(cid: str, user: dict = Depends(require_permis
         pu = await po.ensure_portal_user_for_customer(c)
     except ValueError:
         raise HTTPException(400, "Customer belum punya nomor HP atau email untuk masuk portal.")
+    except po.ContactTakenError:
+        raise HTTPException(409, "Kontak pelanggan ini sudah dipakai akun portal pelanggan lain. "
+                                 "Perbaiki data kontak terlebih dahulu.")
     if not pu.get("is_active", True):
         raise HTTPException(409, "Akun portal pembeli ini dinonaktifkan.")
     out = await po.issue_staff_code(pu, user)

@@ -76,7 +76,10 @@ DEFAULT_PERMISSIONS = {
         "sales": ["view_all", "create", "update"],
         "finance": ["view_all"],
     },
-    "portal_access": {"sales_manager": ["create"], "marketing_admin": ["create"]},
+    # Membuat kode = bisa masuk sebagai pembeli. `[]` eksplisit MENCABUT warisan: peran turunan
+    # marketing_admin (ROLE_INHERITS) tidak boleh ikut memegangnya.
+    "portal_access": {"sales_manager": ["create"], "marketing_admin": ["create"],
+                      "dm_supervisor": [], "dm_staff": []},
     "financing": {
         "sales_manager": ["view_all", "create", "update", "approve"],
         "marketing_admin": ["view_all"],

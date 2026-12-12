@@ -105,6 +105,10 @@ async def issue_otp(pu: dict):
     return code
 
 
+class ContactTakenError(Exception):
+    """Kontak customer sudah dipakai akun portal milik customer lain."""
+
+
 async def ensure_portal_user_for_customer(customer: dict) -> dict:
     """Portal user milik customer (per org). Dicari lewat customer_id, lalu lewat phone/email
     yang sama di org itu (customer_id diisi bila kosong); bila tetap tidak ada, dibuat."""
@@ -123,6 +127,8 @@ async def ensure_portal_user_for_customer(customer: dict) -> dict:
         alt.append(identifier_query("email", email))
     pu = await db.portal_users.find_one({"org_id": org, "$or": alt}, {"_id": 0})
     if pu:
+        if pu.get("customer_id") and pu["customer_id"] != cid:
+            raise ContactTakenError()
         if not pu.get("customer_id"):
             await db.portal_users.update_one({"id": pu["id"], "customer_id": {"$in": [None, ""]}},
                                              {"$set": {"customer_id": cid}})

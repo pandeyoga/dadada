@@ -1,5 +1,6 @@
 import asyncio
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from db import db
@@ -46,20 +47,26 @@ async def test_staff_code_logs_in_once_through_verify_otp(client, login, auth, m
 
 async def test_staff_code_expires_and_new_code_supersedes_old(client, login, auth, make_customer, monkeypatch):
     import portal_otp
-    seq = iter(["11111111", "22222222", "33333333"])
+    vals = []
+    while len(vals) < 3:
+        v = "".join(str(secrets.randbelow(10)) for _ in range(8))
+        if v not in vals:
+            vals.append(v)
+    c1, c2, c3 = vals
+    seq = iter(vals)
     monkeypatch.setattr(portal_otp, "new_code", lambda digits: next(seq))
     h = await _mgr(login, auth)
     c = await make_customer()
     await new_code_for(client, h, c["id"])
     await db.portal_login_codes.update_many({"customer_id": c["id"]}, {"$set": {
         "expires_at": (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()}})
-    r = await ver(client, c["phone"], "11111111")
+    r = await ver(client, c["phone"], c1)
     assert r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL
     await new_code_for(client, h, c["id"])          # 22222222
     await new_code_for(client, h, c["id"])          # 33333333 menggantikan yang sebelumnya
-    r = await ver(client, c["phone"], "22222222")
+    r = await ver(client, c["phone"], c2)
     assert r.status_code == 400 and r.json()["detail"] == GENERIC_FAIL
-    assert (await ver(client, c["phone"], "33333333")).status_code == 200
+    assert (await ver(client, c["phone"], c3)).status_code == 200
 
 
 async def test_staff_code_other_org_customer_404_and_no_contact_400(client, login, auth, make_customer):
@@ -117,3 +124,34 @@ async def test_staff_code_never_in_logs(client, login, auth, make_customer, code
     assert codes[8] not in caplog.text
     async for log in db.audit_logs.find({"resource": "portal_login_code"}):
         assert codes[8] not in json.dumps(log, default=str)
+
+
+async def test_dm_roles_cannot_mint_staff_code(client, login, auth, make_customer):
+    c = await make_customer()
+    for who in ("dm@sipro.co.id", "dmlead@sipro.co.id"):
+        assert (await new_code_for(client, auth(await login(who)), c["id"])).status_code == 403
+
+
+def test_inheriting_roles_have_no_portal_access():
+    import rbac
+    from rbac import ROLE_INHERITS
+    from rbac_matrix import DEFAULT_PERMISSIONS
+    kids = [r for r, parent in ROLE_INHERITS.items() if parent in ("sales_manager", "marketing_admin")]
+    assert {"dm_staff", "dm_supervisor"} <= set(kids)
+    for role in kids:
+        assert rbac._role_perms(DEFAULT_PERMISSIONS, "portal_access", role) == []
+
+
+async def test_shared_contact_of_other_customer_portal_user_409(client, login, auth, make_customer):
+    h = await _mgr(login, auth)
+    a = await make_customer()
+    assert (await new_code_for(client, h, a["id"])).status_code == 200
+    b = await make_customer()
+    await db.customers.update_one({"id": b["id"]}, {"$set": {"phone": a["phone"]}})
+    before_pu = await db.portal_users.find_one({"phone": a["phone"]}, {"_id": 0})
+    n = await db.portal_login_codes.count_documents({})
+    r = await new_code_for(client, h, b["id"])
+    assert r.status_code == 409 and "dipakai akun portal pelanggan lain" in r.json()["detail"]
+    assert await db.portal_login_codes.count_documents({}) == n
+    assert await db.portal_users.find_one({"phone": a["phone"]}, {"_id": 0}) == before_pu
+    assert before_pu["customer_id"] == a["id"]
