@@ -5,32 +5,25 @@ import ast
 import re
 from pathlib import Path
 
-from scripts.gates.common import GateResult, Violation, legacy_py, new_py, parse, rel
+from scripts.gates.common import (
+    GateResult, Violation, import_aliases, legacy_py, module_str_consts, new_py, parse, rel, resolve_dotted,
+)
 
 GATE = "G6"
 SECRET_RE = re.compile(r"(?i)SECRET|KEY|PASSWORD|OTP|PEPPER|TOKEN")
 COMPOSE_RE = re.compile(r"\$\{([A-Z0-9_]*(?:SECRET|KEY|PASSWORD|OTP|PEPPER|TOKEN)[A-Z0-9_]*):-([^}]+)\}")
-ENV_CALLS = {("os", "getenv"), ("environ", "get"), ("environ", "setdefault")}
-
-
-def _env_func(f: ast.expr) -> bool:
-    if not isinstance(f, ast.Attribute):
-        return False
-    v = f.value
-    if isinstance(v, ast.Name):
-        return (v.id, f.attr) in ENV_CALLS
-    if isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name):  # os.environ.get
-        return v.value.id == "os" and (v.attr, f.attr) in ENV_CALLS
-    return False
+ENV_CALLS = {"os.getenv", "os.environ.get", "os.environ.setdefault"}
 
 
 def violations(tree: ast.Module) -> list[int]:
+    aliases, consts = import_aliases(tree), module_str_consts(tree)
     out: list[int] = []
     for n in ast.walk(tree):
-        if not (isinstance(n, ast.Call) and _env_func(n.func) and n.args):
+        if not (isinstance(n, ast.Call) and n.args and resolve_dotted(n.func, aliases) in ENV_CALLS):
             continue
         first = n.args[0]
-        if not (isinstance(first, ast.Constant) and isinstance(first.value, str) and SECRET_RE.search(first.value)):
+        key = first.value if isinstance(first, ast.Constant) else consts.get(first.id) if isinstance(first, ast.Name) else None
+        if not (isinstance(key, str) and SECRET_RE.search(key)):
             continue
         default = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
         if isinstance(default, ast.Constant) and default.value not in (None, ""):

@@ -117,3 +117,36 @@ def top(name: str) -> str:
 
 def is_pkg_file(p: Path) -> bool:
     return Path(p).name == "__init__.py"
+
+
+def import_aliases(tree: ast.Module) -> dict[str, str]:
+    """Nama lokal -> nama dotted asal, dari semua impor: `import os as o` -> o:os; `from os import getenv as g` -> g:os.getenv."""
+    out: dict[str, str] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                out[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(n, ast.ImportFrom) and not n.level and n.module:
+            for a in n.names:
+                out[a.asname or a.name] = f"{n.module}.{a.name}"
+    return out
+
+
+def resolve_dotted(e: ast.expr, aliases: dict[str, str]) -> str | None:
+    """Ekspresi Name/Attribute -> nama dotted dengan alias dipulihkan; None bila bukan rantai nama."""
+    parts: list[str] = []
+    while isinstance(e, ast.Attribute):
+        parts.append(e.attr)
+        e = e.value
+    if not isinstance(e, ast.Name):
+        return None
+    parts.append(aliases.get(e.id, e.id))
+    return ".".join(reversed(parts))
+
+
+def module_str_consts(tree: ast.Module) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for n in tree.body:
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str):
+            out.update({t.id: n.value.value for t in n.targets if isinstance(t, ast.Name)})
+    return out

@@ -10,6 +10,9 @@ GATE = "G8"
 VERBS = {"get", "post", "put", "patch", "delete"}
 DEP_CALLS = {"Depends", "Query", "Header", "Path", "Cookie"}
 DUMPS = {"dict", "model_dump"}
+WRITES = {
+    "insert", "patch", "insert_one", "insert_many", "update_one", "update_many", "replace_one", "find_one_and_update",
+}
 
 
 def handlers(tree: ast.Module):
@@ -63,7 +66,7 @@ def _body_params(fn) -> set[str]:
 def new_violations(tree: ast.Module) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for fn in handlers(tree):
-        params = {a.arg for a in _all_args(fn)}
+        params = _body_params(fn)
         for a in _all_args(fn):
             names = _ann_names(a.annotation)
             if names & {"dict", "Dict", "Any"}:
@@ -79,7 +82,7 @@ def new_violations(tree: ast.Module) -> list[tuple[int, str]]:
                     ):
                         out.append((c.lineno, "Request.json() dilarang"))
         for c in ast.walk(fn):
-            if isinstance(c, ast.Call):
+            if isinstance(c, ast.Call) and getattr(c.func, "attr", getattr(c.func, "id", "")) in WRITES:
                 for arg in [*c.args, *(k.value for k in c.keywords)]:
                     if _dump_of(arg, params):
                         out.append((arg.lineno, "model_dump()/dict() body diteruskan langsung"))

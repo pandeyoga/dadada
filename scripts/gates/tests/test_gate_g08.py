@@ -19,3 +19,15 @@ def test_g08_request_json_and_safe_handler(tree):
          "@router.post('/b')\nasync def b(body: In):\n    return body.model_dump()\n")
     r = g08_no_raw_body_set.check(tree.root)
     assert [v.line for v in r.blocking] == [3]
+
+
+def test_g08_dump_only_body_params_and_write_calls(tree):
+    tree("backend/estate/api/w_v1.py",
+         "@router.post('/a')\nasync def a(body: In, user=Depends(cu)):\n"
+         "    await service.create(repo, body.model_dump())\n"      # 3 ok: not a write call
+         "    await audit.log(user.dict())\n"                        # 4 ok: dependency
+         "    await repo.insert(body.model_dump(), session=s)\n"     # 5 flagged
+         "    await coll.insert_one(body.model_dump())\n"            # 6 flagged
+         "    await repo.insert(user.model_dump())\n")               # 7 ok: dependency
+    r = g08_no_raw_body_set.check(tree.root)
+    assert [v.line for v in r.blocking] == [5, 6]
