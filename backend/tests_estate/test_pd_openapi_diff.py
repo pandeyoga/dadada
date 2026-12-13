@@ -95,3 +95,104 @@ def test_estate_subset_filters_and_keeps_refs():
     sub = openapi_diff.estate_subset(doc, ("/api/manager/v1",))
     assert list(sub["paths"]) == ["/api/manager/v1/y"] and list(sub["components"]["schemas"]) == ["R"]
     assert "info" not in sub
+
+
+def _post(body=None, resp=None, params=None, body_required=None):
+    op: dict = {
+        "responses": {"200": {"content": {"application/json": {"schema": resp or {"type": "object"}}}}}
+    }
+    if body is not None:
+        op["requestBody"] = {"content": {"application/json": {"schema": body}}}
+        if body_required is not None:
+            op["requestBody"]["required"] = body_required
+    if params is not None:
+        op["parameters"] = params
+    return {"paths": {"/api/manager/v1/z": {"post": op}}}
+
+
+def _obj(props, required=()):
+    d = {"type": "object", "properties": {k: {"type": "string"} for k in props}}
+    if required:
+        d["required"] = list(required)
+    return d
+
+
+def test_request_new_required_inside_array_items():
+    old = _post(body=_obj([]) | {"properties": {"l": {"type": "array", "items": _obj(["x"], ["x"])}}})
+    new = _post(
+        body=_obj([]) | {"properties": {"l": {"type": "array", "items": _obj(["x", "y"], ["x", "y"])}}}
+    )
+    assert any("wajib" in m and "y" in m for m in openapi_diff.breaking_changes(old, new))
+
+
+def test_request_new_required_nested_deep_and_in_anyof():
+    deep_old = {"type": "object", "properties": {"a": {"type": "object", "properties": {"b": _obj(["x"])}}}}
+    deep_new = {
+        "type": "object",
+        "properties": {"a": {"type": "object", "properties": {"b": _obj(["x", "y"], ["y"])}}},
+    }
+    assert any("y" in m for m in openapi_diff.breaking_changes(_post(body=deep_old), _post(body=deep_new)))
+    ao = {"anyOf": [_obj(["x"]), {"type": "null"}]}
+    an = {"anyOf": [_obj(["x", "y"], ["y"]), {"type": "null"}]}
+    assert any("y" in m for m in openapi_diff.breaking_changes(_post(body=ao), _post(body=an)))
+
+
+def test_response_property_removed_inside_anyof_and_items_and_ref():
+    old = _post(resp={"type": "object", "properties": {"m": {"anyOf": [_obj(["a", "b"]), {"type": "null"}]}}})
+    new = _post(resp={"type": "object", "properties": {"m": {"anyOf": [_obj(["a"]), {"type": "null"}]}}})
+    assert any("b" in m for m in openapi_diff.breaking_changes(old, new))
+    oi = _post(resp={"type": "array", "items": {"anyOf": [_obj(["a", "b"]), {"type": "null"}]}})
+    ni = _post(resp={"type": "array", "items": {"anyOf": [_obj(["a"]), {"type": "null"}]}})
+    assert any("b" in m for m in openapi_diff.breaking_changes(oi, ni))
+    refd = {
+        "paths": _post(resp={"type": "array", "items": {"anyOf": [{"$ref": "#/components/schemas/M"}]}})[
+            "paths"
+        ]
+    }
+    o = {**refd, "components": {"schemas": {"M": _obj(["a", "b"])}}}
+    n = {**refd, "components": {"schemas": {"M": _obj(["a"])}}}
+    assert any("b" in m for m in openapi_diff.breaking_changes(o, n))
+
+
+def test_request_body_required_flip_is_breaking():
+    body = _obj(["x"])
+    assert any(
+        "body wajib" in m
+        for m in openapi_diff.breaking_changes(
+            _post(body, body_required=False), _post(body, body_required=True)
+        )
+    )
+    assert (
+        openapi_diff.breaking_changes(_post(body, body_required=True), _post(body, body_required=False)) == []
+    )
+
+
+def test_parameter_moved_location_required_is_breaking():
+    q = [{"name": "k", "in": "query", "required": True, "schema": {"type": "string"}}]
+    h = [{"name": "k", "in": "header", "required": True, "schema": {"type": "string"}}]
+    assert any(
+        "parameter wajib baru" in m for m in openapi_diff.breaking_changes(_post(params=q), _post(params=h))
+    )
+
+
+def test_pure_additions_stay_non_breaking():
+    old = _post(
+        body=_obj(["x"]),
+        resp={
+            "type": "object",
+            "properties": {"m": {"anyOf": [_obj(["a"]), {"type": "null"}]}, "s": {"type": "string"}},
+        },
+    )
+    new = _post(
+        body=_obj(["x", "opt"]),
+        resp={
+            "type": "object",
+            "properties": {
+                "m": {"anyOf": [_obj(["a", "c"]), {"type": "null"}, {"type": "integer"}]},
+                "s": {"type": "string"},
+                "extra": {"type": "string"},
+            },
+        },
+        params=[{"name": "p", "in": "query", "required": False, "schema": {"type": "string"}}],
+    )
+    assert openapi_diff.breaking_changes(old, new) == []

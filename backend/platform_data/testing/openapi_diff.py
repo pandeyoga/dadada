@@ -67,39 +67,53 @@ def _type_of(sch: dict) -> Any:
     return None
 
 
-def _cmp_response(where: str, old: Any, new: Any, out: list[str]) -> None:
-    """Respons: properti tak boleh hilang, tipe tak boleh berubah (menambah properti aman)."""
-    if not isinstance(old, dict) or not isinstance(new, dict):
-        return
-    ot, nt = _type_of(old), _type_of(new)
-    if ot is not None and ot != nt:
-        out.append(f"{where}: tipe berubah {ot} -> {nt}")
-        return
-    for name, osub in old.get("properties", {}).items():
-        nsub = new.get("properties", {}).get(name)
-        if nsub is None:
-            out.append(f"{where}: properti respons dihapus: {name}")
-        else:
-            _cmp_response(f"{where}.{name}", osub, nsub, out)
-    if "items" in old and "items" in new:
-        _cmp_response(f"{where}[]", old["items"], new["items"], out)
+def _members(sch: dict) -> list[dict] | None:
+    """Anggota `anyOf`/`oneOf` (dict saja), atau None bila bukan gabungan."""
+    for k in ("anyOf", "oneOf"):
+        if k in sch:
+            return [m for m in sch[k] if isinstance(m, dict)]
+    return None
 
 
-def _cmp_request(where: str, old: Any, new: Any, out: list[str]) -> None:
-    """Body: field baru yang wajib memutus klien lama; tipe berubah juga."""
+def _key(sch: dict) -> str:
+    return str(sch.get("type")) if "type" in sch else ("union" if _members(sch) is not None else "any")
+
+
+def _cmp(where: str, old: Any, new: Any, out: list[str], *, request: bool) -> None:
+    """Bandingkan skema terurai. Respons: properti tak boleh hilang. Request: field wajib baru memutus.
+
+    Keduanya: tipe tak boleh berubah; turun ke properti (kedalaman bebas), `items`, dan anggota gabungan."""
     if not isinstance(old, dict) or not isinstance(new, dict):
+        return
+    om, nm = _members(old), _members(new)
+    if om is not None or nm is not None:
+        olds = om if om is not None else [old]
+        news = nm if nm is not None else [new]
+        nmap = {_key(m): m for m in news}
+        for o in olds:
+            n = nmap.get(_key(o))
+            if n is None:
+                if request:
+                    out.append(f"{where}: tipe berubah {_key(o)} -> {sorted(nmap)}")
+                continue
+            _cmp(where, o, n, out, request=request)
         return
     ot, nt = _type_of(old), _type_of(new)
     if ot is not None and ot != nt:
         out.append(f"{where}: tipe berubah {ot} -> {nt}")
         return
     oprops, nprops = old.get("properties", {}), new.get("properties", {})
-    for name in new.get("required", []):
-        if name not in old.get("required", []) or name not in oprops:
-            out.append(f"{where}: field wajib baru: {name}")
+    if request:
+        for name in new.get("required", []):
+            if name not in old.get("required", []) or name not in oprops:
+                out.append(f"{where}: field wajib baru: {name}")
     for name, osub in oprops.items():
         if name in nprops:
-            _cmp_request(f"{where}.{name}", osub, nprops[name], out)
+            _cmp(f"{where}.{name}", osub, nprops[name], out, request=request)
+        elif not request:
+            out.append(f"{where}: properti respons dihapus: {name}")
+    if "items" in old and "items" in new:
+        _cmp(f"{where}[]", old["items"], new["items"], out, request=request)
 
 
 def _params(op: dict) -> dict[tuple[str, str], dict]:
@@ -141,8 +155,8 @@ def breaking_changes(old: dict, new: dict) -> list[str]:
             osch = _json_schema(old, oop.get("requestBody", {}))
             nsch = _json_schema(new, nop.get("requestBody", {}))
             if osch is not None and nsch is not None:
-                _cmp_request(f"{where} body", osch, nsch, out)
-            elif osch is None and nop.get("requestBody", {}).get("required") and nsch is not None:
+                _cmp(f"{where} body", osch, nsch, out, request=True)
+            if nop.get("requestBody", {}).get("required") and not oop.get("requestBody", {}).get("required"):
                 out.append(f"{where}: body wajib baru")
             for code, oresp in oop.get("responses", {}).items():
                 if not str(code).startswith("2"):
@@ -156,5 +170,5 @@ def breaking_changes(old: dict, new: dict) -> list[str]:
                     if n2 is None:
                         out.append(f"{where}: body respons {code} dihapus")
                     else:
-                        _cmp_response(f"{where} {code}", o2, n2, out)
+                        _cmp(f"{where} {code}", o2, n2, out, request=False)
     return out
