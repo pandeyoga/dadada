@@ -1,0 +1,12 @@
+services:
+  mongo:
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--oplogSize", "1024"]
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval",
+             "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
+  backend:
+    environment:
+      MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0

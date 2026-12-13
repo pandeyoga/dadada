@@ -9,21 +9,29 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 KEEP_DAYS=14
 STAMP="$(date +%Y-%m-%d_%H%M)"
 
-backup_cid() {  # backup_cid <container> <db> <folder> <prefix>
+backup_cid() {  # backup_cid <container> <db> <folder> <prefix> [topology]
   mkdir -p "$3"
   local out="$3/$4-${STAMP}.archive.gz"
-  docker exec "$1" mongodump --db "$2" --archive --gzip > "$out"
+  if [ "${5:-}" = "replset" ]; then
+    docker exec "$1" mongodump --oplog --archive --gzip > "$out"   # dump penuh (--oplog tak boleh dengan --db)
+  else
+    docker exec "$1" mongodump --db "$2" --archive --gzip > "$out"
+  fi
   gzip -t "$out" || die "arsip $out rusak"
   find "$3" -maxdepth 1 -name "$4-*.archive.gz" -mtime "+$KEEP_DAYS" -delete
   echo "Backup: $out ($(du -h "$out" | cut -f1))"
 }
 
-restore_cid() {  # restore_cid <container> <db> <arsip>
+restore_cid() {  # restore_cid <container> <db> <arsip> [topology]
   local archive="$3"
   [ -f "$REPO_DIR/$archive" ] && archive="$REPO_DIR/$archive"
   [ -f "$archive" ] || die "arsip '$3' tidak ditemukan"
   echo "Memulihkan $archive ke DB '$2' (data saat ini akan ditimpa)..."
-  docker exec -i "$1" mongorestore --archive --gzip --drop --nsInclude="${2}.*" < "$archive"
+  if [ "${4:-}" = "replset" ]; then
+    docker exec -i "$1" mongorestore --archive --gzip --drop --oplogReplay < "$archive"
+  else
+    docker exec -i "$1" mongorestore --archive --gzip --drop --nsInclude="${2}.*" < "$archive"
+  fi
 }
 
 # ---- Stack lama
@@ -45,7 +53,7 @@ fi
 if [ "${1:-}" = "restore" ]; then
   INST="${2:-}"; [ -f "$(inst_env "$INST")" ] || die "pakai: backup.sh restore <instance> <arsip.gz>"
   CID="$(dc "$INST" ps -q mongo)"; [ -n "$CID" ] || die "mongo '$INST' tidak jalan"
-  restore_cid "$CID" "$(envget "$(inst_env "$INST")" DB_NAME)" "${3:-}"
+  restore_cid "$CID" "$(envget "$(inst_env "$INST")" DB_NAME)" "${3:-}" "$(envget "$(inst_env "$INST")" MONGO_TOPOLOGY)"
   dc "$INST" restart backend
   exit 0
 fi
@@ -55,5 +63,5 @@ for inst in $TARGETS; do
   [ -f "$(inst_env "$inst")" ] || die "instance '$inst' tidak ada"
   CID="$(dc "$inst" ps -q mongo)"
   [ -n "$CID" ] || { warn "mongo '$inst' tidak jalan — dilewati"; continue; }
-  backup_cid "$CID" "$(envget "$(inst_env "$inst")" DB_NAME)" "$DEPLOY_DIR/backups/$inst" "sipro-$inst"
+  backup_cid "$CID" "$(envget "$(inst_env "$inst")" DB_NAME)" "$DEPLOY_DIR/backups/$inst" "sipro-$inst" "$(envget "$(inst_env "$inst")" MONGO_TOPOLOGY)"
 done

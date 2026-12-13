@@ -7,6 +7,7 @@ EDGE_DIR="$DEPLOY_DIR/edge"
 EDGE_ENV="$EDGE_DIR/edge.env"
 CADDYFILE="$EDGE_DIR/caddy/Caddyfile"
 COMPOSE_FILE="$DEPLOY_DIR/compose.instance.yml"
+COMPOSE_RS_FILE="$DEPLOY_DIR/compose.instance.rs.yml"
 EDGE_NET="sipro_edge"
 
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
@@ -38,7 +39,9 @@ inst_project() { envget "$(inst_env "$1")" COMPOSE_PROJECT_NAME; }
 dc() {  # dc <instance> <args docker compose...>
   local f; f="$(inst_env "$1")"; shift
   [ -f "$f" ] || die "instance env $f tidak ada"
-  docker compose -p "$(envget "$f" COMPOSE_PROJECT_NAME)" --env-file "$f" -f "$COMPOSE_FILE" "$@"
+  local files=(-f "$COMPOSE_FILE")
+  if [ "$(envget "$f" MONGO_TOPOLOGY)" = "replset" ]; then files+=(-f "$COMPOSE_RS_FILE"); fi
+  docker compose -p "$(envget "$f" COMPOSE_PROJECT_NAME)" --env-file "$f" "${files[@]}" "$@"
 }
 
 dc_edge() { docker compose -p sipro_edge --env-file "$EDGE_ENV" -f "$EDGE_DIR/docker-compose.yml" "$@"; }
