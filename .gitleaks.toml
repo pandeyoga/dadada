@@ -1,0 +1,11 @@
+# G12: pindai rahasia atas pohon kerja (R17). Sidik yang diterima ada di .gitleaksignore.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Artefak bangun dan laporan uji"
+paths = [
+  '''node_modules''',
+  '''frontend/build''',
+  '''test_reports/''',
+]

@@ -1,0 +1,1112 @@
+[
+  {
+    "id": "PYSEC-2026-4365",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4366",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4367",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4368",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4369",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4370",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4371",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4389",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4391",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4392",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4393",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4394",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4395",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4397",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4398",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4399",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4400",
+    "package": "aiohttp",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-3pq3-5fj3-cg6v",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-542g-h47m-68v8",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-c29m-xwm3-cm6r",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-m8m8-qj5v-23w3",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-mghh-pgcx-3jjj",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-r4gj-5m52-g5wh",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-x97p-jq2g-jp4f",
+    "package": "axios",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-114134",
+    "package": "black",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4320",
+    "package": "certifi",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-114605",
+    "package": "dnspython",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-128089",
+    "package": "dnspython",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-1325",
+    "package": "ecdsa",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-4c8g-83qw-93j6",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-7p8r-x3mc-p8w7",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-f65p-4m7j-42xc",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-fph4-wmhf-6fwf",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-jqff-g426-hqxp",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-qw65-cvwx-89v3",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-v2hh-gcrm-f6hx",
+    "package": "fast-uri",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112907",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112908",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112909",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112910",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112911",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112913",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112915",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112935",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112936",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112938",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112939",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112940",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144333",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144334",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144335",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144336",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144338",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144339",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144340",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144342",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144352",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144353",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144381",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144382",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144383",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144384",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144385",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144386",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144387",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144388",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144389",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144391",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144392",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144393",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144394",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144395",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144403",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144404",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-144405",
+    "package": "filelock",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-8r9p-f939-6h3c",
+    "package": "follow-redirects",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-mrwp-f3q8-3g9p",
+    "package": "follow-redirects",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-q3jh-wrc6-jgq8",
+    "package": "follow-redirects",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-hvp5-3mrg-q5hg",
+    "package": "http-proxy-middleware",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-2883-xcg3-v3hh",
+    "package": "js-yaml",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-5p4m-2wfm-xmqj",
+    "package": "js-yaml",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4244",
+    "package": "multidict",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-49272",
+    "package": "oauthlib",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4114",
+    "package": "oauthlib",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112390",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112391",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112393",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112395",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112399",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112400",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112401",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112404",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112406",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112891",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112892",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112893",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112894",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112895",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112897",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112899",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-112900",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-128066",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-128067",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-96638",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-96640",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-96778",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-78g4-xqwv-q3g8",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4326",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4327",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4328",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4329",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4330",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4331",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4332",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4333",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4334",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4335",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4336",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4337",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4338",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4339",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4340",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4341",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4342",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4343",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4363",
+    "package": "pillow",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-6g55-p6wh-862q",
+    "package": "postcss",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-r28c-9q8g-f849",
+    "package": "postcss",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-119194",
+    "package": "pyasn1",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-119195",
+    "package": "pyasn1",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-119196",
+    "package": "pyasn1",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-119197",
+    "package": "pyasn1",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-pxh4-856f-4h89",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4140",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4141",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4142",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4143",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4144",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4145",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4146",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4147",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4148",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4149",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4150",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4151",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4152",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4183",
+    "package": "pyjwt",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-106435",
+    "package": "pymongo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4294",
+    "package": "pymongo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4295",
+    "package": "pymongo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4296",
+    "package": "pymongo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4297",
+    "package": "pymongo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4298",
+    "package": "python-jose",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-2rq8-3rm6-2w8f",
+    "package": "react-router",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-chx6-hx7r-mcp5",
+    "package": "react-router",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-qhgm-jj2j-75wj",
+    "package": "react-router",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-qwww-vcr4-c8h2",
+    "package": "react-router",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-x8j4-g9rr-8j87",
+    "package": "react-router",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-pqg4-j6r4-53mv",
+    "package": "shell-quote",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-126190",
+    "package": "soupsieve",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-126191",
+    "package": "soupsieve",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-126192",
+    "package": "soupsieve",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "CVE-2026-126193",
+    "package": "soupsieve",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-161",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-1941",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-1943",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-2280",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-2281",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-248",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-249",
+    "package": "starlette",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-2p49-hgcm-8545",
+    "package": "svgo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-w27v-7q3p-w38r",
+    "package": "svgo",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4175",
+    "package": "urllib3",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4176",
+    "package": "urllib3",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "PYSEC-2026-4177",
+    "package": "urllib3",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-7487-9gcw-9w8w",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-9g4r-f5gq-qjrr",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-c4gv-fww2-jp3r",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-j7r2-xppq-m353",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-mxfr-rg9v-vp3c",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-pgmr-8h6h-x8vv",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-v36f-rjg3-3v46",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-v674-7268-hvqh",
+    "package": "websocket-driver",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-37g9-w4hg-h9qr",
+    "package": "ws",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  },
+  {
+    "id": "GHSA-mrhx-c7xc-m3w5",
+    "package": "zod",
+    "expires": "2027-03-13",
+    "reason": "baseline F1: tinjau upgrade"
+  }
+]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import secrets
 import uuid
 from typing import TYPE_CHECKING, Any
@@ -107,3 +108,38 @@ async def was_processed(dedup_key: str) -> bool:
     if ev["status"] == "done":
         return True
     return await collections.raw(specs.EVENT_CONSUMPTIONS).count_documents({"event_id": ev["id"]}) > 0
+
+
+def _ok_schemas(doc: dict) -> list[dict]:
+    """Skema respons 2xx (`application/json`) setiap operasi, setelah `$ref` ke components diurai."""
+    comps = doc.get("components", {}).get("schemas", {})
+    out: list[dict] = []
+    for item in doc.get("paths", {}).values():
+        for op in item.values():
+            if not isinstance(op, dict):
+                continue
+            for code, resp in op.get("responses", {}).items():
+                if not str(code).startswith("2"):
+                    continue
+                sch = resp.get("content", {}).get("application/json", {}).get("schema")
+                if sch is None:
+                    continue
+                ref = sch.get("$ref")
+                out.append(comps[ref.rsplit("/", 1)[-1]] if ref else sch)
+    return out
+
+
+def drop_property(doc: dict, name: str) -> dict:
+    """Salinan dalam dengan properti `name` dibuang dari setiap skema respons 2xx."""
+    new = copy.deepcopy(doc)
+    for sch in _ok_schemas(new):
+        sch.get("properties", {}).pop(name, None)
+    return new
+
+
+def add_optional_property(doc: dict, name: str) -> dict:
+    """Salinan dalam: properti `name` (string) ditambahkan ke tiap skema respons 2xx, bukan `required`."""
+    new = copy.deepcopy(doc)
+    for sch in _ok_schemas(new):
+        sch.setdefault("properties", {})[name] = {"type": "string"}
+    return new
