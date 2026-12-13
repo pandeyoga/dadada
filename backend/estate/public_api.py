@@ -93,10 +93,10 @@ def _ref_specs(kind: str) -> list[tuple[schema.CollectionSpec, str]]:
     return [(s, s.legacy_refs[kind]) for s in registry.load_all() if kind in s.legacy_refs]
 
 
-async def is_referenced(kind: str, id: str) -> bool:  # noqa: A002
+async def is_referenced(kind: str, id: str, *, org_id: str) -> bool:  # noqa: A002
     try:
         for spec, fld in _ref_specs(kind):
-            if await collections.raw(spec).find_one({fld: id}, {"_id": 1}) is not None:
+            if await collections.raw(spec).find_one({fld: id, "org_id": org_id}, {"_id": 1}) is not None:
                 return True
         return False
     except Exception:  # noqa: BLE001

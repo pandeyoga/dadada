@@ -26,9 +26,9 @@ Diterima — 2026-12-12
 - Legacy hanya mengimpor `estate.public_api`, dan hanya dari `backend/server.py`, `backend/tenant_data.py`,
   `backend/estate_refs.py` (R25, G3). Importir baru butuh ADR.
 - Permukaan `public_api` di F1 (R1): `register(app)`, `startup()`, `register_jobs(scheduler)`, `ready()`,
-  `owned_collections()`, `is_referenced(kind, id)`, `referenced_ids(kind, org_id)`. Semua menangkap galatnya
-  sendiri. Satu-satunya pengecualian adalah kontrak gagal-tertutup rujukan (`is_referenced` → `True`,
-  `referenced_ids` → `None`). `record_handover_event` milik F2 (perubahan #2).
+  `owned_collections()`, `is_referenced(kind, id, *, org_id)`, `referenced_ids(kind, org_id)`. Semua
+  menangkap galatnya sendiri. Satu-satunya pengecualian adalah kontrak gagal-tertutup rujukan
+  (`is_referenced` → `True`, `referenced_ids` → `None`). `record_handover_event` milik F2 (perubahan #2).
 - Daftar tertutup perubahan legacy = spec §5.4 (8 butir). Perubahan di luar daftar itu butuh ADR baru. F1
   mengerjakan #1 (`server.py`: `startup`, `register_jobs`, `register` dalam `try`), #6 (berkas deploy,
   ADR 0002), dan #8 (alat data, ADR 0012). Butir lain menyusul di fasenya.

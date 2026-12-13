@@ -47,7 +47,7 @@ Aturan:
    snapshot, restore, dan daftar ekspor/impor penuh.
 2. **Rujukan** (R11). `CollectionSpec.legacy_refs = {kind: field}`, kind ∈ `unit`/`customer`/`project`/`handover`.
    `estates` merujuk `project` lewat `project_id`. `public_api.referenced_ids(kind, org_id)` dan
-   `is_referenced(kind, id)` gagal-tertutup: galat → `None` / `True`, dan penghapusan ditolak.
+   `is_referenced(kind, id, *, org_id)` gagal-tertutup: galat → `None` / `True`, dan penghapusan ditolak.
 3. **Helper `estate_refs`**: `check_ids`, `check_wipe`, `check_delete`, `preview_refs`, galat `EstateReferenced`,
    dan `message`. Router memetakan `EstateReferenced` ke `HTTPException(status_code=409,
    detail=estate_refs.message(e))`.

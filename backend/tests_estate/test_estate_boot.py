@@ -59,9 +59,16 @@ async def test_public_api_never_raises(monkeypatch):
     monkeypatch.setattr(indexes, "install_all", boom)
     await public_api.startup()
     assert public_api.owned_collections() == frozenset()
-    assert await public_api.is_referenced("project", "p1") is True
+    assert await public_api.is_referenced("project", "p1", org_id="o") is True
     assert await public_api.referenced_ids("project", "o") is None
     assert (await public_api.ready())["ready"] is False
+
+
+async def test_is_referenced_scoped_to_org(world):
+    """Rujukan dibaca per org: id proyek org A tidak dianggap dirujuk di org B."""
+    pid = world.a.project_id
+    assert await public_api.is_referenced("project", pid, org_id=world.a.org_id) is True
+    assert await public_api.is_referenced("project", pid, org_id=world.b.org_id) is False
 
 
 async def test_ready_fallback_shape(monkeypatch):
