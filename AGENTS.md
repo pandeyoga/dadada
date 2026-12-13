@@ -157,7 +157,7 @@ Perubahan berikut wajib disetujui penjaga data (KP-18):
 - **Daftar adapter/legacy**: `estate/adapters/ALLOWLIST`, adapter baru, importir `estate.public_api` baru (R25), perubahan legacy di luar daftar tertutup §5.4. Dua yang terakhir juga butuh ADR baru.
 - Kenaikan ratchet (`RATCHET_ALLOW_INCREASE`), perubahan OpenAPI yang memutus kompatibilitas (`OPENAPI_ALLOW_BREAKING`), dan pengecualian di `quality/audit-exceptions.json` (maksimal 90 hari).
 
-Temuan F1 yang ditunda, termasuk tenggat pengecualian G13 2027-03-13, ada di `docs/engineering/f1-follow-ups.md`.
+Temuan F1 yang ditunda, termasuk alasan versi FastAPI ditahan, ada di `docs/engineering/f1-follow-ups.md`.
 
 ## 7. Larangan bagi agen
 

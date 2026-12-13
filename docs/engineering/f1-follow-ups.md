@@ -31,9 +31,10 @@ Hapus butirnya di PR yang menyelesaikannya.
 - **Tes deploy hanya mencocokkan substring.** `backend/tests_estate_standalone/test_deploy_t0.py`. Perilaku backup dan restore per topologi tidak teruji. Saran: tes perilaku dengan `docker` tiruan di PATH.
 - **Restore `replace` legacy menghapus dulu tanpa transaksi.** `backend/data_mgmt_backup.py:381-384`. Penolakan selain indeks unik (nesting lebih dari 180, int melewati int64) terjadi setelah `delete_many`. Data org bisa hilang, termasuk yang dirujuk estate. Perilaku lama. Saran: verifikasi setelah insert, atau transaksi bila replica set tersedia.
 
-## Tanggal
+## Dependensi
 
-- **2027-03-13: 185 pengecualian G13 habis.** `quality/audit-exceptions.json`. Semuanya berlaku sampai 2027-03-13; mulai 2027-03-14 G13 gagal di CI. Paket terbanyak: pillow (42), filelock (39), aiohttp (17), pyjwt (15). Saran: naikkan versi paket sebelum tanggal itu. Perpanjangan maksimal 90 hari dan butuh penjaga data.
+- **FastAPI ditahan di 0.136.3.** `backend/requirements.txt`. Mulai 0.137, `include_router` membuat `_IncludedRouter` yang lazy, jadi `app.routes` tidak lagi berisi rute datar. Walker G9/G10 (`backend/platform_data/testing/route_walker.py`), tes CSRF, dan kode legacy yang membaca `app.routes` akan kehilangan rute estate. `test_estate_csrf.py::test_every_estate_write_route_rejects_foreign_origin` gagal keras bila itu terjadi. Saran: sebelum naik ke ≥0.137, ganti pembacaan `app.routes` dengan penelusur yang membuka `_IncludedRouter`. Perubahan legacy butuh ADR.
+- **svgo di `@svgr/plugin-svgo` dipaksa 2.8.4.** `frontend/package.json` (`resolutions`). Plugin itu memakai API svgo 1, sedangkan svgo 1 rentan tanpa perbaikan. Aman selama `src` tidak mengimpor `.svg` dari JS; saat ini tidak ada. Impor `.svg` dari JS akan membuat build gagal keras. Saran: bila perlu SVG sebagai komponen, ganti ke `@svgr/webpack` 8 lewat craco.
 
 ## Lainnya
 
