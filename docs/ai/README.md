@@ -41,6 +41,7 @@ kunci dites dan batas biaya diisi.
 - Naikkan ke **`high`** bila jawaban terasa dangkal, misalnya analisis lintas modul atau laporan panjang. Atur di **Estora AI → Pengaturan AI → Copilot → Effort Copilot** (`/ai/settings`; pilihan: low | medium | high | xhigh | max). Makin tinggi, makin mahal per jawaban.
 - Batas langkah alat Copilot (`ai.copilot_max_tool_rounds`, bawaan 6, rentang 2-12; di kartu Copilot yang sama) membatasi jumlah putaran alat per pertanyaan; setelah batas itu AI menjawab dengan data yang sudah ada.
 - Admin melihat **≈ Rp** di setiap jawaban Copilot, dan jawaban termahal per periode lewat `GET /api/ai/usage?detail=turns`.
+- Benchmark biaya 10 pertanyaan tetap (butuh kunci live): `scripts/ai_cost_bench.py`. Cara menjalankan dan hasilnya ada di `docs/ai/benchmark-biaya.md`.
 
 ## 4. Copilot (staf)
 
