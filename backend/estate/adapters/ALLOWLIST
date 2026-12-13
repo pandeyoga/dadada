@@ -1,3 +1,5 @@
 # Modul dan koleksi legacy yang boleh disentuh adapter (G19). Ubah hanya lewat ADR + ulasan penjaga data.
 module security
 module rbac
+module db
+collection projects

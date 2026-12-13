@@ -21,6 +21,16 @@ SYSTEM = ActorRef(type="system", id="uji")
 STAFF = ActorRef(type="staff", id="u-a")
 
 
+async def enable(org: Any) -> None:
+    """Nyalakan flag estate untuk org dunia uji (dalam transaksi)."""
+    from platform_data import flags, tx
+
+    async def _go(s: Any) -> None:
+        await flags.enable(org.org_id, STAFF, session=s)
+
+    await tx.run_in_transaction(_go)
+
+
 async def insert_outbox(*, status: str, org_id: str = "org-w", **over: Any) -> dict:
     from platform_data import collections, specs
     from platform_data.bizdate import now_utc

@@ -1,4 +1,290 @@
 {
+  "estates": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "code": {
+          "bsonType": "string",
+          "pattern": "^[A-Z0-9-]{2,16}$"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "escalation_contacts": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "id": {
+                "bsonType": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "bsonType": "string",
+                "enum": [
+                  "on_call_manager",
+                  "estate_emergency"
+                ]
+              },
+              "name": {
+                "bsonType": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              "order": {
+                "bsonType": [
+                  "int",
+                  "long"
+                ],
+                "maximum": 99,
+                "minimum": 0
+              },
+              "phone_e164": {
+                "bsonType": "string",
+                "pattern": "^\\+62[0-9]{8,13}$"
+              },
+              "user_id": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "order",
+              "phone_e164"
+            ]
+          },
+          "maxItems": 10
+        },
+        "go_live_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "bsonType": "string",
+          "enum": [
+            "perumahan",
+            "apartemen",
+            "campuran"
+          ]
+        },
+        "name": {
+          "bsonType": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "project_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "settings": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "due_day": {
+              "bsonType": [
+                "int",
+                "long"
+              ],
+              "maximum": 28,
+              "minimum": 1
+            }
+          },
+          "required": [
+            "due_day"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "setup",
+            "active",
+            "archived"
+          ]
+        },
+        "timezone": {
+          "bsonType": "string",
+          "enum": [
+            "Asia/Jakarta",
+            "Asia/Makassar",
+            "Asia/Jayapura"
+          ]
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "code",
+        "created_at",
+        "created_by",
+        "escalation_contacts",
+        "history",
+        "id",
+        "kind",
+        "name",
+        "org_id",
+        "project_id",
+        "settings",
+        "status",
+        "timezone",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "code",
+            1
+          ]
+        ],
+        "name": "uq_estates_code",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "project_id",
+            1
+          ]
+        ],
+        "name": "uq_estates_project",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.service",
+    "status_field": "status",
+    "transitions": {
+      "active": [
+        "archived"
+      ],
+      "setup": [
+        "active"
+      ]
+    }
+  },
   "pd_doc_counters": {
     "$jsonSchema": {
       "additionalProperties": false,

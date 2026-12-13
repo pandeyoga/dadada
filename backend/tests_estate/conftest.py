@@ -167,3 +167,11 @@ async def login(client):
         return r.json()["access_token"]
 
     return _login
+
+
+@pytest_asyncio.fixture(scope="session")
+async def world(app, client, login):
+    """Dua org (A seed, B uji) dengan proyek, kawasan, dan flag menyala; sekali per sesi."""
+    from estate_world import build_world
+
+    return await build_world(client, login)
