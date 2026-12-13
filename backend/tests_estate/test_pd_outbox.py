@@ -60,13 +60,17 @@ async def pub(dedup, topic="t.test", org="org-o"):
     )
 
 
-async def get(dedup):
-    return await collections.raw(EV).find_one({"dedup_key": dedup})
+def key(dedup, org="org-o"):
+    return outbox.stored_dedup_key(org, dedup)
+
+
+async def get(dedup, org="org-o"):
+    return await collections.raw(EV).find_one({"dedup_key": key(dedup, org)})
 
 
 async def make_due(dedup):
     await collections.raw(EV).update_one(
-        {"dedup_key": dedup}, {"$set": {"available_at": bizdate.now_utc(), "lease_until": None}}
+        {"dedup_key": key(dedup)}, {"$set": {"available_at": bizdate.now_utc(), "lease_until": None}}
     )
 
 
@@ -83,7 +87,19 @@ async def test_publish_requires_tx_and_dedups(schema):
             None, org_id="o", topic="t", aggregate={"type": "x", "id": "1"}, payload={}, dedup_key="d0"
         )
     assert await pub("d1") is True and await pub("d1") is False
-    assert await collections.raw(EV).count_documents({"dedup_key": "d1"}) == 1
+    assert await collections.raw(EV).count_documents({"dedup_key": key("d1")}) == 1
+
+
+async def test_same_key_in_two_orgs_both_written(schema):
+    """`uq_outbox_dedup` unik global: kunci pemanggil yang sama di org lain tidak boleh tertelan."""
+    assert await pub("d-x", org="org-dx-a") is True
+    assert await pub("d-x", org="org-dx-b") is True
+    assert await pub("d-x", org="org-dx-b") is False
+    evs = await collections.raw(EV).find({"org_id": {"$in": ["org-dx-a", "org-dx-b"]}}).to_list(10)
+    assert sorted((e["org_id"], e["dedup_key"]) for e in evs) == [
+        ("org-dx-a", "org-dx-a:d-x"),
+        ("org-dx-b", "org-dx-b:d-x"),
+    ]
 
 
 async def test_publish_rolls_back_with_tx(schema):
@@ -95,7 +111,7 @@ async def test_publish_rolls_back_with_tx(schema):
 
     with pytest.raises(ValueError):
         await tx.run_in_transaction(fn)
-    assert await collections.raw(EV).count_documents({"dedup_key": "d-rb"}) == 0
+    assert await collections.raw(EV).count_documents({"dedup_key": key("d-rb", "o")}) == 0
 
 
 async def test_dispatch_and_redelivery_effect_once(schema, counting_handlers):
@@ -161,7 +177,7 @@ async def test_last_error_truncated_on_retry_and_dead(schema):
         await outbox.dispatch_once()
         ev = await get("d4b")
         assert ev["status"] == "pending" and 0 < len(ev["last_error"]) <= 2000
-        await collections.raw(EV).update_one({"dedup_key": "d4b"}, {"$set": {"attempts": 9}})
+        await collections.raw(EV).update_one({"dedup_key": key("d4b")}, {"$set": {"attempts": 9}})
         await make_due("d4b")
         await outbox.dispatch_once()
         ev = await get("d4b")
@@ -178,7 +194,7 @@ async def test_stale_dispatcher_cannot_overwrite_newer_claim(schema):
         c = await outbox._claim_one(["org-o"])
         if c is None:
             break
-        if c["dedup_key"] == "d4c":
+        if c["dedup_key"] == key("d4c"):
             claimed = c
             break
     assert claimed is not None
@@ -225,10 +241,11 @@ async def test_wake_never_raises():
 async def test_active_lease_not_reclaimed(schema):
     await pub("d8", org="org-lease")
     await collections.raw(EV).update_one(
-        {"dedup_key": "d8"}, {"$set": {"lease_until": bizdate.now_utc() + timedelta(seconds=30)}}
+        {"dedup_key": key("d8", "org-lease")},
+        {"$set": {"lease_until": bizdate.now_utc() + timedelta(seconds=30)}},
     )
     assert await outbox.dispatch_once(org_ids=["org-lease"]) == 0
-    assert not await was_processed("d8")
+    assert not await was_processed(key("d8", "org-lease"))
 
 
 async def test_handler_registry_rules():
@@ -257,7 +274,7 @@ async def test_handler_receives_event_without_mongo_id(schema):
         await outbox.dispatch_once(org_ids=["org-seen"])
     finally:
         outbox.unregister_handler("t.seen", "hs")
-    assert len(seen) == 1 and "_id" not in seen[0] and seen[0]["dedup_key"] == "d9"
+    assert len(seen) == 1 and "_id" not in seen[0] and seen[0]["dedup_key"] == "org-seen:d9"
 
 
 async def test_stats_scoped(schema):
@@ -277,7 +294,7 @@ async def test_handler_duplicate_key_is_failure_not_success(schema):
     try:
         await pub("d11", topic="t.dupk", org="org-dupk")
         await outbox.dispatch_once(org_ids=["org-dupk"])
-        ev = await get("d11")
+        ev = await get("d11", org="org-dupk")
         assert ev["status"] == "pending" and ev["last_error"]
         assert await collections.raw(specs.EVENT_CONSUMPTIONS).count_documents({"event_id": ev["id"]}) == 0
         assert await counter("dk") == 0

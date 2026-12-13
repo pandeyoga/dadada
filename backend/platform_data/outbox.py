@@ -76,6 +76,11 @@ def _consumptions() -> Any:
     return collections.raw(specs.EVENT_CONSUMPTIONS)
 
 
+def stored_dedup_key(org_id: str, dedup_key: str) -> str:
+    """Kunci yang disimpan `publish`. `uq_outbox_dedup` unik global, jadi kunci diawali org_id."""
+    return f"{org_id}:{dedup_key}"
+
+
 async def publish(
     session: Any,
     *,
@@ -86,12 +91,15 @@ async def publish(
     dedup_key: str,
     available_at: datetime | None = None,
 ) -> bool:
-    """Tulis event dalam transaksi pemanggil. True bila event baru, False bila `dedup_key` sudah ada."""
+    """Tulis event dalam transaksi pemanggil. True bila event baru, False bila kunci sudah ada di org itu.
+
+    `dedup_key` cukup unik di dalam org; yang disimpan `stored_dedup_key(org_id, dedup_key)`."""
     if session is None or not session.in_transaction:
         raise errors.TxRequired()
     now = now_utc()
+    key = stored_dedup_key(org_id, dedup_key)
     result = await _events().update_one(
-        {"dedup_key": dedup_key},
+        {"dedup_key": key},
         {
             "$setOnInsert": {
                 "id": uuid.uuid4().hex,
@@ -99,7 +107,7 @@ async def publish(
                 "topic": topic,
                 "aggregate": dict(aggregate),
                 "payload": dict(payload),
-                "dedup_key": dedup_key,
+                "dedup_key": key,
                 "status": "pending",
                 "attempts": 0,
                 "available_at": available_at or now,

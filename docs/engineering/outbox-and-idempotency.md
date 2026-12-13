@@ -49,7 +49,13 @@ await outbox.publish(session, org_id=org, topic="bill.issued",
                      dedup_key=f"bill.issued:{bill_id}")
 ```
 
-- `publish` tanpa sesi bertransaksi → `TxRequired`. Mengembalikan `False` bila `dedup_key` sudah ada.
+- `dedup_key` cukup unik di dalam org. Jangan menambahkan `org_id` sendiri.
+- `publish` menyimpan kuncinya berawalan org: `f"{org_id}:{dedup_key}"` (`outbox.stored_dedup_key`).
+  Contoh di atas tersimpan sebagai `org-a:bill.issued:b1`. Indeks `uq_outbox_dedup` unik global, jadi
+  tanpa awalan ini kunci yang sama dari org lain akan tertelan diam-diam.
+- Handler dan kueri langsung ke `pd_outbox_events` melihat kunci yang sudah berawalan.
+- `publish` tanpa sesi bertransaksi → `TxRequired`. Mengembalikan `False` bila kunci yang sama sudah ada
+  di org itu.
 - Event ikut batal bila transaksi batal. Dispatcher dibangunkan hanya setelah commit.
 
 Handler:

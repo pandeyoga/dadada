@@ -51,7 +51,8 @@ Hanya `platform_data.outbox`. Transisi: `pending → done`, `pending → dead` (
 `dead → pending` (`retry_dead`, dengan `attempts` kembali 0).
 
 ### Invarian
-- `dedup_key` unik global; publish ganda dengan kunci sama tidak membuat event kedua.
+- `dedup_key` tersimpan `<org_id>:<kunci pemanggil>` dan unik global; publish ganda dengan kunci sama di
+  org yang sama tidak membuat event kedua, org lain tetap mendapat event sendiri.
 - `attempts ≥ 0` dan hanya naik saat klaim.
 - `done` punya `done_at`; `lease_until` kosong setelah event selesai diproses.
 - Event `dead` tidak memblokir rute dan tidak membuat kesiapan merah (hanya peringatan `outbox_dead`).
