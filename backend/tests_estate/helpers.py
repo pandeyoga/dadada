@@ -59,3 +59,18 @@ async def insert_finding(*, status: str, org_id: str = "org-w", **over: Any) -> 
     }
     await collections.raw(specs.DQ_FINDINGS).insert_one(dict(doc))
     return doc
+
+
+async def insert_dead_event(org_id: str) -> dict:
+    return await insert_outbox(status="dead", org_id=org_id, attempts=10, last_error="uji: mati")
+
+
+async def was_processed(dedup_key: str) -> bool:
+    from platform_data import collections, specs
+
+    ev = await collections.raw(specs.OUTBOX_EVENTS).find_one({"dedup_key": dedup_key})
+    if ev is None:
+        return False
+    if ev["status"] == "done":
+        return True
+    return await collections.raw(specs.EVENT_CONSUMPTIONS).count_documents({"event_id": ev["id"]}) > 0
