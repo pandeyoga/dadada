@@ -332,7 +332,7 @@ async def _replace_survivors(coll: str, docs: list, org: str):
         for k, t in zip(keys, taken):
             if k is not _SKIP:
                 t.add(k)
-        if d.get("id"):
+        if isinstance(d.get("id"), str) and d["id"]:  # id bukan string (arsip rusak) tak bisa dirujuk estate
             keep.add(d["id"])
     return keep
 

@@ -145,6 +145,27 @@ async def test_restore_replace_refuses_to_drop_referenced(world):
     assert await db.projects.count_documents({"id": world.a.project_id}) == 1
 
 
+@pytest.mark.parametrize("bad_id", [["id-daftar"], {"v": "id-dokumen"}], ids=["list", "dict"])
+async def test_restore_replace_non_string_id_without_refs_inserts_like_legacy(app, bad_id):
+    """Arsip rusak (id bukan string) di org tanpa rujukan estate: seperti sebelum estate, dokumen tetap
+    disisipkan; simulasi penyintas tidak boleh melempar TypeError (500)."""
+    org, tag = f"org-g20-{secrets.token_hex(4)}", secrets.token_hex(4)
+    custs = [
+        {"id": f"c-{tag}", "name": "Pelanggan Biasa", "nik": f"N{tag}1"},
+        {"id": bad_id, "name": "Pelanggan Id Rusak", "nik": f"N{tag}2"},
+    ]
+    payload = {"meta": {"format": data_mgmt_backup.FORMAT, "org_id": org}, "data": {"customers": custs}}
+    actor = {"id": "u-uji", "org_id": org, "role": "owner", "email": "uji@example.test"}
+    try:
+        rep = await data_mgmt_backup.restore(payload, org, "uji", "replace", actor)
+        assert rep["collections"]["customers"]["inserted"] == 2
+        assert await db.customers.count_documents({"org_id": org}) == 2
+        assert await db.customers.count_documents({"org_id": org, "id": bad_id}) == 1
+    finally:
+        await db.customers.delete_many({"org_id": org})
+        await db.data_backups.delete_many({"org_id": org})
+
+
 @pytest.mark.parametrize(
     "shadow",
     [lambda nik: nik, lambda nik: [nik], lambda nik: [5, nik]],
