@@ -1,0 +1,141 @@
+# Lapisan data (`backend/platform_data`)
+
+Kontrak primitif spec §5.3 seperti yang dibangun di F1. Bila kode dan dokumen ini berbeda, kode yang
+berlaku. ADR terkait: 0001, 0002, 0006, 0007, 0009.
+
+## Batas impor (G2)
+
+- `platform_data` hanya mengimpor stdlib, `pydantic`/`pydantic_core`, `pymongo`/`bson`/`motor`,
+  `fastapi`/`starlette`, `apscheduler`, dan `platform_data.*`. Tidak pernah `estate` atau legacy.
+- `db` hanya diimpor di `platform_data/collections.py`, dan secara malas di dalam fungsi. Registry dan
+  gerbang jadi bisa diimpor tanpa env Mongo.
+- `estate` di luar `adapters/` hanya mengimpor stdlib, `fastapi`/`starlette`/`pydantic`/`pydantic_core`/
+  `apscheduler`, `platform_data.*`, dan `estate.*`.
+- `estate/*/models.py` hanya mengimpor `pydantic`, `typing`, dan `platform_data.schema`/`platform_data.money`.
+
+## Pintu Mongo: `collections.py`
+
+| Fungsi | Isi |
+|---|---|
+| `client()` | Klien Motor milik legacy (`db.client`) |
+| `database()` | DB aplikasi dengan codec UTC (`tz_aware=True`). Date yang dibaca selalu aware UTC |
+| `raw(spec)` | Koleksi mentah milik `spec`. Hanya untuk modul pemilik di `platform_data` |
+
+`database()[...]`, `db[...]`, dan `raw("<literal>")` di luar `collections.py` ditolak G5.
+
+## Skema dan registry: `schema.py`, `registry.py`, `specs.py`
+
+`CollectionSpec` (dataclass) berisi:
+- `name`, `model` (pydantic, wajib `ConfigDict(extra="forbid", strict=True)`), `owner` (modul penulis),
+  `indexes`, `design_card` (path kartu).
+- `status_field` dan `transitions` (`{dari: frozenset(ke)}`), `patchable` (field yang boleh di-`patch`).
+- `estate_scoped` (repo menambah `estate_id`), `base_fields` (repo mengisi field dasar), `money`,
+  `retention`, `legacy_refs` (`{kind: field}`, kind ∈ `unit`/`customer`/`project`/`handover`; R11).
+
+`register(spec)` menolak spec yang tidak sah:
+- nama tidak cocok `^[a-z][a-z0-9_]{2,62}$` atau sudah terdaftar;
+- model tidak ketat;
+- tidak ada indeks `unique=True, business_key=True`;
+- indeks tidak diawali `("org_id", 1)`, kecuali TTL satu field atau `global_scope=True`;
+- `status_field` bukan `Literal` string, atau transisi di luar nilainya;
+- `patchable` memuat field asing atau `status_field`;
+- `legacy_refs` dengan kind asing atau field asing;
+- model mendefinisikan field dasar milik repo.
+
+Validator `$jsonSchema` diturunkan dari model (`additionalProperties: false`, `validationLevel: strict`,
+`validationAction: error`). `schema.snapshot()` adalah isi G16 (`quality/schema-snapshot.json`).
+
+Registry (R10):
+- Modul spec platform: `SPEC_MODULES` di `platform_data/registry.py` (hanya `platform_data.*`).
+- Modul spec estate: `SPEC_MODULES` di `backend/estate/spec_modules.py` (hanya literal). Dimuat oleh
+  `estate.public_api` saat diimpor.
+- `registry.load_all()` mengembalikan semua spec yang terdaftar.
+- Gerbang membaca spec lewat satu seam: `scripts/gates/common.load_specs(root)`.
+
+## Pemasangan dan kesiapan: `indexes.py`, `readiness.py`
+
+- `indexes.install_all()` dipanggil `public_api.startup()` apa pun topologinya. Ia membuat koleksi atau
+  menjalankan `collMod`, lalu membuat indeks. Galat dicatat, tidak pernah dilempar (R5).
+- `indexes.verify()` membandingkan validator dan indeks nyata dengan spec. Kode masalah:
+  `validator_missing`, `validator_mismatch`, `index_missing`, `index_mismatch`.
+- Mengubah opsi indeks wajib memakai nama indeks baru. Benturan nama menjadi masalah kesiapan
+  (`index_mismatch`), bukan *drop* otomatis.
+- `readiness.check()` (cache 5 detik) menghasilkan `ready`, `tx_available`, `problems`, `warnings`.
+  Tambahan kode masalah: `replica_set_required`, `check_failed`.
+- Peringatan (tidak memblokir): `outbox_lag_seconds` (> 60 detik), `outbox_dead`, `dq_open`.
+- `write_gate(org_id, require_enabled=True)`: `replica_set_required` → `estate_not_ready` →
+  `estate_disabled` (R7). `read_gate(org_id)`: hanya `estate_disabled`.
+
+## Transaksi: `tx.py`
+
+- `detect()`: True bila `hello` punya `setName` dan `isWritablePrimary`. Tidak pernah melempar.
+- `run_in_transaction(fn)`: `with_transaction` (coba ulang otomatis untuk galat transien),
+  `readConcern: snapshot`, `writeConcern: majority`, primary. Tanpa replica set → `ReplicaSetRequired`
+  (503). Tidak ada jalur cadangan tanpa transaksi.
+- `on_commit(session, fn)`: jalankan `fn` hanya setelah commit sukses.
+
+## Repo tenant: `repo.py`
+
+```python
+ctx = repo.Ctx(org_id=..., actor=ActorRef(type="staff", id=...), estate_id=None)
+r = repo.scoped(ESTATES, ctx)          # ScopeError bila org kosong, atau estate_id hilang untuk estate_scoped
+await r.get(id)                        # None bila bukan milik scope → router menjawab 404
+await r.find(filter, sort=..., limit=100)   # limit 1..100
+await r.count(filter)
+await r.insert(model, session=s)       # wajib sesi bertransaksi; model harus tipe spec.model
+await r.patch(id, fields, expected_version=v, session=s)   # hanya `patchable`; CAS menurut versi
+```
+
+- `insert` mengisi `id` (uuid4), `org_id`, `version=1`, `created_at`, `updated_at`, `created_by`, `estate_id`
+  (bila berscope kawasan), dan `history=[]` (bila ada status). Duplikat kunci → `Duplicate` (409).
+- `patch` gagal → baca ulang: tidak ada → `NotFound` (404), ada → `StateConflict` (409).
+- Hasil baca tidak pernah memuat `_id`.
+- Semua tulis wajib di dalam transaksi (R2). Ini lebih ketat dari spec §5.3 ("money tanpa session").
+
+## Status: `transitions.py`
+
+Lihat ADR 0006. `transition(repo, id, *, field, from_states, to_state, expected_version, reason=None,
+set_fields=None, session)`. Aktor diambil dari `repo.ctx` (R21).
+
+## Modul lain
+
+| Modul | Fungsi utama | Catatan |
+|---|---|---|
+| `flags.py` | `get`, `is_enabled`, `enabled_orgs`, `enable(org_id, actor, *, session)`, `disable(org_id, actor)` | `pd_instance_flags.id = org_id` (R3). `enable` dalam transaksi; `disable` tanpa transaksi |
+| `idempotency.py`, `outbox.py` | Lihat `outbox-and-idempotency.md` | |
+| `numbering.py` | `next_number(session, *, org_id, scope, doc_type, business_date)` | `pd_doc_counters`, di dalam transaksi. Format `TGH-IPL/{scope}/{YYYY}/{000001}`; awalan lain `KWT-IPL`, `NK-IPL`, `KAS`, `RF` |
+| `money.py`, `bizdate.py` | Lihat `money.md`, `time.md` | |
+| `invariants.py` | `@register_check(code)`, `run(org_id, codes=None)` | Temuan ke `pd_dq_findings`. F1 punya `PD-01` (event outbox `dead`) |
+| `migrations.py` | `record_run(org_id, name, outcome, detail=None)`, `tx_probe()` | Dipakai `t0_check` |
+| `t0_check.py` | `cd backend && python -m platform_data.t0_check` | Satu baris JSON `{"replica_set": .., "tx_probe": ..}`; exit 0 bila keduanya benar |
+| `rate.py` | `hit(org_id, bucket, *, limit, window_seconds)` | Jendela tetap di `pd_rate_counters`; lewat batas → 429 `rate_limited` |
+| `failpoints.py` | `hit(name)` | Aktif hanya bila env `PD_TEST_FAILPOINTS=1` |
+| `errors.py` | `PDError` dan turunannya | Lihat tabel di bawah |
+
+## Kode galat (`errors.py`)
+
+| Kelas | Status | `code` |
+|---|---|---|
+| `NotFound` | 404 | `not_found` |
+| `Forbidden` | 403 | `forbidden` |
+| `StateConflict` | 409 | `state_conflict` |
+| `IllegalTransition` | 409 | `illegal_transition` |
+| `Duplicate` | 409 | `duplicate` |
+| `IdempotencyKeyRequired` | 428 | `idempotency_key_required` |
+| `RequestInProgress` | 409 | `request_in_progress` |
+| `IdempotencyKeyReused` | 422 | `idempotency_key_reused` |
+| `ReplicaSetRequired` | 503 | `replica_set_required` |
+| `EstateNotReady` | 503 | `estate_not_ready` |
+| `EstateDisabled` | 503 | `estate_disabled` |
+| `RateLimited` | 429 | `rate_limited` |
+| `ScopeError`, `TxRequired`, `UnknownCollection`, `FailpointError` | 500 | kode internal |
+
+`estate/api/errors.py` mengubah `PDError` menjadi `application/problem+json`:
+`{"type": "urn:estora:problem:<code>", "title", "status", "code", "detail"}`. Untuk 5xx, `detail` diganti
+pesan bawaan supaya teks pengembang tidak bocor.
+
+## Koleksi platform
+
+`pd_idempotency_keys`, `pd_outbox_events`, `pd_event_consumptions`, `pd_state_transitions`,
+`pd_doc_counters`, `pd_dq_findings`, `pd_migration_runs`, `pd_rate_counters`, `pd_instance_flags`.
+Kartu desainnya: `backend/platform_data/design_card.md`.
