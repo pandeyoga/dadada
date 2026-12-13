@@ -364,3 +364,11 @@ yang bisa ditebak diam-diam. Pembeli masuk dengan kode dari staf di atas.
   `add_instance.sh` membangkitkannya acak dan tidak mencetaknya. Kredensial ada di `.env` instance
   (`chmod 600`), atau di `deploy/.env` pada stack lama.
 - **Instance baru** memakai mode demo mati. Gunakan `--demo-users` hanya untuk instance demo.
+- **Rahasia lama di riwayat git (repo publik).** Berkas `memory/tmp/` ada di riwayat `main` sampai commit
+  `ace4f77`, dan masih ada di cabang `claude/wizardly-heisenberg-7onk5l` dan `recovery/vps-2026-10-01`.
+  Isinya JWT kedaluwarsa dan satu sandi demo lama.
+  - Keputusan pemilik 13 Des 2026: riwayat **tidak** ditulis ulang. Yang dilakukan adalah rotasi.
+  - Sandi demo lama itu sudah masuk daftar blokir produksi, jadi instance pelanggan menolaknya (langkah 3).
+  - Instance demo (`DEMO_MODE=true`) **tidak** memakai daftar blokir. Di setiap instance demo, kerjakan
+    langkah 1 (`DEMO_USER_PASSWORD` acak) dan rotasi sandi akun demo di langkah 3.
+  - Semua instance: rotasi `JWT_SECRET` (langkah 5), supaya token lama tidak berlaku walau belum kedaluwarsa.
