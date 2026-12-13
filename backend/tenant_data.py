@@ -2,8 +2,13 @@
 
 Koleksi non-tenant (akun, org, audit, akuntansi global, penghitung, izin, sesi/OTP) tidak
 pernah ikut di-dump maupun ditimpa oleh restore/impor. Rahasia dicabut dari setiap dokumen.
+Koleksi milik estate/platform (awalan `estate_`/`pd_` dan registry estate) juga tidak pernah
+ikut (perubahan #8, R12): datanya hanya ditulis lewat repo estate dalam transaksi.
 """
 import copy
+import logging
+
+logger = logging.getLogger("sipro.tenant_data")
 
 TENANT_EXCLUDED = frozenset({
     "users", "orgs", "app_flags", "audit_logs", "journal_entries", "accounting_periods",
@@ -19,8 +24,25 @@ SECRET_FIELDS = {
 }
 
 
+ESTATE_PREFIXES = ("estate_", "pd_")
+# Cadangan statis bila registry estate tak terbaca; G20 menjaga isinya mencakup semua nama tanpa awalan.
+_ESTATE_FALLBACK = frozenset({"estates"})
+
+
+def estate_owned() -> frozenset[str]:
+    """Koleksi milik estate menurut registry, plus cadangan statis. Tidak pernah melempar."""
+    try:
+        from estate import public_api  # malas: tenant_data dimuat lebih dulu oleh legacy
+
+        return frozenset(public_api.owned_collections()) | _ESTATE_FALLBACK
+    except Exception:  # noqa: BLE001 — estate rusak tidak boleh menjatuhkan backup/restore legacy
+        logger.warning("estate: owned_collections tak terbaca; pakai cadangan statis", exc_info=True)
+        return _ESTATE_FALLBACK
+
+
 def is_tenant_collection(name: str) -> bool:
-    return not name.startswith("system.") and name not in TENANT_EXCLUDED
+    return (not name.startswith("system.") and name not in TENANT_EXCLUDED
+            and not name.startswith(ESTATE_PREFIXES) and name not in estate_owned())
 
 
 def strip_secrets(coll: str, doc: dict) -> dict:

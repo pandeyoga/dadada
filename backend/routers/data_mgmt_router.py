@@ -18,6 +18,7 @@ from data_mgmt_export import export_rows, master_counts
 import data_mgmt_backup as bk
 import tenant_data as td
 import data_mgmt_purge as pg
+import estate_refs
 
 router = APIRouter(prefix="/data-mgmt", tags=["data-mgmt"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -152,6 +153,8 @@ async def _do_restore(payload: dict, user: dict, mode: str, confirm: str, source
         res = await bk.restore(payload, _org(user), user.get("email"), mode, user)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     await audit_log(user, "restore", "data_mgmt",
                     meta={"mode": mode, "source": source, "documents": res["documents"]})
     return res
@@ -205,6 +208,10 @@ async def purge_operational(payload: PurgeRequest, user: dict = Depends(require_
     if payload.confirm.strip().upper() != "HAPUS":
         raise HTTPException(status_code=400, detail="Ketik HAPUS untuk mengonfirmasi.")
     org = _org(user)
+    try:  # sebelum snapshot pra-hapus: purge yang dirujuk estate ditolak utuh
+        await pg.assert_no_estate_refs(org, payload.groups, user.get("email"))
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     snap = None
     if payload.snapshot:
         snap = await bk.save_snapshot(org, user.get("email"), True, "pra-hapus-massal", kind="auto")
@@ -212,6 +219,8 @@ async def purge_operational(payload: PurgeRequest, user: dict = Depends(require_
         res = await pg.purge(org, payload.groups, user.get("email"))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     await audit_log(user, "purge", "data_mgmt", meta={"groups": payload.groups, "deleted": res["deleted"]})
     res["snapshot_before"] = snap
     return res

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from platform_data.schema import ActorRef
+
+if TYPE_CHECKING:
+    from estate_world import OrgWorld
 
 
 def auth(token: str) -> dict:
@@ -79,6 +82,16 @@ async def insert_finding(*, status: str, org_id: str = "org-w", **over: Any) -> 
     }
     await collections.raw(specs.DQ_FINDINGS).insert_one(dict(doc))
     return doc
+
+
+async def owner_user(org: OrgWorld) -> dict:
+    """Dokumen user owner org dunia uji (untuk parameter `actor_user` alat data legacy)."""
+    from db import db
+
+    proj = {"_id": 0, "id": 1, "org_id": 1, "role": 1, "email": 1}
+    u = await db.users.find_one({"org_id": org.org_id, "role": "owner"}, proj, sort=[("email", 1)])
+    assert u is not None, f"owner org {org.org_id} tidak ada"
+    return u
 
 
 async def insert_dead_event(org_id: str) -> dict:

@@ -9,6 +9,7 @@ from models import ProjectCreate, UnitGenerate
 from models_master import ProjectUpdate, UnitUpdate
 from denorm import cascade_master_change
 from rbac import audit_log
+import estate_refs
 
 router = APIRouter(tags=["projects"])
 
@@ -131,6 +132,10 @@ async def delete_project(project_id: str, force: bool = False, reason: str = Non
     proj = await assert_project_access(project_id, user)
     org = user.get("org_id", ORG_ID)
     _force_or_403(user, force, reason)
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
+        await estate_refs.check_delete(org, projects=[project_id], unit_filter={"project_id": project_id})
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
         import force_delete as fd
         await fd.delete_deals_of(org, {"project_id": project_id}, user.get("email"))
@@ -229,6 +234,10 @@ async def delete_unit(project_id: str, unit_id: str, force: bool = False, reason
     if not unit:
         raise HTTPException(status_code=404, detail="Unit tidak ditemukan pada proyek ini.")
     _force_or_403(user, force, reason)
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
+        await estate_refs.check_delete(org, units=[unit_id], handover_filter={"unit_id": unit_id})
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
         import force_delete as fd
         await fd.delete_deals_of(org, {"unit_id": unit_id}, user.get("email"))

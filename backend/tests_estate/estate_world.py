@@ -22,6 +22,7 @@ class OrgWorld:
     staff_token: str
     project_id: str
     estate_id: str
+    any_customer_id: str | None = None  # pelanggan seed (org A); org B tanpa pelanggan
 
 
 @dataclass
@@ -91,12 +92,14 @@ async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag
         await flags.enable(org_id, STAFF, session=s)
 
     await tx.run_in_transaction(_enable)
+    cust = await db.customers.find_one({"org_id": org_id}, {"_id": 0, "id": 1}, sort=[("id", 1)])
     return OrgWorld(
         org_id=org_id,
         owner_token=await login(owner_email),
         staff_token=await login(staff_email),
         project_id=project_id,
         estate_id=estate["id"],
+        any_customer_id=(cust or {}).get("id"),
     )
 
 

@@ -5,13 +5,16 @@ dihapus, bendera `demo_seed_disabled` disimpan agar seed demo tidak dibuat ulang
 """
 import logging
 import re
+from collections.abc import Iterable
 
 from db import db
 from core_utils import now_iso
+import estate_refs
 
 logger = logging.getLogger("sipro.data_mgmt.purge")
 
 FLAG_KEY = "demo_seed_disabled"
+START_EMPTY_ACTOR = "system:start_empty"  # server.py START_EMPTY: DB baru di-seed, tanpa data estate (R11)
 
 GROUPS = {
     "transaksi": {
@@ -88,13 +91,26 @@ async def preview(org: str) -> dict:
                 rows.append({"collection": coll, "count": n})
         out[key] = {"label": g["label"], "help": g["help"], "total": total, "rows": rows}
     flag = await db.app_flags.find_one({"key": FLAG_KEY, "org_id": org}, {"_id": 0})
-    return {"groups": out, "keep": KEEP, "demo_seed_disabled": bool(flag and flag.get("value"))}
+    refs = await estate_refs.preview_refs(org, [c for g in GROUPS.values() for c in g["collections"]])
+    return {"groups": out, "keep": KEEP, "demo_seed_disabled": bool(flag and flag.get("value")),
+            "estate_refs": refs, "blocked": bool(refs)}
+
+
+async def assert_no_estate_refs(org: str, groups: Iterable[str], actor: str) -> None:
+    """Tolak utuh (EstateReferenced) bila grup yang dipurge memuat data yang dirujuk estate.
+    Dipanggil sebelum snapshot pra-hapus dan sebelum penghapusan apa pun."""
+    if actor == START_EMPTY_ACTOR:
+        return
+    for key in groups:
+        for coll in GROUPS.get(key, {}).get("collections", ()):
+            await estate_refs.check_wipe(org, coll)
 
 
 async def purge(org: str, groups: list, actor: str) -> dict:
     bad = [g for g in groups if g not in GROUPS]
     if bad or not groups:
         raise ValueError("Kelompok data tidak dikenal atau kosong.")
+    await assert_no_estate_refs(org, groups, actor)
     existing = set(await db.list_collection_names())
     report, total = {}, 0
     for key in groups:

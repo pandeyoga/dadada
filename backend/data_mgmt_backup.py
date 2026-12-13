@@ -19,6 +19,7 @@ from pymongo.errors import BulkWriteError
 from db import db
 from core_utils import new_id, now_iso
 from tenant_data import SECRET_FIELDS, is_tenant_collection, strip_secrets
+import estate_refs
 
 logger = logging.getLogger("sipro.data_mgmt.backup")
 FORMAT, VERSION = "sipro-backup", 1
@@ -233,6 +234,15 @@ async def _prescan_replace(payload: dict, org: str) -> None:
                 raise ValueError("Arsip memuat data organisasi lain; restore dibatalkan.")
 
 
+async def _check_replace_refs(payload: dict, org: str) -> None:
+    """Replace mengosongkan koleksi arsip milik org: tolak utuh (EstateReferenced) bila data yang
+    dirujuk estate tidak ada lagi di arsip."""
+    for coll, docs in payload["data"].items():
+        if coll in estate_refs.REF_COLLECTIONS and isinstance(docs, list):
+            keep = {d.get("id") for d in docs if isinstance(d, dict)}
+            await estate_refs.check_wipe(org, coll, keep_ids=keep)
+
+
 def _foreign_archive_error(payload: dict, org: str) -> None:
     src = (payload.get("meta") or {}).get("org_id")
     if src and src != org:
@@ -247,6 +257,7 @@ async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: di
     _foreign_archive_error(payload, org)  # sebelum snapshot: tidak ada yang ditulis
     if mode == "replace":
         await _prescan_replace(payload, org)  # replace tak boleh menghapus lalu menolak
+        await _check_replace_refs(payload, org)  # sebelum snapshot: tidak ada yang ditulis
     src_org = payload["meta"].get("org_id")
     pre = await save_snapshot(org, actor, include_files=True, label="pra-restore", kind="auto")
     report = {}

@@ -14,6 +14,7 @@ from engine import (emit, dispatch_pending, add_activity, auto_assign_lead,
                     compute_lead_score, auto_create_task)
 from models import (LeadCreate, LeadUpdate, LeadStageUpdate, LeadAssign, LeadImport,
                     AppointmentCreate, AppointmentStatus, AppointmentUpdate)
+import estate_refs
 
 router = APIRouter(tags=["sales"])
 
@@ -308,6 +309,10 @@ async def delete_lead(lead_id: str, force: bool = False, reason: str = None,
     lead = await _get_lead_scoped(lead_id, user)
     org = user.get("org_id", ORG_ID)
     _force_or_403(user, force, reason)
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
+        await estate_refs.check_delete(org, deal_filter={"lead_id": lead_id})
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
         import force_delete as fd
         await fd.delete_deals_of(org, {"lead_id": lead_id}, user.get("email"))

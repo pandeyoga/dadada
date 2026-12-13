@@ -11,6 +11,7 @@ from rbac import can, require_permission, scope_query, is_scoped_sales, audit_lo
 import lead_lifecycle as lc
 from engine import emit, add_activity, auto_create_task, dispatch_pending
 from models import DealReserve, DealAction, DealCancel, DealPricingDecision, PpjbSign, AjbSign
+import estate_refs
 
 router = APIRouter(tags=["deals"])
 
@@ -385,6 +386,10 @@ async def delete_deal(deal_id: str, reason: str = None,
         raise HTTPException(status_code=403, detail="Hapus deal beserta transaksinya hanya untuk Direksi/Super Admin.")
     if len((reason or "").strip()) < 10:
         raise HTTPException(status_code=400, detail="Hapus deal wajib alasan (minimal 10 huruf).")
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
+        await estate_refs.check_delete(org, handover_filter={"deal_id": deal_id})
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     out = await fd.delete_deal_cascade(org, d, user.get("email"))
     await _bind_unit(org, d["unit_id"])
     await audit_log(user, "force_delete", "deals", deal_id,

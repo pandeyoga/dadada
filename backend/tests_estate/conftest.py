@@ -4,7 +4,10 @@ import os
 import secrets
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 DB_NAME = os.environ.get("ESTATE_TEST_DB") or f"pd_test_{secrets.token_hex(4)}"
 if not os.environ.get("MONGO_URL"):
@@ -175,3 +178,66 @@ async def world(app, client, login):
     from estate_world import build_world
 
     return await build_world(client, login)
+
+
+@dataclass
+class RefsWorld:
+    spec: Any
+    ids: SimpleNamespace  # project, unit, customer, deal, handover (legacy org A)
+
+
+@pytest_asyncio.fixture
+async def refs(world):
+    """Unit, pelanggan, deal, BAST legacy org A + 1 dokumen spec uji yang merujuk unit/pelanggan/BAST."""
+    from core_utils import new_id
+    from db import db
+    from platform_data import repo, tx
+    from platform_data.schema import ActorRef
+    from platform_data.testing.specs import ProbeModel, installed_spec, probe_spec
+
+    class RefsModel(ProbeModel):
+        unit_id: str
+        customer_id: str
+        handover_id: str
+
+    org = world.a.org_id
+    ids = SimpleNamespace(
+        project=new_id(), unit=new_id(), customer=new_id(), deal=new_id(), handover=new_id()
+    )
+    tag = secrets.token_hex(3).upper()
+    common = {"org_id": org, "project_id": ids.project}
+    legacy = {
+        "projects": {"id": ids.project, "org_id": org, "name": "Proyek Rujukan", "code": f"REF{tag}"},
+        "units": {"id": ids.unit, **common, "code": f"R-{tag}", "status": "available"},
+        "customers": {
+            "id": ids.customer,
+            "org_id": org,
+            "name": "Pelanggan Rujukan",
+            "nik": f"{secrets.randbelow(10**16):016d}",
+        },
+        "deals": {"id": ids.deal, **common, "unit_id": ids.unit, "customer_id": ids.customer},
+        "unit_handovers": {
+            "id": ids.handover,
+            **common,
+            "unit_id": ids.unit,
+            "deal_id": ids.deal,
+            "customer_id": ids.customer,
+            "number": f"BAST-{tag}",
+        },
+    }
+    spec = probe_spec(
+        "tst_refs",
+        legacy_refs={"unit": "unit_id", "customer": "customer_id", "handover": "handover_id"},
+        model=RefsModel,
+    )
+    ref = RefsModel(name="rujukan", unit_id=ids.unit, customer_id=ids.customer, handover_id=ids.handover)
+    try:
+        for coll, doc in legacy.items():
+            await db[coll].insert_one(dict(doc))
+        async with installed_spec(spec):
+            r = repo.scoped(spec, repo.Ctx(org_id=org, actor=ActorRef(type="system", id="uji")))
+            await tx.run_in_transaction(lambda s: r.insert(ref, session=s))
+            yield RefsWorld(spec, ids)
+    finally:
+        for coll, d in legacy.items():
+            await db[coll].delete_many({"id": d["id"], "org_id": org})

@@ -8,10 +8,11 @@ from db import db
 from core_utils import new_id, now_iso
 from data_mgmt_backup import backup_dir, save_snapshot
 from data_mgmt_full_export import parse_full_workbook
-from data_mgmt_full_schema import EXCLUDED, org_filter
+from data_mgmt_full_schema import exportable, org_filter
 from data_mgmt_full_validate import validate_sheet, parsed_values, key_query, row_key
 from data_mgmt_full_checks import cross_checks
 from data_mgmt_full_report import build_report_workbook
+import estate_refs
 import masterplan
 from pymongo.errors import DuplicateKeyError
 
@@ -117,7 +118,7 @@ async def report(org: str, sid: str) -> dict:
     if sid in _REPORTS:
         return _REPORTS[sid]
     payload = await load_session(org, sid)
-    known = {n for n in await db.list_collection_names() if n not in EXCLUDED}
+    known = {n for n in await db.list_collection_names() if exportable(n)}
     file_ids = {}
     for s in payload["sheets"].values():
         ids = {str(r["cells"]["id"]) for r in s["rows"] if r["cells"].get("id")}
@@ -158,6 +159,19 @@ def sheet_page(rep: dict, sheet: str, offset: int, limit: int, only_issues: bool
             "offset": offset, "rows": rows[offset:offset + limit]}
 
 
+async def _check_replace_refs(org: str, chosen: list) -> None:
+    """Replace menghapus dokumen org yang tak ada di sheet: tolak utuh (EstateReferenced) bila dirujuk estate."""
+    for s in chosen:
+        coll = s["collection"]
+        kind = estate_refs.REF_COLLECTIONS.get(coll)
+        if kind is None:
+            continue
+        keys = {row_key(row["cells"])[1] for row in s["rows"]} - {None}
+        cur = db[coll].find(org_filter(coll, org), {"_id": 1, "id": 1})
+        current = {str(d.get("id") or d["_id"]) async for d in cur}  # = kunci yang dipakai loop hapus di bawah
+        await estate_refs.check_ids(org, kind, current - keys)
+
+
 async def commit(org: str, sid: str, actor: str, mode: str, sheets: list, skip_errors: bool,
                  actor_user: dict) -> dict:
     if mode not in ("update", "replace"):
@@ -175,6 +189,7 @@ async def commit(org: str, sid: str, actor: str, mode: str, sheets: list, skip_e
                 if (row["status"] == "insert" and kind == "id" and await db[s["collection"]].find_one(
                         {"id": key, "org_id": {"$ne": org}}, {"_id": 1})):
                     raise ValueError("Arsip memuat data organisasi lain; impor dibatalkan.")
+        await _check_replace_refs(org, chosen)  # sebelum snapshot/tulis apa pun
     snap = await save_snapshot(org, actor, True, "pra-impor-semua-data", kind="auto")
     result, touched_projects = {}, False
     for s in chosen:

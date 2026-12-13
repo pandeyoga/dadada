@@ -14,6 +14,7 @@ from core_utils import new_id, now_iso, serialize_doc, parse_pagination, normali
 from engine import emit, dispatch_pending
 from rbac import require_permission
 from models import CustomerCreate, CustomerUpdate
+import estate_refs
 import portal_otp as po
 import storage
 
@@ -296,6 +297,10 @@ async def delete_customer(cid: str, force: bool = False, reason: str = None,
     org = user.get("org_id", ORG_ID)
     cust = await _get(cid, org)
     _force_or_403(user, force, reason)
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
+        await estate_refs.check_delete(org, customers=[cid], handover_filter={"customer_id": cid})
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
         import force_delete as fd
         ors = [{"customer_id": cid}] + ([{"lead_id": cust["lead_id"]}] if cust.get("lead_id") else [])

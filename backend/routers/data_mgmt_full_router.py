@@ -10,6 +10,7 @@ from routers.data_mgmt_router import require_data_admin, _org, _read_upload, XLS
 from data_mgmt_full_schema import list_collections, GROUP_LABELS
 from data_mgmt_full_export import build_full_workbook
 import data_mgmt_full_session as ses
+import estate_refs
 
 router = APIRouter(prefix="/data-mgmt/full", tags=["data-mgmt"])
 
@@ -126,6 +127,8 @@ async def commit_session(sid: str, body: CommitRequest, user: dict = Depends(req
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except estate_refs.EstateReferenced as e:
+        raise HTTPException(status_code=409, detail=estate_refs.message(e))
     await audit_log(user, "import_all", "data_mgmt", entity_id=sid,
                     meta={"mode": body.mode, "totals": res["totals"]})
     return res

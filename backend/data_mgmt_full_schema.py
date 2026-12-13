@@ -11,9 +11,8 @@ from bson import ObjectId
 
 from db import db
 from data_mgmt_purge import GROUPS, KEEP
-from tenant_data import TENANT_EXCLUDED
+from tenant_data import is_tenant_collection
 
-EXCLUDED = set(TENANT_EXCLUDED) | {"file_blobs"}
 TOO_LARGE = "«TERLALU BESAR — tidak diubah»"
 KEEP_MARK = {"$keep": True}
 CELL_MAX = 32000
@@ -49,6 +48,11 @@ ENUM_COL_RE = re.compile(r"(^|_)(status|type|kind|category|role|stage|source|met
 DATE_COL_RE = re.compile(r"(_at|_date|^date|_on|deadline|due)$")
 
 
+def exportable(name: str) -> bool:
+    """Koleksi yang boleh diekspor/diimpor mentah: data tenant (tanpa koleksi estate) kecuali berkas."""
+    return is_tenant_collection(name) and name != "file_blobs"
+
+
 def org_filter(coll: str, org: str) -> dict:
     return {"org_id": org}
 
@@ -58,8 +62,7 @@ def group_of(coll: str) -> str:
 
 
 async def list_collections(org: str) -> list:
-    names = sorted(n for n in await db.list_collection_names()
-                   if not n.startswith("system.") and n not in EXCLUDED)
+    names = sorted(n for n in await db.list_collection_names() if exportable(n))
     out = []
     for n in names:
         cnt = await db[n].count_documents(org_filter(n, org))
