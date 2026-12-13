@@ -50,8 +50,9 @@ Setiap rute estate wajib mendeklarasikan:
 
 - `estate.public_api.register` memasang `estate.api.deps.require_same_origin` di semua router estate. Router
   baru tidak perlu menambahkannya sendiri.
-- Metode `POST`/`PUT`/`PATCH`/`DELETE` ditolak `403 cross_origin_rejected` bila `Origin` (atau `Referer`)
-  menunjuk situs lain. Lolos: tanpa `Origin`/`Referer` (curl, skrip), host sama dengan `Host`, atau origin
+- Semua metode kecuali `GET`/`HEAD`/`OPTIONS` ditolak `403 cross_origin_rejected` bila `Origin` (atau
+  `Referer`) menunjuk situs lain. Lolos: tanpa `Origin`/`Referer` (curl, skrip) selama `Sec-Fetch-Site`
+  tidak lintas situs, origin `https://<Host>` (`http://<Host>` hanya bila `COOKIE_SECURE` mati), atau origin
   terdaftar di `CORS_ORIGINS`/`ESTATE_TRUSTED_ORIGINS`. `*` dan `null` tidak pernah dipercaya.
 - Dev dengan frontend di port lain: setel `CORS_ORIGINS=http://localhost:3000` (atau
   `ESTATE_TRUSTED_ORIGINS`), kalau tidak tulis estate dari peramban ditolak.

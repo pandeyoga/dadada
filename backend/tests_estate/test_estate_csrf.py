@@ -1,10 +1,13 @@
 """CSRF (ADR 0014): rute tulis estate menolak permintaan peramban dari situs lain lewat cek Origin/Referer."""
 
 import httpx
+import pytest
 import pytest_asyncio
 from estate import public_api
+from estate.api.deps import require_same_origin
 from helpers import auth, enable, key
-from platform_data import flags
+from platform_data import errors, flags
+from starlette.requests import Request
 
 DISABLE = "/api/manager/v1/instance/estate-disable"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -72,9 +75,41 @@ async def test_referer_used_when_origin_missing(browser, world):
     assert r.status_code == 200 and r.json() == {"estate_enabled": False}
 
 
-async def test_same_origin_passes(browser, world):
+async def test_same_origin_passes(browser, world, monkeypatch):
+    monkeypatch.delenv("COOKIE_SECURE", raising=False)
     r = await browser.post(DISABLE, headers={"Origin": "http://test"})
     assert r.status_code == 200 and r.json() == {"estate_enabled": False}
+
+
+async def test_https_deploy_rejects_plain_http_origin(browser, world, monkeypatch):
+    """COOKIE_SECURE=true (deploy HTTPS): halaman `http://<host>` palsu dari jaringan tidak dipercaya."""
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+    await enable(world.b)
+    assert _rejected(await browser.post(DISABLE, headers={"Origin": "http://test"}))
+    assert _rejected(await browser.post(DISABLE, headers={"Referer": "http://test/app"}))
+    assert await flags.is_enabled(world.b.org_id)
+    r = await browser.post(DISABLE, headers={"Origin": "https://test"})
+    assert r.status_code == 200 and r.json() == {"estate_enabled": False}
+
+
+async def test_cross_site_fetch_metadata_rejected_without_origin(browser, world):
+    """Tanpa Origin/Referer, `Sec-Fetch-Site` dari peramban tetap dicek."""
+    await enable(world.b)
+    for site in ("cross-site", "same-site"):
+        assert _rejected(await browser.post(DISABLE, headers={"Sec-Fetch-Site": site})), site
+    assert await flags.is_enabled(world.b.org_id)
+    r = await browser.post(DISABLE, headers={"Sec-Fetch-Site": "same-origin"})
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize("method", ["PROPFIND", "LOCK", "FOO"])
+async def test_any_method_except_get_head_options_is_checked(method):
+    scope = {"type": "http", "method": method, "path": "/", "query_string": b"",
+             "headers": [(b"host", b"test"), (b"origin", EVIL.encode())]}
+    with pytest.raises(errors.CrossOriginRejected):
+        await require_same_origin(Request(scope))
+    for safe in ("GET", "HEAD", "OPTIONS"):
+        await require_same_origin(Request({**scope, "method": safe}))
 
 
 async def test_request_without_origin_passes(browser, world):

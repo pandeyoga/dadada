@@ -14,8 +14,9 @@ from estate.adapters.staff_auth import StaffUser, ctx_of, current_staff, has_org
 
 __all__ = ["ctx_of", "gate", "IdemRequest", "require_idempotency", "require_org_owner", "require_same_origin"]
 
-_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _NEVER_TRUSTED = frozenset({"", "*", "null"})
+_OWN_FETCH_SITES = frozenset({"same-origin", "none"})
 
 
 def _norm_origin(value: str) -> str:
@@ -26,6 +27,11 @@ def _trusted_origins() -> frozenset[str]:
     """`CORS_ORIGINS` + `ESTATE_TRUSTED_ORIGINS` (dipisah koma). `*` dan `null` tidak pernah dipercaya."""
     raw = f"{os.environ.get('CORS_ORIGINS', '')},{os.environ.get('ESTATE_TRUSTED_ORIGINS', '')}"
     return frozenset(o for o in (_norm_origin(x) for x in raw.split(",")) if o not in _NEVER_TRUSTED)
+
+
+def _https_only() -> bool:
+    """`COOKIE_SECURE=true` (dibaca seperti `db.py` legacy) = situs HTTPS; `http://<host>` tidak dipercaya."""
+    return os.environ.get("COOKIE_SECURE", "false").lower() == "true"
 
 
 def _request_origin(request: Request) -> str | None:
@@ -41,17 +47,21 @@ def _request_origin(request: Request) -> str | None:
 
 
 async def require_same_origin(request: Request) -> None:
-    """ADR 0014. Dipasang `public_api.register` di semua router estate; metode aman dilewati.
+    """ADR 0014. Dipasang `public_api.register` di semua router estate; GET/HEAD/OPTIONS dilewati.
 
-    Lolos bila tanpa Origin/Referer (bukan peramban), host Origin sama dengan `Host`,
-    atau Origin terdaftar."""
-    if request.method not in _UNSAFE_METHODS:
+    Lolos bila tanpa Origin/Referer dan tanpa `Sec-Fetch-Site` lintas situs (bukan peramban), Origin sama
+    dengan `https://<Host>` (juga `http://<Host>` bila COOKIE_SECURE mati), atau Origin terdaftar."""
+    if request.method in _SAFE_METHODS:
         return
     origin = _request_origin(request)
     if origin is None:
+        site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+        if site and site not in _OWN_FETCH_SITES:
+            raise errors.CrossOriginRejected()
         return
     host = (request.headers.get("host") or "").strip().lower()
-    if host and origin in (f"http://{host}", f"https://{host}"):
+    own = (f"https://{host}",) if _https_only() else (f"http://{host}", f"https://{host}")
+    if host and origin in own:
         return
     if origin in _trusted_origins():
         return
