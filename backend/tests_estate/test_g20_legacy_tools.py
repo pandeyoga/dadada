@@ -80,6 +80,47 @@ async def test_delete_project_referenced_409_even_with_force(client, world):
     assert r.status_code == 409 and await db.projects.count_documents({"id": world.a.project_id}) == 1
 
 
+# --- Positif: org yang punya rujukan estate tetap bisa menghapus data yang tidak dirujuk -------------------
+async def test_delete_unreferenced_customer_ok_in_org_with_refs(client, world, refs, legacy_docs):
+    """Org A punya rujukan estate (proyek lewat `estates`, pelanggan/unit/BAST lewat `refs`)."""
+    cid = await legacy_docs("customers", name="Pelanggan Bebas Rujukan")
+    r = await client.delete(f"/api/customers/{cid}", headers=auth(world.a.owner_token))
+    assert r.status_code == 200, r.text
+    assert await db.customers.count_documents({"id": cid}) == 0
+    assert await db.customers.count_documents({"id": refs.ids.customer}) == 1
+
+
+async def test_force_delete_unreferenced_project_ok_in_org_with_refs(client, world, refs, legacy_docs):
+    t = _tag()
+    project = await legacy_docs("projects", name="Proyek Bebas Rujukan", code=f"FP{t}")
+    unit = await legacy_docs("units", project_id=project, code=f"F-{t}", status="available")
+    r = await _force_delete(client, world, f"/api/projects/{project}")
+    assert r.status_code == 200, r.text
+    assert await db.projects.count_documents({"id": project}) == 0
+    assert await db.units.count_documents({"id": unit}) == 0
+    assert await db.projects.count_documents({"id": world.a.project_id}) == 1
+    assert await db.units.count_documents({"id": refs.ids.unit}) == 1
+
+
+async def test_purge_mitra_ok_in_org_with_refs(client, world):
+    """Grup `mitra` tak memuat koleksi rujukan. Org B (milik sesi uji, bukan org seed) dipakai supaya purge
+    tidak menghapus data seed org A."""
+    org, h = world.b.org_id, auth(world.b.owner_token)
+    vendor = f"vendor-{secrets.token_hex(6)}"
+    await db.vendors.insert_one({"id": vendor, "org_id": org, "name": "Vendor Uji Purge"})
+    try:
+        prev = (await client.get("/api/data-mgmt/purge/preview", headers=h)).json()
+        assert world.b.project_id in prev["estate_refs"]["project"]  # org ini memang punya rujukan estate
+        body = {"groups": ["mitra"], "confirm": "HAPUS", "snapshot": False}
+        r = await client.post("/api/data-mgmt/purge", headers=h, json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["collections"].get("vendors", 0) >= 1
+        assert await db.vendors.count_documents({"id": vendor}) == 0
+        assert await db.projects.count_documents({"id": world.b.project_id}) == 1
+    finally:
+        await db.vendors.delete_many({"id": vendor})
+
+
 async def test_single_deletes_blocked_for_unit_customer_handover(client, world, refs):
     ids = refs.ids
     for path in (
