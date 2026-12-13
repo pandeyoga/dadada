@@ -1,4 +1,5 @@
 import json
+import subprocess
 from datetime import date, timedelta
 
 from scripts.gates import g13_dependency_audit as g13
@@ -74,3 +75,26 @@ def test_g13_main_audit_unavailable_exits_nonzero(monkeypatch, capsys):
         == 2
     )
     assert "audit tidak tersedia" in capsys.readouterr().out
+
+
+def test_g13_pip_audit_skipped_dependency_is_not_clean(tmp_path, monkeypatch, capsys):
+    """Paket yang dilewati pip-audit (`skip_reason`) tidak teraudit: exit 2, bukan dianggap bersih."""
+    report = {
+        "dependencies": [
+            {"name": "aman", "version": "1.0", "vulns": []},
+            {"name": "paket-x", "skip_reason": "Dependency not found on PyPI and could not be audited"},
+        ],
+        "fixes": [],
+    }
+
+    def fake_run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(report), stderr="")
+
+    ex = tmp_path / "ex.json"
+    ex.write_text("[]")
+    monkeypatch.setattr(g13.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(g13.subprocess, "run", fake_run)
+    req = str(g13.REPO / "backend/requirements.txt")
+    assert g13.main(["--python", req, "--exceptions", str(ex)]) == 2
+    out = capsys.readouterr().out
+    assert "audit tidak tersedia" in out and "paket-x" in out and "aman" not in out

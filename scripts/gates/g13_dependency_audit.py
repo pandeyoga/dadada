@@ -98,8 +98,13 @@ def audit_python(req: Path) -> list[dict]:
         raise AuditUnavailable(
             f"audit tidak tersedia: pip-audit gagal (exit {p.returncode}): {p.stderr.strip()[-300:]}"
         ) from None
+    deps = data.get("dependencies", [])
+    skipped = [f"{d.get('name')} ({d['skip_reason']})" for d in deps if d.get("skip_reason")]
+    if skipped:  # paket yang dilewati tidak teraudit: jangan dianggap bersih
+        why = "; ".join(skipped)[:500]
+        raise AuditUnavailable(f"audit tidak tersedia: pip-audit melewati {len(skipped)} paket: {why}")
     out = []
-    for dep in data.get("dependencies", []):
+    for dep in deps:
         for v in dep.get("vulns", []):
             out.append({"id": v["id"], "package": dep["name"], "aliases": v.get("aliases", [])})
     return out
