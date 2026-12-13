@@ -27,7 +27,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ## Sebelum restore produksi pertama
 
-- **Gladi restore replset belum pernah dijalankan.** `docs/engineering/runbooks/restore.md:27-79`. Dua perilaku belum diverifikasi: `--oplogReplay` pada arsip tanpa oplog (perkiraan: berhenti sebelum drop), dan `--drop` pada namespace `admin`/`config` di mongo:7. Mode restore mengikuti `MONGO_TOPOLOGY` instance, bukan isi arsip. Saran: jalankan gladi di mongo sementara sesuai runbook, catat hasilnya, perbarui runbook.
 - **Satu instance gagal menghentikan backup instance berikutnya.** `deploy/backup.sh:62-67`, `deploy/backup.sh:12-23`. Di bawah `set -e`, `mongodump` yang gagal menghentikan loop dan meninggalkan arsip terpotong. Instance replset yang salah konfigurasi juga menghentikan seluruh loop. Saran: jalankan tiap instance di subshell, hapus arsip rusak, lanjutkan, lalu keluar non-nol di akhir bila ada yang gagal.
 - **Pesan restore menyebut DB yang salah untuk replset.** `deploy/backup.sh:29`. Cabang replset memulihkan semua DB di arsip, bukan hanya DB yang disebut. Saran: pesan berbeda per topologi.
 - **Deteksi topologi peka format nilai env.** `deploy/lib.sh:43`, `deploy/backup.sh:15,30`. `MONGO_TOPOLOGY` berkutip atau berakhiran CRLF dibaca sebagai standalone, jadi backup dan restore memakai mode yang salah. Saran: normalisasi nilai di `envget` (buang kutip dan `\r`) atau tolak nilai asing.
@@ -99,7 +98,7 @@ Hapus butirnya di PR yang menyelesaikannya.
 - **Koleksi penanda G9 lewat `session.items`.** `backend/tests_estate/test_g09_money_idempotency.py:9`. Menjalankan satu berkas atau `-k` memberi pelanggaran palsu; tes skip/xfail ikut terhitung. Saran: kumpulkan penanda dari modul, bukan dari sesi.
 - **Pencocok awalan rute tanpa batas `/`.** `backend/platform_data/testing/route_walker.py:36`. `/api/estatex` ikut cocok dengan `/api/estate`. Rute bukan `APIRoute` dilewati diam-diam. Saran: cocokkan `p` atau `p + "/"`, dan laporkan rute asing.
 - **Tes standalone dangkal.** `backend/tests_estate_standalone/test_standalone_boot.py:66` (flag tidak dibaca ulang setelah `estate-disable` 200), `:78` (tidak ada asersi setelah job), `backend/tests_estate_standalone/conftest.py:90` (`except Exception: pass`). Saran: tambah asersi dan log galat teardown.
-- **Tes dokumen belum mematok butir penting.** `scripts/gates/tests/test_docs_present.py:40-47`. Belum dipatok: `restore.md` (`--oplogReplay`, "Belum diverifikasi", `MONGO_TOPOLOGY`), tujuh subjudul kartu desain, ADR 0013 (R3/R6/R7/R14), catatan `node_modules`. `docs/engineering/testing.md:37` tidak menyebut `drop_property`, `add_optional_property`, `_ok_schemas`. Langkah 4 runbook T0 (mongo sementara) belum pernah dites. Saran: patok teksnya, lengkapi daftar helper, uji langkah 4 sekali.
+- **Tes dokumen belum mematok butir penting.** `scripts/gates/tests/test_docs_present.py:40-47`. Belum dipatok: `restore.md` (`--oplogReplay`, "Hasil gladi terakhir", jebakan 3 `--drop`, `MONGO_TOPOLOGY`), tujuh subjudul kartu desain, ADR 0013 (R3/R6/R7/R14), catatan `node_modules`. `docs/engineering/testing.md:37` tidak menyebut `drop_property`, `add_optional_property`, `_ok_schemas`. Langkah 4 runbook T0 (mongo sementara) belum pernah dites. Saran: patok teksnya, lengkapi daftar helper, uji langkah 4 sekali.
 
 ### Gerbang statis
 

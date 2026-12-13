@@ -30,12 +30,15 @@ Jalankan perintah sebagai root dari akar repo di server, di subshell yang sudah 
    jenis arsip.
 2. **Cabang replset memulihkan SEMUA DB di arsip.** Pesan di layar menyebut satu DB
    ("Memulihkan ... ke DB '<DB_NAME>'"), tetapi `--nsInclude` tidak dipakai di cabang itu.
-3. Akibat jebakan 1:
+3. **`--drop` hanya membuang koleksi yang ada di arsip.** Koleksi yang dibuat setelah backup (misalnya
+   koleksi baru dari rilis berikutnya) tetap ada, lengkap dengan data setelah backup. Hasilnya campuran
+   data lama dan baru. Periksa sebelum restore (langkah 4 di "Restore produksi").
+4. Akibat jebakan 1 (terverifikasi lewat gladi 2026-12-13, lihat "Hasil gladi terakhir"):
 
 | Arsip \ Instance sekarang | Standalone | Replset |
 |---|---|---|
-| Arsip standalone (sebelum T0, tanpa oplog) | Jalan: `<DB_NAME>.*` dipulihkan | **Tidak bisa lewat `backup.sh` apa adanya.** `--oplogReplay` pada arsip tanpa oplog. Perkiraan: mongorestore berhenti sebelum men-drop apa pun. **Belum diverifikasi**; gladi wajib |
-| Arsip replset (setelah T0, ada oplog) | Hanya `<DB_NAME>.*` yang dipulihkan, tanpa oplog. Hasilnya **bukan** *point-in-time*; DB lain di arsip diabaikan | Jalan: semua DB, *point-in-time*. `--drop` juga mengenai namespace `admin`/`config` di mongo:7. **Belum diverifikasi**; gladi wajib |
+| Arsip standalone (sebelum T0, tanpa oplog) | Jalan: `<DB_NAME>.*` dipulihkan | **Tidak bisa lewat `backup.sh` apa adanya.** `--oplogReplay` pada arsip tanpa oplog. mongorestore berhenti dengan exit 1 (`Failed: no oplog file to replay`) sebelum men-drop apa pun. Data tidak berubah |
+| Arsip replset (setelah T0, ada oplog) | Hanya `<DB_NAME>.*` yang dipulihkan, tanpa oplog. Hasilnya **bukan** *point-in-time*; DB lain di arsip diabaikan | Jalan: semua DB, *point-in-time*. Dari `admin`, arsip hanya memuat `admin.system.version`; `config` tidak ada di arsip. Tidak ada galat dan node tetap `PRIMARY` |
 
 Arsip standalone untuk instance replset: kembalikan dulu instance ke standalone (`t0-replica-set.md`
 langkah 10.2), lalu restore. Jangan menjalankan `mongorestore` manual di produksi tanpa gladi.
@@ -77,6 +80,22 @@ Periksa tiga hal:
 Bersihkan: `docker rm -f restore-gladi restore-gladi-sa`. Hasil gladi yang menyimpang → hentikan, jangan
 restore produksi lewat `backup.sh`, eskalasi ke penjaga data.
 
+### Hasil gladi terakhir
+
+Tanggal 2026-12-13. Image `mongo:7` = server 7.0.50, mongodump/mongorestore 100.20.1. Data uji: DB
+`sipro` berisi koleksi legacy (`units`, `customers`, `projects`, `unit_handovers`) dan 11 koleksi
+`pd_*` dengan validator dan indeks dari `indexes.install_all`. Saat backup, ada penulis aktif yang
+menyisipkan `activity_log` bernomor urut. Perintah persis sama dengan `deploy/backup.sh`.
+
+| Kasus | Hasil |
+|---|---|
+| (a) Arsip standalone + `--drop --oplogReplay` ke replset berisi data | Exit 1, `Failed: no oplog file to replay`. Tidak ada yang ter-drop; jumlah dokumen sama persis |
+| (b) Arsip replset + `--drop --oplogReplay` ke replset yang datanya sudah diubah | Exit 0, 67 entri oplog diterapkan. Dokumen yang dihapus setelah backup kembali, dokumen yang ditambah hilang. `activity_log` berurutan tanpa celah (*point-in-time*). Node tetap `PRIMARY`. `indexes.verify()` tanpa masalah. `t0_check` exit 0. Tidak ada galat `admin`/`config`. **Koleksi yang dibuat setelah backup tetap ada** (jebakan 3) |
+| (c) Arsip replset + `--nsInclude="<DB_NAME>.*"` ke standalone | Exit 0, hanya `<DB_NAME>.*` yang dipulihkan. Oplog tidak diterapkan, jadi `activity_log` lebih sedikit dari (b): salinan per koleksi, bukan *point-in-time* |
+
+Baris `don't know what to do with subdirectory ..., skipping...` di awal log mongorestore normal untuk
+mode arsip. Bukan galat.
+
 ### Restore produksi
 
 1. Gladi untuk kombinasi arsip dan topologi ini sudah lulus.
@@ -84,15 +103,28 @@ restore produksi lewat `backup.sh`, eskalasi ke penjaga data.
    Cocokkan dengan tabel di atas.
 3. Bila estate menyala, matikan dulu (`POST /api/manager/v1/instance/estate-disable`, lihat
    `t0-replica-set.md` langkah 10.1). Restore replset menimpa data estate, termasuk ledger nanti.
-4. Backup keadaan sekarang, supaya restore bisa dibatalkan: `bash deploy/backup.sh <inst>`.
-5. Disarankan: `dc <inst> stop backend`, supaya tidak ada tulis selama restore.
-6. Restore: `bash deploy/backup.sh restore <inst> <arsip.gz>`.
-7. Pastikan backend jalan dan sehat: `dc <inst> up -d backend`, lalu `wait_healthy <inst> 8`.
-8. Verifikasi:
+4. Cari koleksi yang ada di instance tetapi tidak ada di arsip (jebakan 3). Perintah `--dryRun` tidak
+   mengubah data:
+   ```bash
+   CID="$(dc <inst> ps -q mongo)"
+   docker exec -i "$CID" mongorestore --archive --gzip --dryRun -v < <arsip.gz> 2>&1 \
+     | grep -oE 'found collection `[^`]+` bson' | cut -d'`' -f2 | sort -u > /tmp/ns-arsip.txt
+   docker exec "$CID" mongosh --quiet <DB_NAME> \
+     --eval 'db.getCollectionNames().forEach(c => print(db.getName() + "." + c))' | sort > /tmp/ns-live.txt
+   comm -13 /tmp/ns-arsip.txt /tmp/ns-live.txt   # koleksi yang TIDAK akan disentuh restore
+   ```
+   Daftar kosong: lanjut. Ada isinya: catat di tiket. Koleksi itu tetap berisi data setelah backup.
+   Putuskan bersama penjaga data apakah dibiarkan atau dikosongkan setelah restore. Jangan men-drop
+   koleksi estate tanpa persetujuan itu.
+5. Backup keadaan sekarang, supaya restore bisa dibatalkan: `bash deploy/backup.sh <inst>`.
+6. Disarankan: `dc <inst> stop backend`, supaya tidak ada tulis selama restore.
+7. Restore: `bash deploy/backup.sh restore <inst> <arsip.gz>`.
+8. Pastikan backend jalan dan sehat: `dc <inst> up -d backend`, lalu `wait_healthy <inst> 8`.
+9. Verifikasi:
    - `mongo_counts "$(dc <inst> ps -q mongo)" <DB_NAME>` sesuai harapan;
    - instance replset: `dc <inst> exec -T backend python -m platform_data.t0_check` → exit 0;
    - `curl -fsS https://<domain>/api/estate/ready`.
-9. Nyalakan estate lagi bila perlu (`t0-replica-set.md` langkah 9).
+10. Nyalakan estate lagi bila perlu (`t0-replica-set.md` langkah 9).
 
 Setelah restore *point-in-time*, event outbox yang `pending` di arsip akan dikirim ulang. Handler wajib
 idempoten (ADR 0009). Catat di tiket bila ada efek luar (WA) yang mungkin terkirim dua kali.
