@@ -92,12 +92,21 @@ async def test_patch_rules(probe, ctx_a):
         await tx.run_in_transaction(lambda s: r.patch("nope", {"note": "x"}, expected_version=1, session=s))
 
 
-@pytest.mark.skip(reason="aktif di Task 8")
 async def test_duplicate_business_key(probe, ctx_a):
     r = repo.scoped(probe, replace(ctx_a, estate_id="e1"))
     await _ins(r, name="dup")
     with pytest.raises(errors.Duplicate):
         await _ins(r, name="dup")
+
+
+async def test_patch_into_duplicate_raises(probe, ctx_a):
+    r = repo.scoped(probe, replace(ctx_a, estate_id="e1"))
+    await _ins(r, name="first")
+    second = await _ins(r, name="second")
+    with pytest.raises(errors.Duplicate):
+        await tx.run_in_transaction(
+            lambda s: r.patch(second["id"], {"name": "first"}, expected_version=second["version"], session=s)
+        )
 
 
 async def test_find_limit_bounds(probe, ctx_a):

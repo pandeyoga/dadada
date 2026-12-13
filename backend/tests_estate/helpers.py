@@ -1,0 +1,61 @@
+"""Helper uji bersama tests_estate (`from helpers import ...`); tanpa impor yang butuh env Mongo."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from platform_data.schema import ActorRef
+
+SYSTEM = ActorRef(type="system", id="uji")
+STAFF = ActorRef(type="staff", id="u-a")
+
+
+async def insert_outbox(*, status: str, org_id: str = "org-w", **over: Any) -> dict:
+    from platform_data import collections, specs
+    from platform_data.bizdate import now_utc
+
+    now = now_utc()
+    doc: dict[str, Any] = {
+        "id": uuid.uuid4().hex,
+        "org_id": org_id,
+        "topic": "uji.topik",
+        "aggregate": {"type": "uji", "id": "1"},
+        "payload": {},
+        "dedup_key": uuid.uuid4().hex,
+        "status": status,
+        "attempts": 0,
+        "available_at": now,
+        "lease_until": None,
+        "last_error": None,
+        "created_at": now,
+        "updated_at": now,
+        "done_at": None,
+        **over,
+    }
+    await collections.raw(specs.OUTBOX_EVENTS).insert_one(dict(doc))
+    return doc
+
+
+async def insert_finding(*, status: str, org_id: str = "org-w", **over: Any) -> dict:
+    from platform_data import collections, specs
+    from platform_data.bizdate import now_utc
+
+    now = now_utc()
+    doc: dict[str, Any] = {
+        "id": uuid.uuid4().hex,
+        "org_id": org_id,
+        "check": "uji_cek",
+        "severity": "warning",
+        "entity_key": uuid.uuid4().hex,
+        "entity_type": "uji",
+        "entity_id": "1",
+        "detail": "uji",
+        "status": status,
+        "first_seen_at": now,
+        "last_seen_at": now,
+        "resolved_at": None,
+        **over,
+    }
+    await collections.raw(specs.DQ_FINDINGS).insert_one(dict(doc))
+    return doc

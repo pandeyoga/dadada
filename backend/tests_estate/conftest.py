@@ -68,6 +68,25 @@ async def _pd_session():
     await mongo.drop_database(DB_NAME)
 
 
+@pytest_asyncio.fixture(scope="session")
+async def schema(_pd_session):
+    """Validator + indeks semua spec terdaftar terpasang di DB uji."""
+    from platform_data import indexes, registry
+
+    problems = await indexes.install_all(registry.load_all())
+    assert problems == []
+
+
+@pytest.fixture(autouse=True)
+def _fresh_readiness():
+    """Cache kesiapan 5 detik tidak boleh bocor antar tes."""
+    from platform_data import readiness
+
+    readiness.invalidate()
+    yield
+    readiness.invalidate()
+
+
 @pytest.fixture
 def ctx_a():
     from platform_data.repo import Ctx
@@ -86,12 +105,10 @@ def ctx_b():
 
 @pytest_asyncio.fixture
 async def probe():
-    from platform_data import collections
-    from platform_data.testing.specs import probe_spec, temp_spec
+    from platform_data.testing.specs import installed_spec, probe_spec
 
-    with temp_spec(probe_spec(f"tst_probe_{secrets.token_hex(4)}", estate_scoped=True)) as spec:
+    async with installed_spec(probe_spec(f"tst_probe_{secrets.token_hex(4)}", estate_scoped=True)) as spec:
         yield spec
-        await collections.raw(spec).drop()
 
 
 @pytest_asyncio.fixture

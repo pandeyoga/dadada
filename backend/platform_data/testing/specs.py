@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from platform_data import schema
+from platform_data import collections, indexes, schema
 from platform_data.money import Rupiah
 from platform_data.schema import CollectionSpec, IndexSpec
 
@@ -55,3 +55,19 @@ def temp_spec(spec: CollectionSpec) -> Iterator[CollectionSpec]:
         yield spec
     finally:
         schema.unregister(spec.name)
+
+
+@asynccontextmanager
+async def installed_spec(spec: CollectionSpec) -> AsyncIterator[CollectionSpec]:
+    """Register + pasang validator/indeks; saat keluar koleksi di-drop lalu spec di-unregister."""
+    schema.register(spec)
+    try:
+        problems = await indexes.install_all([spec])
+        if problems:
+            raise AssertionError(f"pemasangan spec uji gagal: {problems}")
+        yield spec
+    finally:
+        try:
+            await collections.raw(spec).drop()
+        finally:
+            schema.unregister(spec.name)
