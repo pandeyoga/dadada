@@ -144,3 +144,22 @@ async def test_abandon_never_deletes_completed(schema):
     doc = await collections.raw(specs.IDEMPOTENCY_KEYS).find_one({"key": "abandon-done-1"})
     await idempotency.abandon(doc["id"])
     assert (await run(key="abandon-done-1"))[2] is True and r[2] is False
+
+
+async def test_stale_holder_abandon_does_not_touch_taken_over_record(schema):
+    kw = {"org_id": "o", "actor_key": "staff:u", "route": "r1", "key": "fence-key-001", "body_hash": "h"}
+    b1 = await idempotency.begin(**kw)
+    await collections.raw(specs.IDEMPOTENCY_KEYS).update_one(
+        {"id": b1.record_id}, {"$set": {"lease_until": bizdate.now_utc() - timedelta(seconds=1)}}
+    )
+    b2 = await idempotency.begin(**kw)
+    assert b2.record_id != b1.record_id
+    await idempotency.abandon(b1.record_id)
+    assert await collections.raw(specs.IDEMPOTENCY_KEYS).count_documents({"id": b2.record_id}) == 1
+
+    async def live(s):
+        await collections.raw(PROBE).insert_one({"x": "live"}, session=s)
+        await idempotency.complete(s, b2.record_id, 200, {"ok": True})
+
+    await tx.run_in_transaction(live)
+    assert await effects() == 1

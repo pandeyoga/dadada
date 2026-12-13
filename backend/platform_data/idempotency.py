@@ -80,7 +80,7 @@ async def begin(*, org_id: str, actor_key: str, route: str, key: str | None, bod
         raise errors.RequestInProgress()
     taken = await _coll().find_one_and_update(
         {"id": existing["id"], "status": "in_progress", "lease_until": {"$lt": now}},
-        {"$set": {"lease_until": lease}},
+        {"$set": {"id": uuid.uuid4().hex, "lease_until": lease}},  # id berputar = fencing token
         return_document=ReturnDocument.AFTER,
     )
     if taken is None:
