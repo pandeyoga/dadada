@@ -3,7 +3,7 @@
 Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya mengimpornya.
 
 - Desain: `docs/superpowers/specs/2026-12-12-aplikasi-penghuni-fondasi-data-design.md` (disebut "spec").
-- Keputusan: `docs/adr/` (ADR 0001–0013). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
+- Keputusan: `docs/adr/` (ADR 0001–0014). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
 - Bila berkas ini berbeda dengan kode, kode yang berlaku. Perbaiki berkas ini di PR yang sama.
 
 ## 1. Peta repo
@@ -53,6 +53,7 @@ Setiap aturan punya ADR dan gerbang. Gerbang mode B memblokir kode baru. Mode R 
 | 16 | Model baru memakai `ConfigDict(extra="forbid", strict=True)`. Koleksi platform berawalan `pd_`. Indeks diawali `("org_id", 1)`, kecuali TTL satu field dan `global_scope=True` | 0007 | G5, `schema.register` menolak |
 | 17 | Skema dan OpenAPI estate sama dengan snapshot. Perubahan yang memutus kompatibilitas wajib versi path baru | 0007 | G16, G17 |
 | 18 | Galat estate memakai `application/problem+json` (`estate/api/errors.py`). Validasi pydantic tetap 400 lewat handler global `server.py` (R22) | 0008 | `test_estate_boot.py::test_problem_response_shape` |
+| 19 | Rute tulis estate menolak `Origin`/`Referer` asing (CSRF), lewat `require_same_origin` yang dipasang `public_api.register` di semua router estate. Origin lain dipercaya hanya lewat `CORS_ORIGINS`/`ESTATE_TRUSTED_ORIGINS` | 0014 | `test_estate_csrf.py` |
 
 Batas lain (Global Constraints rencana F1):
 - Ukuran berkas: `.py` ≤ 800 baris, JS ≤ 500, berkas di `utils/` dan `services/` ≤ 300 (G14, `scripts/validate_compliance.py`).

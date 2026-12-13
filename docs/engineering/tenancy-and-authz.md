@@ -46,6 +46,17 @@ Setiap rute estate wajib mendeklarasikan:
 - `x-money`: `true` untuk rute uang (G9).
 - `x-scope: "estate"`: path membawa `{eid}`. Walker G10 lalu menguji akses lintas org.
 
+## CSRF (ADR 0014)
+
+- `estate.public_api.register` memasang `estate.api.deps.require_same_origin` di semua router estate. Router
+  baru tidak perlu menambahkannya sendiri.
+- Metode `POST`/`PUT`/`PATCH`/`DELETE` ditolak `403 cross_origin_rejected` bila `Origin` (atau `Referer`)
+  menunjuk situs lain. Lolos: tanpa `Origin`/`Referer` (curl, skrip), host sama dengan `Host`, atau origin
+  terdaftar di `CORS_ORIGINS`/`ESTATE_TRUSTED_ORIGINS`. `*` dan `null` tidak pernah dipercaya.
+- Dev dengan frontend di port lain: setel `CORS_ORIGINS=http://localhost:3000` (atau
+  `ESTATE_TRUSTED_ORIGINS`), kalau tidak tulis estate dari peramban ditolak.
+- Uji: `backend/tests_estate/test_estate_csrf.py` menelusuri semua rute tulis estate.
+
 ## G10: uji lintas tenant otomatis
 
 `tests_estate/test_g10_cross_tenant.py` memakai *route walker* (`platform_data/testing/route_walker.py`).

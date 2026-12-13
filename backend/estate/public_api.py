@@ -8,12 +8,13 @@ from __future__ import annotations
 import importlib
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from platform_data import collections, indexes, readiness, registry, schema, tx
 
 from estate import api as estate_api
 from estate import jobs
 from estate.api import errors as api_errors
+from estate.api.deps import require_same_origin
 
 log = logging.getLogger("estate.public_api")
 ROUTE_PREFIXES = ("/api/estate", "/api/resident/v1", "/api/guard/v1", "/api/manager/v1", "/api/partner/v1")
@@ -39,7 +40,7 @@ def register(app: FastAPI) -> None:
         log.exception("estate: pasang handler galat gagal")
     for r in list(estate_api.ROUTERS):
         try:
-            app.include_router(r)
+            app.include_router(r, dependencies=[Depends(require_same_origin)])  # CSRF, ADR 0014
         except Exception:  # noqa: BLE001
             log.exception("estate: pasang router gagal")
 

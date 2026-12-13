@@ -36,6 +36,10 @@ class Duplicate(PDError):
     status, code, message = 409, "duplicate", "Data dengan kunci yang sama sudah ada."
 
 
+class CrossOriginRejected(PDError):
+    status, code, message = 403, "cross_origin_rejected", "Permintaan dari situs lain ditolak."
+
+
 class IdempotencyKeyRequired(PDError):
     status, code, message = (
         428,

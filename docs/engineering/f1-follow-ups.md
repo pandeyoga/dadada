@@ -8,7 +8,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ## Sebelum F2
 
-- **Rute tulis estate terbuka untuk CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), `backend/estate/api/deps.py`. POST lintas situs berbekal cookie saja diterima. Terbukti: `POST /api/manager/v1/instance/estate-disable` berbentuk form dengan `Origin` asing menjawab 200 dan flag berubah. Legacy juga tanpa pertahanan CSRF, jadi bukan regresi. Saran: periksa `Origin` terhadap daftar izin per instance, atau wajibkan header khusus, di dependensi estate sebelum rute tulis F2.
 - **Uji properti alokasi tidak menangkap alokasi kurang.** `backend/tests_estate/test_pd_money.py:65-74`. Uji hanya memeriksa jumlah baris + sisa = amount, dan oracle urutan memakai kunci yang sama dengan implementasi. Saran: tambah `jumlah baris == min(amount, total outstanding positif)` dan `sisa == 0` atau semua item terisi; strategi boleh memuat outstanding ≤ 0; tulis oracle urutan sendiri. Sebelum kode uang F2.
 - **`OpenItem` tidak divalidasi.** `backend/platform_data/money.py:38-42`. `outstanding` float menghasilkan alokasi float. Id ganda diterima. Saran: validasi `outstanding` int (bukan bool) dan id unik di `allocate_oldest_first`. Sebelum kode uang F2.
 - **`apply_bp` tanpa batas `bp` dan bergantung konteks Decimal global.** `backend/platform_data/money.py:30-34`. Nilai sangat besar bisa `InvalidOperation`. `bp` negatif atau berlebihan diterima. Saran: batasi rentang `bp` dan hitung di `decimal.localcontext()` dengan presisi cukup. Sebelum kode uang F2.
@@ -40,6 +39,7 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ### Legacy dan alat data
 
+- **Rute legacy tanpa pertahanan CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), semua router legacy. Estate sudah dilindungi (ADR 0014), legacy belum: POST lintas situs berbekal cookie staf diterima. Saran: pasang cek Origin yang sama sebagai middleware legacy. Butuh ADR karena di luar daftar tertutup spec §5.4.
 - **`delete-check` legacy bilang boleh hapus, lalu DELETE menolak 409.** `backend/routers/customers_router.py:321`, `backend/routers/leads_router.py:330`, `backend/routers/deals_router.py:366`, `backend/routers/projects_router.py:159,257`. Endpoint ini tidak memeriksa rujukan estate, jadi dialog hapus menawarkan hapus yang pasti gagal. Saran: ikutkan rujukan estate (tanpa melempar) ke `blockers`.
 - **Panel purge tidak menampilkan blokir estate.** `frontend/src/components/datamgmt/PurgePanel.js`. `purge/preview` mengirim `blocked` dan `estate_refs`, tetapi panel tidak memakainya. Pemakai baru tahu setelah 409. Saran: tampilkan rujukannya dan nonaktifkan tombol bila `blocked`.
 - **Pratinjau purge memblokir seluruh org, bukan per grup.** `backend/data_mgmt_purge.py:94-96`. `blocked` bernilai true walau grup yang dipilih tidak memuat koleksi rujukan (mis. hanya `mitra`). Saran: hitung blokir per grup.
