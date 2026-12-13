@@ -37,3 +37,7 @@ def test_precommit_and_codeowners():
     for p in ("/quality/", "/docs/adr/", "/backend/platform_data/", "/backend/estate/**/models.py",
               "/backend/estate/adapters/", "/backend/estate/public_api.py"):
         assert p in owners
+    guarded = {ln.split()[0] for ln in owners.splitlines() if ln.strip() and not ln.startswith("#")}
+    for p in ("/.github/", "/scripts/gates/", "/.gitleaks.toml", "/.gitleaksignore", "/deploy/",
+              "/backend/estate_refs.py", "/backend/tenant_data.py", "/backend/estate/api/deps.py"):
+        assert p in guarded, p  # gerbang, pindai rahasia, deploy, dan penjaga batas estate-legacy

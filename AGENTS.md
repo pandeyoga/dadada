@@ -146,7 +146,7 @@ Menaikkan baseline hanya lewat PR yang diulas penjaga data. Tanpa env `RATCHET_A
 
 ## 6. Butuh persetujuan penjaga data
 
-Penjaga data diatur di `.github/CODEOWNERS`. Sampai penjaga data ditunjuk, isinya akun pemilik repo (DD-34). Path yang dijaga: `quality/`, `docs/adr/`, `backend/platform_data/`, `backend/estate/**/models.py`, `backend/estate/adapters/`, `backend/estate/public_api.py`.
+Penjaga data diatur di `.github/CODEOWNERS`. Sampai penjaga data ditunjuk, isinya akun pemilik repo (DD-34). Path yang dijaga: `quality/`, `docs/adr/`, `backend/platform_data/`, `backend/estate/**/models.py`, `backend/estate/adapters/`, `backend/estate/public_api.py`, `.github/`, `scripts/gates/`, `.gitleaks.toml`, `.gitleaksignore`, `deploy/`, `backend/estate_refs.py`, `backend/tenant_data.py`, `backend/estate/api/deps.py`.
 
 Perubahan berikut wajib disetujui penjaga data (KP-18):
 - **Koleksi baru** atau perubahan skema (`CollectionSpec`, `quality/schema-snapshot.json`).

@@ -4,3 +4,11 @@
 /backend/estate/**/models.py   @pandeyoga
 /backend/estate/adapters/      @pandeyoga
 /backend/estate/public_api.py  @pandeyoga
+/.github/                      @pandeyoga
+/scripts/gates/                @pandeyoga
+/.gitleaks.toml                @pandeyoga
+/.gitleaksignore               @pandeyoga
+/deploy/                       @pandeyoga
+/backend/estate_refs.py        @pandeyoga
+/backend/tenant_data.py        @pandeyoga
+/backend/estate/api/deps.py    @pandeyoga
