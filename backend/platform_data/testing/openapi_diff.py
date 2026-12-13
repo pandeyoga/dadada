@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -285,14 +286,16 @@ BREAKING_LOG = "quality/openapi-breaking-log.md"
 _LOG_HEADER = """# Log perubahan OpenAPI estate yang memutus kompatibilitas
 
 Ditulis oleh `backend/tests_estate/test_g17_openapi_snapshot.py` saat `UPDATE_SNAPSHOTS=1` dan
-`OPENAPI_ALLOW_BREAKING=<alasan>`. Job CI `contract` (`scripts/gates/g17_openapi_breaking.py`) menolak
-perubahan yang memutus bila barisnya tidak ditambahkan di perubahan yang sama. Penjaga data menyetujui
-lewat CODEOWNERS (`/quality/`). Jangan mengedit atau menghapus baris lama.
+`OPENAPI_ALLOW_BREAKING=<alasan>`, atau oleh `scripts/gates/g17_openapi_breaking.py --write-log <alasan>`.
+Job CI `contract` (skrip yang sama) menolak perubahan yang memutus bila barisnya tidak ditambahkan di
+perubahan yang sama, dan menolak bila entri lama diubah atau dihapus. Penjaga data menyetujui lewat
+CODEOWNERS (`/quality/`).
 
 Format: `- <tanggal UTC> · <alasan> · <perubahan>`.
 
 """
 _NOT_A_REASON = {"", "0", "false", "no", "tidak", "off"}
+_LOG_DATE_REASON = re.compile(r"- \d{4}-\d{2}-\d{2} · \S.*? · ")  # awal baris log sebelum <perubahan>
 
 
 def allow_reason(value: str | None) -> str | None:
@@ -322,4 +325,9 @@ def unlogged(changes: Iterable[str], added_lines: Iterable[str]) -> list[str]:
 
     `added_lines` = baris yang ditambahkan di perubahan ini, bukan seluruh log."""
     lines = [ln.rstrip() for ln in added_lines]
-    return [c for c in changes if not any(ln.startswith("- ") and ln.endswith(f" · {c}") for ln in lines)]
+
+    def logged(c: str) -> bool:
+        tail = f" · {c}"
+        return any(ln.endswith(tail) and _LOG_DATE_REASON.fullmatch(ln, 0, len(ln) - len(c)) for ln in lines)
+
+    return [c for c in changes if not logged(c)]

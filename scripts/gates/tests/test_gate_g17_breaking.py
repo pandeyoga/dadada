@@ -155,3 +155,67 @@ def test_g17_main_exit_code(tmp_path, capsys):
     _commit(repo)
     assert g17.main(["--repo", str(repo), "--base", base]) == 1
     assert REMOVED in capsys.readouterr().out
+
+
+def test_g17_force_push_base_missing_and_fallback_is_head_fails_closed(tmp_path):
+    """Force-push ke cabang bawaan: `before` hilang dan fallback = HEAD, jadi tidak ada pembanding."""
+    repo, _ = _repo(tmp_path)
+    _drop_estate_path(repo)
+    _commit(repo)
+    code, msgs = g17.check(repo, "f" * 40, "main")
+    assert code == 1
+    assert any("force-push" in m for m in msgs)
+
+
+def test_g17_new_branch_equal_to_fallback_passes(tmp_path):
+    repo, _ = _repo(tmp_path)
+    code, msgs = g17.check(repo, "0" * 40, "main")
+    assert code == 0, msgs
+
+
+def test_g17_log_line_needs_date_and_reason(tmp_path):
+    bads = (f"-  · {REMOVED}", f"- 2026-12-13 ·  · {REMOVED}", f"- kemarin · v2 · {REMOVED}")
+    for i, bad in enumerate(bads):
+        (tmp_path / str(i)).mkdir()
+        repo, base = _repo(tmp_path / str(i))
+        _drop_estate_path(repo)
+        _write(repo, g17.openapi_diff.BREAKING_LOG, f"# log\n\n{bad}\n")
+        _commit(repo)
+        code, msgs = g17.check(repo, base, None)
+        assert code == 1 and any(REMOVED in m for m in msgs), bad
+
+
+def test_g17_editing_old_log_line_fails(tmp_path):
+    old_line = g17.openapi_diff.log_entries("2026-01-01", "lama", ["perubahan lama"])[0]
+    repo, base = _repo(tmp_path, log_text=f"# log\n\n{old_line}\n")
+    _drop_estate_path(repo)
+    new_line = g17.openapi_diff.log_entries("2026-01-01", "lama", [REMOVED])[0]
+    _write(repo, g17.openapi_diff.BREAKING_LOG, f"# log\n\n{new_line}\n")
+    _commit(repo)
+    code, msgs = g17.check(repo, base, None)
+    assert code == 1
+    assert any("baris lama" in m for m in msgs)
+
+
+def test_g17_header_edit_is_allowed(tmp_path):
+    old_line = g17.openapi_diff.log_entries("2026-01-01", "lama", ["perubahan lama"])[0]
+    repo, base = _repo(tmp_path, log_text=f"# log\n\n{old_line}\n")
+    _write(repo, g17.openapi_diff.BREAKING_LOG, f"# log perubahan\n\nKeterangan baru.\n\n{old_line}\n")
+    _commit(repo)
+    code, msgs = g17.check(repo, base, None)
+    assert code == 0, msgs
+
+
+def test_g17_write_log_appends_missing_lines(tmp_path, capsys):
+    repo, base = _repo(tmp_path)
+    _drop_estate_path(repo)
+    _commit(repo)
+    argv = ["--repo", str(repo), "--base", base]
+    assert g17.main([*argv, "--write-log", "0"]) == 1
+    assert g17.main([*argv, "--write-log", " pindah ke  /v2 "]) == 0
+    text = (repo / g17.openapi_diff.BREAKING_LOG).read_text(encoding="utf-8")
+    entries = [ln for ln in text.splitlines() if ln.startswith("- ")]
+    assert len(entries) == 1 and entries[0].endswith(f" · pindah ke /v2 · {REMOVED}")
+    assert g17.check(repo, base, None)[0] == 0
+    assert g17.main([*argv, "--write-log", "lagi"]) == 0  # tidak ada yang hilang: tidak menulis ulang
+    assert (repo / g17.openapi_diff.BREAKING_LOG).read_text(encoding="utf-8") == text

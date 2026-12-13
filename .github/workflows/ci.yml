@@ -7,7 +7,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Push ke cabang bawaan tidak dibatalkan: G17 membandingkan before..HEAD di setiap push.
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   static:
@@ -140,7 +141,11 @@ jobs:
         run: bash scripts/dev/install_backend_deps.sh
       - name: G17 aturan breaking terhadap basis
         env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          # PR: basis PR. Push ke cabang bawaan: commit sebelum push. Push cabang lain: kosong, jadi
+          # dibandingkan seluruh cabang terhadap cabang bawaan (FALLBACK), walau run sebelumnya dibatalkan.
+          BASE_SHA: >-
+            ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha
+            || (github.ref_name == github.event.repository.default_branch && github.event.before || '') }}
           FALLBACK: origin/${{ github.event.repository.default_branch }}
         run: python3 scripts/gates/g17_openapi_breaking.py --base "$BASE_SHA" --fallback "$FALLBACK"
       - name: mongo replica set

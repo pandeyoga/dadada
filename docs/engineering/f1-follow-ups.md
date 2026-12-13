@@ -34,13 +34,15 @@ Hapus butirnya di PR yang menyelesaikannya.
 ## Dependensi
 
 - **FastAPI ditahan di 0.136.3.** `backend/requirements.txt`. Mulai 0.137, `include_router` membuat `_IncludedRouter` yang lazy, jadi `app.routes` tidak lagi berisi rute datar. Walker G9/G10 (`backend/platform_data/testing/route_walker.py`), tes CSRF, dan kode legacy yang membaca `app.routes` akan kehilangan rute estate. `test_estate_csrf.py::test_every_estate_write_route_rejects_foreign_origin` gagal keras bila itu terjadi. Saran: sebelum naik ke ≥0.137, ganti pembacaan `app.routes` dengan penelusur yang membuka `_IncludedRouter`. Perubahan legacy butuh ADR.
+- **FastAPI 0.136 menolak body JSON tanpa `Content-Type: application/json`.** `backend/requirements.txt` (naik dari 0.110 di `1fd79af`). `strict_content_type` kini aktif bawaan: rute legacy berbody pydantic menjawab 400 (lewat handler global `server.py`) bila klien tidak mengirim header itu. Klien di repo (axios, `fetch`) mengirimnya dan webhook membaca `Request` langsung, jadi tidak terdampak; skrip atau integrasi luar yang lupa header akan gagal. Efek samping baik: CSRF JSON lewat body `Blob` no-cors ke legacy ikut tertutup. Saran: sebut di catatan rilis. Bila ada integrasi luar yang patah, `FastAPI(strict_content_type=False)` di `server.py` butuh ADR (legacy).
+- **Batas bawah Python kini 3.11.5.** `backend/requirements.txt`. soupsieve 4.1.5 butuh ≥3.11.5; pillow 13, filelock 4, dnspython 2.9, pymongo 4.20, dan black 26.12 butuh ≥3.11. CI (`setup-python "3.11"`) dan Docker (`python:3.11-slim`) memakai 3.11 terbaru, jadi aman. Host 3.11.0–3.11.4 atau 3.10 tidak bisa memasang lagi.
 - **svgo di `@svgr/plugin-svgo` dipaksa 2.8.4.** `frontend/package.json` (`resolutions`). Plugin itu memakai API svgo 1, sedangkan svgo 1 rentan tanpa perbaikan. Aman selama `src` tidak mengimpor `.svg` dari JS; saat ini tidak ada. Impor `.svg` dari JS akan membuat build gagal keras. Saran: bila perlu SVG sebagai komponen, ganti ke `@svgr/webpack` 8 lewat craco.
 
 ## Lainnya
 
 ### Legacy dan alat data
 
-- **Rute legacy tanpa pertahanan CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), semua router legacy. Estate sudah dilindungi (ADR 0014), legacy belum: POST lintas situs berbekal cookie staf diterima. Saran: pasang cek Origin yang sama sebagai middleware legacy. Butuh ADR karena di luar daftar tertutup spec §5.4.
+- **Rute legacy tanpa pertahanan CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), semua router legacy. Estate sudah dilindungi (ADR 0014), legacy belum: POST lintas situs berbekal cookie staf diterima. Saran: pasang cek Origin yang sama sebagai middleware legacy. Butuh ADR karena di luar daftar tertutup spec §5.4. Caddy juga belum mengirim HSTS (`deploy/lib.sh:90-97`), jadi pemakai di jaringan publik bisa dibelokkan ke `http://`. Estate tidak bergantung pada HSTS (origin `http://` ditolak bila `COOKIE_SECURE=true`), legacy bergantung. Saran: tambah `Strict-Transport-Security` di Caddyfile bersama middleware itu.
 - **`delete-check` legacy bilang boleh hapus, lalu DELETE menolak 409.** `backend/routers/customers_router.py:321`, `backend/routers/leads_router.py:330`, `backend/routers/deals_router.py:366`, `backend/routers/projects_router.py:159,257`. Endpoint ini tidak memeriksa rujukan estate, jadi dialog hapus menawarkan hapus yang pasti gagal. Saran: ikutkan rujukan estate (tanpa melempar) ke `blockers`.
 - **Panel purge tidak menampilkan blokir estate.** `frontend/src/components/datamgmt/PurgePanel.js`. `purge/preview` mengirim `blocked` dan `estate_refs`, tetapi panel tidak memakainya. Pemakai baru tahu setelah 409. Saran: tampilkan rujukannya dan nonaktifkan tombol bila `blocked`.
 - **Pratinjau purge memblokir seluruh org, bukan per grup.** `backend/data_mgmt_purge.py:94-96`. `blocked` bernilai true walau grup yang dipilih tidak memuat koleksi rujukan (mis. hanya `mitra`). Saran: hitung blokir per grup.
@@ -117,6 +119,8 @@ Hapus butirnya di PR yang menyelesaikannya.
 - **`mongo_rs_init` mengulang semua `OperationFailure`.** `scripts/dev/mongo_rs_init.py:25`. `NoReplicationEnabled`/`InvalidReplicaSetConfig` menghabiskan seluruh batas waktu. Saran: ulang hanya galat sementara.
 
 ### Pembanding OpenAPI (G17)
+
+- **G17 tidak memeriksa adanya path `/vN` baru.** `scripts/gates/g17_openapi_breaking.py`. AGENTS aturan 17 mewajibkan versi path baru untuk perubahan yang memutus, tetapi gerbang hanya meminta baris log. Kendali sebenarnya adalah ulasan CODEOWNERS pada `quality/`. Saran: bila ada path `/vN` yang dihapus atau diubah memutus, wajibkan `/v(N+1)` dengan sufiks yang sama di HEAD.
 
 - **`enum` dan `additionalProperties` tidak dibandingkan.** `backend/platform_data/testing/openapi_diff.py`. Nilai enum yang hilang dari respons tidak dilaporkan. Saran: bandingkan keduanya.
 - **Anggota union bukan objek dipasangkan berdasarkan nama tipe.** `backend/platform_data/testing/openapi_diff.py:147-160`. Array sejenis tidak dibandingkan silang. Anggota `$cycle` atau tanpa tipe dilewati diam-diam. Saran: pasangkan berdasarkan isi dan laporkan yang dilewati.

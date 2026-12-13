@@ -80,7 +80,8 @@ Urutannya wajib. Rincian ada di `docs/engineering/data-layer.md`.
    ```
    Perubahan yang memutus kompatibilitas pada path `/vN` tetap gagal, kecuali `OPENAPI_ALLOW_BREAKING=<alasan>`. Pakai ini hanya bersama versi path baru.
    Dengan alasan itu, tes menambah baris di `quality/openapi-breaking-log.md`. Commit baris itu bersama snapshot.
-   Job CI `contract` menjalankan `scripts/gates/g17_openapi_breaking.py`. Skrip itu membandingkan snapshot di merge-base dengan HEAD dan gagal bila ada perubahan yang memutus tanpa baris log baru.
+   Job CI `contract` menjalankan `scripts/gates/g17_openapi_breaking.py`. Skrip itu membandingkan snapshot di merge-base dengan HEAD dan gagal bila ada perubahan yang memutus tanpa baris log baru (format `- <tanggal> · <alasan> · <perubahan>`), atau bila entri log lama diubah atau dihapus.
+   Bila CI melaporkan perubahan yang belum tercatat (mis. perubahan berlapis di satu cabang), tambahkan barisnya dengan `python3 scripts/gates/g17_openapi_breaking.py --base origin/main --write-log '<alasan>'`.
 8. **Persetujuan penjaga data** (bagian 6).
 
 ## 4. Menjalankan gerbang dan tes
@@ -101,7 +102,7 @@ ruff check                                            # lint kode baru (cakupan 
 - G12: `bash scripts/gates/g12_secret_scan.sh` (butuh gitleaks v8.21.2; exit 2 bila tidak terpasang).
 - G13: `python3 scripts/gates/g13_dependency_audit.py --python backend/requirements.txt --frontend frontend`. Butuh jaringan. Exit 2 berarti audit tidak tersedia, bukan bersih.
 - G15 (eslint): `cd frontend && yarn lint:live`.
-- G9, G10, G16, G17, G20 berupa pytest di `backend/tests_estate/`. Aturan breaking G17 terhadap basis: `python3 scripts/gates/g17_openapi_breaking.py --base <sha> [--fallback origin/main]`.
+- G9, G10, G16, G17, G20 berupa pytest di `backend/tests_estate/`. Aturan breaking G17 terhadap basis: `python3 scripts/gates/g17_openapi_breaking.py --base <sha> [--fallback origin/main] [--write-log <alasan>]`.
 
 MongoDB replica set untuk dev (sekali per mesin; tanpa mongosh):
 

@@ -29,6 +29,8 @@ def test_ci_jobs_and_replica_set():
     g17 = next(s for s in contract if "g17_openapi_breaking.py" in s.get("run", ""))
     assert "pull_request.base.sha" in g17["env"]["BASE_SHA"] and "event.before" in g17["env"]["BASE_SHA"]
     assert "--fallback" in g17["run"]
+    assert "default_branch" in g17["env"]["BASE_SHA"]  # push cabang fitur: dibanding cabang bawaan
+    assert "default_branch" in str(ci["concurrency"]["cancel-in-progress"])  # cabang bawaan tak dibatalkan
 
 
 def test_precommit_and_codeowners():

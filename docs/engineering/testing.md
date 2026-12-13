@@ -85,7 +85,7 @@ Uji gerbang wajib membuktikan gerbang **gagal** pada masukan buruk, bukan hanya 
 | `legacy-standalone` | Service mongo:7 tanpa replica set: `tests_estate_standalone`, `tests_ai` |
 | `frontend` | `yarn install --ignore-engines`, `yarn lint:live` (G7, G15), jest, build |
 | `security` | G12 (`g12_secret_scan.sh`, gitleaks v8.21.2 dengan sha256), G13 (`g13_dependency_audit.py`) |
-| `contract` | G17: `scripts/gates/g17_openapi_breaking.py` (snapshot di merge-base vs HEAD; perubahan yang memutus wajib punya baris log baru), lalu `test_g17_openapi_snapshot.py` dan `test_pd_openapi_diff.py` di replica set |
+| `contract` | G17: `scripts/gates/g17_openapi_breaking.py` (snapshot di merge-base vs HEAD; perubahan yang memutus wajib punya baris log baru, entri lama tidak boleh berubah; PR dibanding basis PR, push cabang bawaan dibanding commit sebelum push dan tidak dibatalkan run berikutnya, push cabang lain dibanding cabang bawaan), lalu `test_g17_openapi_snapshot.py` dan `test_pd_openapi_diff.py` di replica set |
 
 Deviasi dari spec §10.6:
 - G9, G10, G16, G20 berjalan di job `backend-tests` sebagai bagian dari `tests_estate`.
