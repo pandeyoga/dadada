@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from typing import Any
 
 from platform_data.schema import ActorRef
+
+
+def auth(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def key() -> str:
+    return secrets.token_urlsafe(16)
+
 
 SYSTEM = ActorRef(type="system", id="uji")
 STAFF = ActorRef(type="staff", id="u-a")

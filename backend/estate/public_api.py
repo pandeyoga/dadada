@@ -1,0 +1,114 @@
+"""Satu-satunya permukaan estate untuk legacy.
+
+Tidak pernah melempar, kecuali kontrak gagal-tertutup rujukan.
+"""
+
+from __future__ import annotations
+
+import importlib
+import logging
+
+from fastapi import FastAPI
+from platform_data import collections, indexes, readiness, registry, schema, tx
+
+from estate import api as estate_api
+from estate import jobs
+from estate.api import errors as api_errors
+
+log = logging.getLogger("estate.public_api")
+ROUTE_PREFIXES = ("/api/estate", "/api/resident/v1", "/api/guard/v1", "/api/manager/v1", "/api/partner/v1")
+
+
+def _load_estate_specs() -> None:
+    from estate import spec_modules
+
+    for m in spec_modules.SPEC_MODULES:
+        try:
+            importlib.import_module(m)
+        except Exception:  # noqa: BLE001
+            log.exception("estate: modul spec %s gagal dimuat", m)
+
+
+_load_estate_specs()
+
+
+def register(app: FastAPI) -> None:
+    try:
+        api_errors.install(app)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: pasang handler galat gagal")
+    for r in list(estate_api.ROUTERS):
+        try:
+            app.include_router(r)
+        except Exception:  # noqa: BLE001
+            log.exception("estate: pasang router gagal")
+
+
+async def startup() -> None:
+    try:
+        await tx.detect()
+        problems = await indexes.install_all(registry.load_all())
+        for p in problems or []:
+            log.warning("estate: pemasangan skema: %s %s %s", p.code, p.collection, p.detail)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: startup gagal")
+    finally:
+        try:
+            readiness.invalidate()
+        except Exception:  # noqa: BLE001
+            log.exception("estate: invalidate gagal")
+
+
+def register_jobs(scheduler) -> None:
+    try:
+        jobs.register(scheduler)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: daftar job gagal")
+
+
+async def ready() -> dict:
+    try:
+        r = await readiness.check()
+        return {
+            "ready": bool(r.ready),
+            "problems": [{"code": p.code} for p in r.problems],
+            "warnings": [{"code": w["code"], "value": w["value"]} for w in r.warnings],
+        }
+    except Exception:  # noqa: BLE001
+        log.exception("estate: ready gagal")
+        return {"ready": False, "problems": [{"code": "check_failed"}], "warnings": []}
+
+
+def owned_collections() -> frozenset[str]:
+    try:
+        return frozenset(s.name for s in registry.load_all())
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
+def _ref_specs(kind: str) -> list[tuple[schema.CollectionSpec, str]]:
+    if kind not in schema.LEGACY_REF_KINDS:
+        raise ValueError(f"kind asing: {kind}")
+    return [(s, s.legacy_refs[kind]) for s in registry.load_all() if kind in s.legacy_refs]
+
+
+async def is_referenced(kind: str, id: str) -> bool:  # noqa: A002
+    try:
+        for spec, fld in _ref_specs(kind):
+            if await collections.raw(spec).find_one({fld: id}, {"_id": 1}) is not None:
+                return True
+        return False
+    except Exception:  # noqa: BLE001
+        log.exception("estate: is_referenced gagal (gagal-tertutup)")
+        return True
+
+
+async def referenced_ids(kind: str, org_id: str) -> set[str] | None:
+    try:
+        out: set[str] = set()
+        for spec, fld in _ref_specs(kind):
+            out |= set(await collections.raw(spec).distinct(fld, {"org_id": org_id}))
+        return out
+    except Exception:  # noqa: BLE001
+        log.exception("estate: referenced_ids gagal (gagal-tertutup)")
+        return None

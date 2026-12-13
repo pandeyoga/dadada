@@ -224,6 +224,11 @@ async def lifespan(app: FastAPI):
             await _bk.prune_snapshots(org_id)
     except Exception:  # noqa: BLE001 — pembersihan snapshot tak boleh menggagalkan startup
         logger.exception("Pembersihan snapshot lama gagal; startup dilanjutkan.")
+    try:  # estate (perubahan #1): skema + kesiapan; kegagalan tak boleh menggagalkan startup legacy
+        from estate import public_api as estate_public_api
+        await estate_public_api.startup()
+    except Exception:  # noqa: BLE001
+        logger.exception("estate: startup gagal — legacy tetap berjalan")
     # Fase 26: pastikan CoA setiap org lengkap (mis. akun baru 2-1450 Titipan Pelanggan).
     orgs = await db.orgs.distinct("id") or [ORG_ID]
     for org_id in orgs:
@@ -421,7 +426,12 @@ async def lifespan(app: FastAPI):
     for _ in range(20):
         if not await dispatch_pending():
             break
-    start_scheduler()
+    sched = start_scheduler()
+    try:
+        from estate import public_api as estate_public_api
+        estate_public_api.register_jobs(sched)
+    except Exception:  # noqa: BLE001
+        logger.exception("estate: register_jobs gagal — legacy tetap berjalan")
     yield
     stop_scheduler()
     client.close()
@@ -599,6 +609,11 @@ api.include_router(site_plan_studio_router)
 api.include_router(data_mgmt_router)
 api.include_router(data_mgmt_full_router)
 app.include_router(api)
+try:  # estate (perubahan #1): rute /api/estate/*; kegagalan tak boleh menjatuhkan legacy
+    from estate import public_api as estate_public_api
+    estate_public_api.register(app)
+except Exception:  # noqa: BLE001
+    logger.exception("estate: register gagal — legacy tetap berjalan")
 
 app.add_middleware(
     CORSMiddleware,

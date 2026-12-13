@@ -1,0 +1,3 @@
+"""Daftar modul spec estate (R10). Hanya literal: dibaca AST oleh gerbang, tanpa impor apa pun."""
+
+SPEC_MODULES: tuple[str, ...] = ()

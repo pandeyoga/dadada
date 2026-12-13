@@ -36,9 +36,11 @@ for _k in (
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import httpx  # noqa: E402
 import pymongo  # noqa: E402
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
+from estate import jobs, public_api  # noqa: E402,F401 - memuat spec estate ke registry di semua tes
 
 
 def pytest_sessionstart(session):
@@ -63,9 +65,12 @@ async def _pd_session():
 
     await tx.detect()
     yield
-    from db import client as mongo
-
-    await mongo.drop_database(DB_NAME)
+    # Klien `db` bisa sudah ditutup lifespan legacy (client.close()); jatuhkan DB lewat klien sinkron baru.
+    c = pymongo.MongoClient(os.environ["MONGO_URL"], serverSelectionTimeoutMS=3000)
+    try:
+        c.drop_database(DB_NAME)
+    finally:
+        c.close()
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -118,3 +123,47 @@ async def probe_repo(probe, ctx_a):
     from platform_data import repo
 
     return repo.scoped(probe, replace(ctx_a, estate_id="e1"))
+
+
+@pytest_asyncio.fixture(scope="session")
+async def app(_pd_session):
+    """Aplikasi in-process, lifespan penuh; job estate dan waker dimatikan (tes memanggil job langsung)."""
+    import engine
+    import server
+    from platform_data import outbox
+
+    async with server.app.router.lifespan_context(server.app):
+        for j in jobs.JOB_IDS:
+            engine._scheduler.pause_job(j)
+        outbox.set_waker(None)
+        yield server.app
+    try:
+        if engine._scheduler:
+            engine._scheduler.shutdown(wait=False)
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
+@pytest_asyncio.fixture(scope="session")
+async def client(app):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+@pytest_asyncio.fixture(scope="session")
+async def login(client):
+    import seed
+
+    async def _login(email: str, password: str | None = None) -> str:
+        if password is None:
+            password = (
+                os.environ["SUPERADMIN_PASSWORD"]
+                if email.lower() == seed.SUPERADMIN_EMAIL
+                else os.environ["DEMO_USER_PASSWORD"]
+            )
+        r = await client.post("/api/auth/login", json={"email": email, "password": password})
+        assert r.status_code == 200, r.text
+        return r.json()["access_token"]
+
+    return _login
