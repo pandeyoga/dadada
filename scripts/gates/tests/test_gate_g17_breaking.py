@@ -219,3 +219,11 @@ def test_g17_write_log_appends_missing_lines(tmp_path, capsys):
     assert g17.check(repo, base, None)[0] == 0
     assert g17.main([*argv, "--write-log", "lagi"]) == 0  # tidak ada yang hilang: tidak menulis ulang
     assert (repo / g17.openapi_diff.BREAKING_LOG).read_text(encoding="utf-8") == text
+
+
+def test_g17_log_line_date_must_be_real_and_reason_meaningful():
+    ok = g17.openapi_diff.log_entries("2026-12-13", "pindah ke /v2", [REMOVED])
+    assert g17.openapi_diff.unlogged([REMOVED], ok) == []
+    for bad in (f"- 9999-99-99 · v2 · {REMOVED}", f"- 2026-02-30 · v2 · {REMOVED}",
+                f"- 2026-12-13 · · · {REMOVED}", f"- 2026-12-13 · -- · {REMOVED}"):
+        assert g17.openapi_diff.unlogged([REMOVED], [bad]) == [REMOVED], bad

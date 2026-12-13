@@ -29,8 +29,10 @@ def test_ci_jobs_and_replica_set():
     g17 = next(s for s in contract if "g17_openapi_breaking.py" in s.get("run", ""))
     assert "pull_request.base.sha" in g17["env"]["BASE_SHA"] and "event.before" in g17["env"]["BASE_SHA"]
     assert "--fallback" in g17["run"]
-    assert "default_branch" in g17["env"]["BASE_SHA"]  # push cabang fitur: dibanding cabang bawaan
-    assert "default_branch" in str(ci["concurrency"]["cancel-in-progress"])  # cabang bawaan tak dibatalkan
+    base_sha = g17["env"]["BASE_SHA"]  # push cabang fitur: kosong, jadi dibanding cabang bawaan
+    assert "github.ref_name == github.event.repository.default_branch && github.event.before" in base_sha
+    group = ci["concurrency"]["group"]  # tiap run cabang bawaan punya grup sendiri: tak dibatalkan/diganti
+    assert "default_branch" in group and "github.run_id" in group
 
 
 def test_precommit_and_codeowners():

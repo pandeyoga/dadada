@@ -6,9 +6,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Push ke cabang bawaan tidak dibatalkan: G17 membandingkan before..HEAD di setiap push.
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  # Tiap push ke cabang bawaan punya grup sendiri (run_id), jadi tidak pernah dibatalkan atau diganti
+  # run berikutnya: G17 membandingkan before..HEAD di setiap push. Cabang lain: run lama dibatalkan.
+  group: >-
+    ci-${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   static:

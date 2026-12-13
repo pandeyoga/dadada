@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Iterable
+from datetime import date
 from typing import Any
 
 _METHODS = ("get", "put", "post", "delete", "patch", "options", "head")
@@ -295,7 +296,19 @@ Format: `- <tanggal UTC> · <alasan> · <perubahan>`.
 
 """
 _NOT_A_REASON = {"", "0", "false", "no", "tidak", "off"}
-_LOG_DATE_REASON = re.compile(r"- \d{4}-\d{2}-\d{2} · \S.*? · ")  # awal baris log sebelum <perubahan>
+_LOG_DATE_REASON = re.compile(r"- (\d{4}-\d{2}-\d{2}) · (\S.*?) · ")  # awal baris log sebelum <perubahan>
+
+
+def _log_prefix_ok(line: str, end: int) -> bool:
+    """`- <tanggal sah> · <alasan berisi huruf/angka> · ` tepat sampai `end`."""
+    m = _LOG_DATE_REASON.fullmatch(line, 0, end)
+    if not m or not any(ch.isalnum() for ch in m.group(2)):
+        return False
+    try:
+        date.fromisoformat(m.group(1))
+    except ValueError:
+        return False
+    return True
 
 
 def allow_reason(value: str | None) -> str | None:
@@ -328,6 +341,6 @@ def unlogged(changes: Iterable[str], added_lines: Iterable[str]) -> list[str]:
 
     def logged(c: str) -> bool:
         tail = f" · {c}"
-        return any(ln.endswith(tail) and _LOG_DATE_REASON.fullmatch(ln, 0, len(ln) - len(c)) for ln in lines)
+        return any(ln.endswith(tail) and _log_prefix_ok(ln, len(ln) - len(c)) for ln in lines)
 
     return [c for c in changes if not logged(c)]
