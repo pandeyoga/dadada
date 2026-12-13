@@ -104,6 +104,26 @@ async def test_restore_replace_refuses_to_drop_referenced(world):
     assert await db.projects.count_documents({"id": world.a.project_id}) == 1
 
 
+async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(world, refs):  # probe P7
+    """Duplikat `nik` (id lain) di depan pelanggan yang dirujuk: insert_many(ordered=False) menyimpan yang
+    pertama dan menolak yang dirujuk (uq_customers_nik), jadi id-nya tidak boleh dihitung selamat."""
+    cid = refs.ids.customer
+    payload = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
+    custs = payload["data"]["customers"]
+    i = next(n for n, c in enumerate(custs) if c["id"] == cid)
+    dup_id = f"dup-{secrets.token_hex(6)}"
+    custs.insert(i, {**custs[i], "id": dup_id, "name": "Duplikat NIK"})
+    try:
+        with pytest.raises(estate_refs.EstateReferenced) as exc:
+            await data_mgmt_backup.restore(
+                payload, world.a.org_id, "uji", "replace", await owner_user(world.a)
+            )
+        assert exc.value.refs == {"customer": [cid]}
+        assert await db.customers.count_documents({"id": cid}) == 1
+    finally:
+        await db.customers.delete_many({"id": dup_id})
+
+
 async def test_full_import_replace_refuses_to_drop_referenced(client, world):  # pola test_data_tenant.py:211
     h = auth(world.a.owner_token)
     r = await client.get("/api/data-mgmt/full/export.xlsx?collections=projects", headers=h)

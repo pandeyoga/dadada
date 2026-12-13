@@ -159,9 +159,14 @@ async def delete_snapshot(org: str, sid: str) -> dict:
 
 
 # ------------------------------------------------------------------ restore
-async def _unique_indexes(coll: str) -> list:
+async def _unique_specs(coll: str) -> list:
+    """Spesifikasi lengkap indeks unik koleksi (index_information; `_id_` tidak bertanda unique)."""
     info = await db[coll].index_information()
-    return [[k for k, _ in ix["key"]] for ix in info.values() if ix.get("unique")]
+    return [ix for ix in info.values() if ix.get("unique")]
+
+
+async def _unique_indexes(coll: str) -> list:
+    return [[k for k, _ in ix["key"]] for ix in await _unique_specs(coll)]
 
 
 def _merge_key(coll: str, d: dict, org: str, uniques: list):
@@ -234,13 +239,112 @@ async def _prescan_replace(payload: dict, org: str) -> None:
                 raise ValueError("Arsip memuat data organisasi lain; restore dibatalkan.")
 
 
+_MISSING, _OPAQUE, _SKIP = object(), object(), object()
+_TYPES = {"string": str, "bool": bool, "object": dict, "array": list}
+
+
+def _get(d: dict, path: str):
+    cur = d
+    for part in path.split("."):
+        if not isinstance(cur, dict):
+            return _OPAQUE  # menembus array/skalar: tidak dimodelkan
+        if part not in cur:
+            return _MISSING
+        cur = cur[part]
+    return cur
+
+
+def _partial_match(d: dict, expr) -> bool | None:
+    """partialFilterExpression -> masuk indeks atau tidak; None bila bentuknya tak dimodelkan."""
+    for field, cond in expr.items():
+        if field == "$and" and isinstance(cond, list):
+            parts = [_partial_match(d, c) if isinstance(c, dict) else None for c in cond]
+            if None in parts:
+                return None
+            if not all(parts):
+                return False
+            continue
+        v = _get(d, field)
+        if field.startswith("$") or v is _OPAQUE or not isinstance(cond, dict):
+            return None
+        for op, arg in cond.items():
+            if op == "$exists":
+                ok = (v is not _MISSING) == bool(arg)
+            elif op == "$type" and arg in _TYPES:
+                ok = isinstance(v, _TYPES[arg])
+            else:
+                return None
+            if not ok:
+                return False
+    return True
+
+
+def _index_key(d: dict, fields: list):
+    """Kunci seperti di indeks Mongo (hilang = null, 1 == 1.0); None bila nilainya tak dimodelkan."""
+    out = []
+    for f in fields:
+        v = _get(d, f)
+        if v is _MISSING or v is None:
+            out.append(("null", None))
+        elif isinstance(v, bool):
+            out.append(("bool", v))
+        elif isinstance(v, (int, float)):
+            out.append(("num", v))
+        elif isinstance(v, str):
+            out.append(("str", v))
+        else:
+            return None  # array (multikey), dokumen, tanggal, dll.
+    return tuple(out)
+
+
+async def _replace_survivors(coll: str, docs: list, org: str):
+    """Id arsip yang benar-benar tersimpan oleh `insert_many(ordered=False)` mode replace (setelah
+    data org dihapus): urut arsip, yang pertama menang di setiap indeks unik; dokumen yang kuncinya
+    sudah terpakai ditolak dan tidak menyita kuncinya. None bila ada indeks yang tak bisa dimodelkan
+    (tidak berawalan org_id, collation, jenis kunci/partial/nilai di luar dukungan)."""
+    specs = await _unique_specs(coll)
+    for ix in specs:
+        if ix["key"][0][0] != "org_id" or "collation" in ix or any(t not in (1, -1) for _, t in ix["key"]):
+            return None
+    taken = [set() for _ in specs]
+    keep = set()
+    for d in docs:
+        if not isinstance(d, dict):
+            continue
+        d = {**{k: v for k, v in d.items() if k != "_id"}, "org_id": org}  # seperti _screen
+        keys = []
+        for ix in specs:
+            fields = [k for k, _ in ix["key"]]
+            partial = ix.get("partialFilterExpression")
+            indexed = True if partial is None else _partial_match(d, partial)
+            if indexed is None:
+                return None
+            if indexed and ix.get("sparse") and all(_get(d, f) is _MISSING for f in fields):
+                indexed = False
+            key = _index_key(d, fields) if indexed else _SKIP
+            if key is None:
+                return None
+            keys.append(key)
+        if any(k is not _SKIP and k in t for k, t in zip(keys, taken)):
+            continue  # ditolak indeks unik: tidak tersimpan
+        for k, t in zip(keys, taken):
+            if k is not _SKIP:
+                t.add(k)
+        if d.get("id"):
+            keep.add(d["id"])
+    return keep
+
+
 async def _check_replace_refs(payload: dict, org: str) -> None:
     """Replace mengosongkan koleksi arsip milik org: tolak utuh (EstateReferenced) bila data yang
-    dirujuk estate tidak ada lagi di arsip."""
+    dirujuk estate tidak akan tersimpan lagi (tak ada di arsip, atau kalah indeks unik oleh dokumen
+    arsip sebelumnya). Indeks yang tak bisa dimodelkan: anggap tak ada yang selamat (gagal-tertutup)."""
     for coll, docs in payload["data"].items():
         if coll in estate_refs.REF_COLLECTIONS and isinstance(docs, list):
-            keep = {d.get("id") for d in docs if isinstance(d, dict)}
-            await estate_refs.check_wipe(org, coll, keep_ids=keep)
+            keep = await _replace_survivors(coll, docs, org)
+            if keep is None:
+                logger.warning("restore: indeks unik %s tak bisa dimodelkan; anggap tak ada yang selamat", coll)
+            await estate_refs.check_wipe(org, coll, keep_ids=keep or ())
 
 
 def _foreign_archive_error(payload: dict, org: str) -> None:
