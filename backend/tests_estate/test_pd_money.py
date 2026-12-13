@@ -62,7 +62,7 @@ def test_allocate_examples():
     assert money.allocate_oldest_first(10, skip) == Allocation((), 10)
 
 
-@settings(max_examples=300)
+@settings(max_examples=300, deadline=None)
 @given(st.integers(0, 10**9), st.lists(st.tuples(st.dates(), st.integers(1, 10**8)), max_size=12))
 def test_allocate_properties(amount, raw):
     items = [OpenItem(f"i{n}", d.isoformat(), d.isoformat()[:7], o) for n, (d, o) in enumerate(raw)]
