@@ -2,13 +2,16 @@
 
 import ast
 import json
+import logging
+import secrets
 from pathlib import Path
 
 from estate import api as estate_api
 from estate import jobs, public_api
 from estate.api import errors as errors_api
 from fastapi import FastAPI
-from platform_data import errors, indexes, readiness, registry
+from platform_data import errors, flags, indexes, invariants, outbox, readiness, registry, tx
+from platform_data.schema import ActorRef
 
 BACKEND = Path(__file__).resolve().parent.parent
 
@@ -96,3 +99,106 @@ def test_server_hooks_are_guarded():
 async def test_jobs_noop_when_disabled(app):
     await jobs.outbox_dispatch_job()
     await jobs.outbox_alerts_job()
+
+
+async def _enable(org: str) -> None:
+    actor = ActorRef(type="staff", id="u-job")
+    await tx.run_in_transaction(lambda s: flags.enable(org, actor, session=s))
+
+
+def _record(monkeypatch):
+    calls: dict[str, list] = {"dispatch": [], "run": []}
+
+    async def dispatch_once(**kw):
+        calls["dispatch"].append(kw)
+        return 0
+
+    async def run(org_id, codes=None):
+        calls["run"].append((org_id, codes))
+        return {}
+
+    monkeypatch.setattr(outbox, "dispatch_once", dispatch_once)
+    monkeypatch.setattr(invariants, "run", run)
+    return calls
+
+
+async def test_jobs_skip_when_tx_unavailable(app, monkeypatch):
+    org = f"org-job-{secrets.token_hex(4)}"
+    await _enable(org)
+    calls = _record(monkeypatch)
+    monkeypatch.setattr(tx, "available", lambda: False)
+    await jobs.outbox_dispatch_job()
+    await jobs.outbox_alerts_job()
+    await jobs.invariants_nightly_job()
+    assert calls == {"dispatch": [], "run": []}
+
+
+async def test_jobs_skip_when_no_org_enabled(app, monkeypatch):
+    async def none():
+        return []
+
+    calls = _record(monkeypatch)
+    monkeypatch.setattr(flags, "enabled_orgs", none)
+    await jobs.outbox_dispatch_job()
+    await jobs.outbox_alerts_job()
+    await jobs.invariants_nightly_job()
+    assert calls == {"dispatch": [], "run": []}
+
+
+async def test_jobs_use_enabled_orgs(app, monkeypatch):
+    org = f"org-job-{secrets.token_hex(4)}"
+    await _enable(org)
+    calls = _record(monkeypatch)
+
+    async def stats(org_id=None):
+        return {"oldest_pending_age_seconds": None}
+
+    monkeypatch.setattr(outbox, "stats", stats)
+    await jobs.outbox_dispatch_job()
+    assert len(calls["dispatch"]) == 1 and org in calls["dispatch"][0]["org_ids"]
+    await jobs.outbox_alerts_job()
+    assert (org, ["PD-01"]) in calls["run"]
+    await jobs.invariants_nightly_job()
+    assert (org, None) in calls["run"]
+
+
+async def test_alert_lag_threshold(app, monkeypatch, caplog):
+    org = f"org-job-{secrets.token_hex(4)}"
+    await _enable(org)
+    _record(monkeypatch)
+    for age, expect in ((61.0, True), (59.0, False), (-5.0, False)):
+
+        async def stats(org_id=None, age=age):
+            return {"oldest_pending_age_seconds": age}
+
+        monkeypatch.setattr(outbox, "stats", stats)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="estate.jobs"):
+            await jobs.outbox_alerts_job()
+        mine = [r for r in caplog.records if r.name == "estate.jobs" and org in r.getMessage()]
+        assert bool(mine) is expect, age
+
+
+class _Boom(errors.PDError):
+    status, code, message = 500, "boom", "Terjadi kesalahan internal."
+
+
+def test_5xx_hides_detail_and_is_logged(caplog):
+    err = _Boom("org_id kosong")
+    body = json.loads(errors_api.problem_response(err).body)
+    assert body["detail"] == _Boom.message and "kosong" not in json.dumps(body)
+    import asyncio
+
+    with caplog.at_level(logging.ERROR, logger="estate.api.errors"):
+        asyncio.run(errors_api._handle(None, err))
+    assert any(r.exc_info and r.exc_info[1] is err for r in caplog.records)
+
+
+def test_owned_collections_failure_is_logged(monkeypatch, caplog):
+    def boom():
+        raise RuntimeError("rusak")
+
+    monkeypatch.setattr(registry, "load_all", boom)
+    with caplog.at_level(logging.ERROR, logger="estate.public_api"):
+        assert public_api.owned_collections() == frozenset()
+    assert any("owned_collections" in r.getMessage() for r in caplog.records)

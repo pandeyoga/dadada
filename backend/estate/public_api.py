@@ -83,6 +83,7 @@ def owned_collections() -> frozenset[str]:
     try:
         return frozenset(s.name for s in registry.load_all())
     except Exception:  # noqa: BLE001
+        log.exception("estate: owned_collections gagal")
         return frozenset()
 
 
