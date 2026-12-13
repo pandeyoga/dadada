@@ -1,0 +1,6 @@
+/quality/                      @pandeyoga
+/docs/adr/                     @pandeyoga
+/backend/platform_data/        @pandeyoga
+/backend/estate/**/models.py   @pandeyoga
+/backend/estate/adapters/      @pandeyoga
+/backend/estate/public_api.py  @pandeyoga

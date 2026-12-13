@@ -1,0 +1,29 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: ruff check --force-exclude
+        language: system
+        types: [python]
+        files: ^(backend/(platform_data|estate|tests_estate|tests_estate_standalone)/|scripts/(gates|dev)/)
+      - id: gates-fast
+        name: gates-fast
+        entry: python3 scripts/gates/run.py --only G1,G2,G3,G4,G5,G6,G7,G8,G11,G19 --files
+        language: system
+        types_or: [python, yaml]
+      - id: gitleaks-staged
+        name: gitleaks-staged
+        entry: bash scripts/gates/gitleaks_staged.sh
+        language: system
+        pass_filenames: false
+      - id: file-size
+        name: file-size
+        entry: python3 scripts/validate_compliance.py
+        language: system
+        pass_filenames: false
+      - id: eslint-live
+        name: eslint-live
+        entry: frontend/node_modules/.bin/eslint --config frontend/eslint.config.js --no-error-on-unmatched-pattern
+        language: system
+        files: ^frontend/src/prototype/services/live/
