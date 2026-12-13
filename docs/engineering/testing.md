@@ -51,7 +51,7 @@ Replica set dev: `scripts/dev/mongo_rs_init.py --host HOST:PORT [--timeout 60]` 
 | Berkas | Uji | Perbarui |
 |---|---|---|
 | `quality/schema-snapshot.json` | `tests_estate/test_g16_schema_snapshot.py` (G16) | `UPDATE_SNAPSHOTS=1` |
-| `quality/openapi-estate.json` | `tests_estate/test_g17_openapi_snapshot.py` (G17) | `UPDATE_SNAPSHOTS=1`; perubahan yang memutus kompatibilitas juga butuh `OPENAPI_ALLOW_BREAKING=<alasan>` |
+| `quality/openapi-estate.json` | `tests_estate/test_g17_openapi_snapshot.py` (G17) | `UPDATE_SNAPSHOTS=1`; perubahan yang memutus kompatibilitas juga butuh `OPENAPI_ALLOW_BREAKING=<alasan>`, yang menambah baris di `quality/openapi-breaking-log.md` |
 
 Setiap perbedaan membuat uji gagal. Snapshot baru wajib di-commit dan diulas penjaga data.
 
@@ -85,7 +85,7 @@ Uji gerbang wajib membuktikan gerbang **gagal** pada masukan buruk, bukan hanya 
 | `legacy-standalone` | Service mongo:7 tanpa replica set: `tests_estate_standalone`, `tests_ai` |
 | `frontend` | `yarn install --ignore-engines`, `yarn lint:live` (G7, G15), jest, build |
 | `security` | G12 (`g12_secret_scan.sh`, gitleaks v8.21.2 dengan sha256), G13 (`g13_dependency_audit.py`) |
-| `contract` | G17: `test_g17_openapi_snapshot.py` dan `test_pd_openapi_diff.py` di replica set |
+| `contract` | G17: `scripts/gates/g17_openapi_breaking.py` (snapshot di merge-base vs HEAD; perubahan yang memutus wajib punya baris log baru), lalu `test_g17_openapi_snapshot.py` dan `test_pd_openapi_diff.py` di replica set |
 
 Deviasi dari spec §10.6:
 - G9, G10, G16, G20 berjalan di job `backend-tests` sebagai bagian dari `tests_estate`.

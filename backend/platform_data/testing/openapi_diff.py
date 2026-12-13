@@ -277,3 +277,49 @@ def breaking_changes(old: dict, new: dict) -> list[str]:
                     else:
                         _cmp(f"{where} {code}", o2, n2, out, request=False)
     return out
+
+
+# ---- Log perubahan yang memutus (G17 di CI) ----
+
+BREAKING_LOG = "quality/openapi-breaking-log.md"
+_LOG_HEADER = """# Log perubahan OpenAPI estate yang memutus kompatibilitas
+
+Ditulis oleh `backend/tests_estate/test_g17_openapi_snapshot.py` saat `UPDATE_SNAPSHOTS=1` dan
+`OPENAPI_ALLOW_BREAKING=<alasan>`. Job CI `contract` (`scripts/gates/g17_openapi_breaking.py`) menolak
+perubahan yang memutus bila barisnya tidak ditambahkan di perubahan yang sama. Penjaga data menyetujui
+lewat CODEOWNERS (`/quality/`). Jangan mengedit atau menghapus baris lama.
+
+Format: `- <tanggal UTC> · <alasan> · <perubahan>`.
+
+"""
+_NOT_A_REASON = {"", "0", "false", "no", "tidak", "off"}
+
+
+def allow_reason(value: str | None) -> str | None:
+    """Alasan dari env `OPENAPI_ALLOW_BREAKING`, dirapikan jadi satu baris.
+
+    None bila kosong atau berarti 'tidak' (`0`, `false`, `no`, ...)."""
+    if value is None:
+        return None
+    reason = " ".join(value.split())
+    return None if reason.lower() in _NOT_A_REASON else reason
+
+
+def log_entries(day: str, reason: str, changes: Iterable[str]) -> list[str]:
+    return [f"- {day} · {reason} · {c}" for c in changes]
+
+
+def append_log(path: Any, day: str, reason: str, changes: Iterable[str]) -> None:
+    """Tambahkan baris log di `path` (objek Path); buat berkas berikut kepalanya bila belum ada."""
+    text = path.read_text(encoding="utf-8") if path.exists() else _LOG_HEADER
+    if not text.endswith("\n"):
+        text += "\n"
+    path.write_text(text + "".join(ln + "\n" for ln in log_entries(day, reason, changes)), encoding="utf-8")
+
+
+def unlogged(changes: Iterable[str], added_lines: Iterable[str]) -> list[str]:
+    """Perubahan yang tidak punya baris log di antara `added_lines`.
+
+    `added_lines` = baris yang ditambahkan di perubahan ini, bukan seluruh log."""
+    lines = [ln.rstrip() for ln in added_lines]
+    return [c for c in changes if not any(ln.startswith("- ") and ln.endswith(f" · {c}") for ln in lines)]

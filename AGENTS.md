@@ -20,7 +20,7 @@ Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya meng
 | `frontend/src/prototype/` | Prototipe aplikasi penghuni. Sekarang semuanya demo; klien live (`services/live/`) menyusul di F2 | Demo, karantina G15 |
 | `scripts/gates/` | Gerbang statis (`run.py`, `run.sh`, `gNN_*.py`), G12 (`g12_secret_scan.sh`), G13 (`g13_dependency_audit.py`), tes gerbang (`tests/`) | Alat |
 | `scripts/dev/` | `mongo_rs_init.py` (inisiasi replica set), `install_backend_deps.sh` | Alat |
-| `quality/` | `ratchet-baseline.json`, `ratchet-log.md`, `schema-snapshot.json` (G16), `openapi-estate.json` (G17), `audit-exceptions.json` (G13) | Dijaga penjaga data |
+| `quality/` | `ratchet-baseline.json`, `ratchet-log.md`, `schema-snapshot.json` (G16), `openapi-estate.json` dan `openapi-breaking-log.md` (G17), `audit-exceptions.json` (G13) | Dijaga penjaga data |
 | `deploy/` | Skrip deploy multi-instance (`lib.sh`, `add_instance.sh`, `update.sh`, `backup.sh`), override replica set `compose.instance.rs.yml` | Ops |
 | `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `.github/CODEOWNERS`, `ruff.toml`, `.gitleaks.toml`, `.gitleaksignore`, `frontend/eslint.config.js` | CI dan higiene | Alat |
 
@@ -78,6 +78,8 @@ Urutannya wajib. Rincian ada di `docs/engineering/data-layer.md`.
      tests_estate/test_g16_schema_snapshot.py tests_estate/test_g17_openapi_snapshot.py -q
    ```
    Perubahan yang memutus kompatibilitas pada path `/vN` tetap gagal, kecuali `OPENAPI_ALLOW_BREAKING=<alasan>`. Pakai ini hanya bersama versi path baru.
+   Dengan alasan itu, tes menambah baris di `quality/openapi-breaking-log.md`. Commit baris itu bersama snapshot.
+   Job CI `contract` menjalankan `scripts/gates/g17_openapi_breaking.py`. Skrip itu membandingkan snapshot di merge-base dengan HEAD dan gagal bila ada perubahan yang memutus tanpa baris log baru.
 8. **Persetujuan penjaga data** (bagian 6).
 
 ## 4. Menjalankan gerbang dan tes
@@ -98,7 +100,7 @@ ruff check                                            # lint kode baru (cakupan 
 - G12: `bash scripts/gates/g12_secret_scan.sh` (butuh gitleaks v8.21.2; exit 2 bila tidak terpasang).
 - G13: `python3 scripts/gates/g13_dependency_audit.py --python backend/requirements.txt --frontend frontend`. Butuh jaringan. Exit 2 berarti audit tidak tersedia, bukan bersih.
 - G15 (eslint): `cd frontend && yarn lint:live`.
-- G9, G10, G16, G17, G20 berupa pytest di `backend/tests_estate/`.
+- G9, G10, G16, G17, G20 berupa pytest di `backend/tests_estate/`. Aturan breaking G17 terhadap basis: `python3 scripts/gates/g17_openapi_breaking.py --base <sha> [--fallback origin/main]`.
 
 MongoDB replica set untuk dev (sekali per mesin; tanpa mongosh):
 

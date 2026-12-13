@@ -8,7 +8,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ## Sebelum F2
 
-- **Aturan breaking-change OpenAPI tidak jalan di CI.** `backend/tests_estate/test_g17_openapi_snapshot.py:17-27`, job `contract` di `.github/workflows/ci.yml:130`. `breaking_changes` hanya dipanggil saat `UPDATE_SNAPSHOTS=1` dijalankan lokal. CI hanya mencocokkan snapshot, jadi perubahan yang memutus klien lolos bila snapshot ikut diperbarui. Saran: job `contract` membandingkan snapshot di merge-base dengan HEAD lewat `openapi_diff.breaking_changes`; perubahan yang memutus wajib punya alasan di log yang di-commit.
 - **Rute tulis estate terbuka untuk CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), `backend/estate/api/deps.py`. POST lintas situs berbekal cookie saja diterima. Terbukti: `POST /api/manager/v1/instance/estate-disable` berbentuk form dengan `Origin` asing menjawab 200 dan flag berubah. Legacy juga tanpa pertahanan CSRF, jadi bukan regresi. Saran: periksa `Origin` terhadap daftar izin per instance, atau wajibkan header khusus, di dependensi estate sebelum rute tulis F2.
 - **Uji properti alokasi tidak menangkap alokasi kurang.** `backend/tests_estate/test_pd_money.py:65-74`. Uji hanya memeriksa jumlah baris + sisa = amount, dan oracle urutan memakai kunci yang sama dengan implementasi. Saran: tambah `jumlah baris == min(amount, total outstanding positif)` dan `sisa == 0` atau semua item terisi; strategi boleh memuat outstanding ≤ 0; tulis oracle urutan sendiri. Sebelum kode uang F2.
 - **`OpenItem` tidak divalidasi.** `backend/platform_data/money.py:38-42`. `outstanding` float menghasilkan alokasi float. Id ganda diterima. Saran: validasi `outstanding` int (bukan bool) dan id unik di `allocate_oldest_first`. Sebelum kode uang F2.
@@ -113,7 +112,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 - **Impor dinamis lolos G7 dan G15.** `scripts/gates/g07_no_insecure_random.py:13`, `scripts/gates/g15_prototype_quarantine.py:15`. `__import__`/`importlib`, `import()` dinamis, dan `export … from` tidak terdeteksi. Saran: tambah pola.
 - **G11 tidak menandai penerima yang tak terurai.** `scripts/gates/g11_time_money_hygiene.py:40`. `self.datetime.now()` lolos pemeriksaan kode baru. Komentar baris di `scripts/gates/tests/test_gate_g06.py` meleset satu. Saran: tandai `.now()` tanpa zona pada penerima apa pun bernama `datetime`; betulkan komentar.
 - **Docstring gerbang terpotong saat diformat.** `scripts/gates/run.py:1` (pemakaian tanpa `--write-baseline`), `scripts/gates/common.py` (contoh alias `getenv`). Saran: pulihkan.
-- **`OPENAPI_ALLOW_BREAKING="0"` dianggap izin.** `backend/tests_estate/test_g17_openapi_snapshot.py:19`. Saran: `== "1"`.
 - **ESLint karantina hanya `*.js`.** `frontend/eslint.config.js:5`. `.jsx`/`.ts`, `require()`, dan `import()` dinamis tidak dibatasi. Saran: perluas glob dan aturan.
 - **`mongo_rs_init` mengulang semua `OperationFailure`.** `scripts/dev/mongo_rs_init.py:25`. `NoReplicationEnabled`/`InvalidReplicaSetConfig` menghabiskan seluruh batas waktu. Saran: ulang hanya galat sementara.
 

@@ -24,6 +24,11 @@ def test_ci_jobs_and_replica_set():
         i_deps = next(i for i, r in enumerate(steps) if "install_backend_deps.sh" in r)
         assert i_deps < next(i for i, r in enumerate(steps) if "mongo_rs_init.py" in r)
     assert any("DISABLE_ESLINT_PLUGIN=true" in r and "yarn build" in r for r in runs)
+    contract = ci["jobs"]["contract"]["steps"]  # G17 breaking: riwayat penuh + basis PR/push
+    assert contract[0]["uses"].startswith("actions/checkout") and contract[0]["with"]["fetch-depth"] == 0
+    g17 = next(s for s in contract if "g17_openapi_breaking.py" in s.get("run", ""))
+    assert "pull_request.base.sha" in g17["env"]["BASE_SHA"] and "event.before" in g17["env"]["BASE_SHA"]
+    assert "--fallback" in g17["run"]
 
 
 def test_precommit_and_codeowners():

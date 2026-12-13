@@ -131,11 +131,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # G17 butuh riwayat untuk merge-base
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: deps
         run: bash scripts/dev/install_backend_deps.sh
+      - name: G17 aturan breaking terhadap basis
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          FALLBACK: origin/${{ github.event.repository.default_branch }}
+        run: python3 scripts/gates/g17_openapi_breaking.py --base "$BASE_SHA" --fallback "$FALLBACK"
       - name: mongo replica set
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all --setParameter enableTestCommands=1
