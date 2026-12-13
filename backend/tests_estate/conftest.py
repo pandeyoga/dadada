@@ -92,3 +92,12 @@ async def probe():
     with temp_spec(probe_spec(f"tst_probe_{secrets.token_hex(4)}", estate_scoped=True)) as spec:
         yield spec
         await collections.raw(spec).drop()
+
+
+@pytest_asyncio.fixture
+async def probe_repo(probe, ctx_a):
+    from dataclasses import replace
+
+    from platform_data import repo
+
+    return repo.scoped(probe, replace(ctx_a, estate_id="e1"))
