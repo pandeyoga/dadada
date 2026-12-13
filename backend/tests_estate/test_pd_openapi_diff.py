@@ -196,3 +196,98 @@ def test_pure_additions_stay_non_breaking():
         params=[{"name": "p", "in": "query", "required": False, "schema": {"type": "string"}}],
     )
     assert openapi_diff.breaking_changes(old, new) == []
+
+
+def _disc(*members, key="k"):
+    return {
+        "oneOf": list(members),
+        "discriminator": {"propertyName": key},
+    }
+
+
+def _variant(const, props):
+    d = _obj(props)
+    d["properties"]["k"] = {"type": "string", "const": const}
+    return d
+
+
+def test_discriminated_union_response_only_removed_property_reported():
+    old = _post(resp=_disc(_variant("a", ["a", "z"]), _variant("b", ["b"])))
+    new = _post(resp=_disc(_variant("a", ["a"]), _variant("b", ["b"])))
+    msgs = openapi_diff.breaking_changes(old, new)
+    assert len(msgs) == 1 and "z" in msgs[0], msgs
+    new2 = _post(resp=_disc(_variant("a", ["a", "z"]), _variant("b", [])))
+    msgs2 = openapi_diff.breaking_changes(old, new2)
+    assert len(msgs2) == 1 and "b" in msgs2[0], msgs2
+
+
+def test_discriminated_union_request_new_required_in_first_member():
+    old = _post(body=_disc(_variant("a", ["a"]), _variant("b", ["b"])))
+    first = _variant("a", ["a", "n"])
+    first["required"] = ["n"]
+    new = _post(body=_disc(first, _variant("b", ["b"])))
+    assert any("n" in m and "wajib" in m for m in openapi_diff.breaking_changes(old, new))
+
+
+def test_union_members_matched_by_ref_name_without_discriminator():
+    def doc(a_props):
+        return {
+            "paths": _post(
+                resp={"anyOf": [{"$ref": "#/components/schemas/A"}, {"$ref": "#/components/schemas/B"}]}
+            )["paths"],
+            "components": {"schemas": {"A": _obj(a_props), "B": _obj(["q"])}},
+        }
+
+    msgs = openapi_diff.breaking_changes(doc(["a", "z"]), doc(["a"]))
+    assert len(msgs) == 1 and "z" in msgs[0], msgs
+
+
+def test_response_type_changes_via_union_are_flagged():
+    s, i, n, o = {"type": "string"}, {"type": "integer"}, {"type": "null"}, _obj(["a"])
+
+    def r(x):
+        return _post(resp=x)
+
+    def p(x):
+        return _post(resp={"type": "object", "properties": {"f": x}})
+
+    cases = [
+        (s, {"anyOf": [i, n]}),
+        ({"anyOf": [s, n]}, {"anyOf": [i, n]}),
+        (o, {"anyOf": [s]}),
+        ({"anyOf": [o, n]}, {"anyOf": [n]}),
+        ({"anyOf": [s, i]}, s),
+    ]
+    for a, b in cases:
+        assert openapi_diff.breaking_changes(r(a), r(b)), (a, b)
+        assert openapi_diff.breaking_changes(p(a), p(b)), ("prop", a, b)
+
+
+def test_request_removing_union_member_is_breaking_adding_is_not():
+    s, n = {"type": "string"}, {"type": "null"}
+    assert openapi_diff.breaking_changes(_post(body={"anyOf": [s, n]}), _post(body=s))
+    assert openapi_diff.breaking_changes(_post(body={"anyOf": [s, n]}), _post(body={"anyOf": [s]}))
+    assert (
+        openapi_diff.breaking_changes(_post(body=s), _post(body={"anyOf": [s, n, {"type": "integer"}]})) == []
+    )
+
+
+def test_recursive_ref_cycle_terminates():
+    def doc(extra):
+        node = {"type": "object", "properties": {"child": {"$ref": "#/components/schemas/N"}, **extra}}
+        return {
+            "paths": _post(resp={"$ref": "#/components/schemas/N"})["paths"],
+            "components": {"schemas": {"N": node}},
+        }
+
+    assert openapi_diff.breaking_changes(doc({}), doc({"v": {"type": "string"}})) == []
+    assert openapi_diff.breaking_changes(doc({"v": {"type": "string"}}), doc({}))
+
+
+def test_pure_additions_unions_stay_non_breaking_round2():
+    s, i, n = {"type": "string"}, {"type": "integer"}, {"type": "null"}
+    assert openapi_diff.breaking_changes(_post(resp={"anyOf": [s]}), _post(resp={"anyOf": [s, i]})) == []
+    assert openapi_diff.breaking_changes(_post(resp=s), _post(resp={"anyOf": [s, n]})) == []
+    assert openapi_diff.breaking_changes(_post(resp={"anyOf": [s, n]}), _post(resp=s)) == []
+    assert openapi_diff.breaking_changes(_post(body={"anyOf": [s]}), _post(body={"anyOf": [s, i]})) == []
+    assert openapi_diff.breaking_changes(_post(body=s), _post(body={"anyOf": [s, n]})) == []

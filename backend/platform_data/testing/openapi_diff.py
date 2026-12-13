@@ -50,8 +50,9 @@ def _resolve(doc: dict, sch: Any, seen: frozenset[str] = frozenset()) -> Any:
         if isinstance(ref, str):
             name = ref.rsplit("/", 1)[-1]
             if name in seen:
-                return {"$cycle": name}
-            return _resolve(doc, doc.get("components", {}).get("schemas", {}).get(name, {}), seen | {name})
+                return {"$cycle": name, "x-ref": name}
+            body = _resolve(doc, doc.get("components", {}).get("schemas", {}).get(name, {}), seen | {name})
+            return {**body, "x-ref": name} if isinstance(body, dict) else body
         return {k: _resolve(doc, v, seen) for k, v in sch.items()}
     if isinstance(sch, list):
         return [_resolve(doc, v, seen) for v in sch]
@@ -75,45 +76,115 @@ def _members(sch: dict) -> list[dict] | None:
     return None
 
 
-def _key(sch: dict) -> str:
-    return str(sch.get("type")) if "type" in sch else ("union" if _members(sch) is not None else "any")
+def _flat(sch: dict) -> list[dict]:
+    """Skema -> daftar anggota; skema non-gabungan menjadi [skema]; gabungan bersarang diratakan."""
+    mem = _members(sch)
+    if mem is None:
+        return [sch]
+    return [x for m in mem for x in _flat(m)]
+
+
+def _is_obj(m: dict) -> bool:
+    return m.get("type") == "object" or "properties" in m
+
+
+def _key(m: dict) -> str:
+    if _is_obj(m):
+        return "object"
+    if "type" in m:
+        return str(m["type"])
+    return "any"
+
+
+def _disc_value(m: dict, disc: dict | None) -> Any:
+    """Nilai diskriminator anggota: `const`/`enum` tunggal pada properti diskriminator, atau `mapping`."""
+    if not disc:
+        return None
+    prop = m.get("properties", {}).get(disc.get("propertyName", ""), {})
+    if "const" in prop:
+        return prop["const"]
+    if isinstance(prop.get("enum"), list) and len(prop["enum"]) == 1:
+        return prop["enum"][0]
+    for val, ref in (disc.get("mapping") or {}).items():
+        if isinstance(ref, str) and ref.rsplit("/", 1)[-1] == m.get("x-ref"):
+            return val
+    return None
+
+
+def _match(olds: list[dict], news: list[dict], odisc: dict | None, ndisc: dict | None) -> dict[int, int]:
+    """Pasangkan anggota lama -> baru. Objek: diskriminator, nama $ref, title, lalu overlap properti."""
+    pairs: dict[int, int] = {}
+    used: set[int] = set()
+    for i, o in enumerate(olds):
+        if not _is_obj(o):  # non-objek: cocokkan lewat nama tipe
+            for j, n in enumerate(news):
+                if j not in used and not _is_obj(n) and _key(o) == _key(n):
+                    pairs[i] = j
+                    used.add(j)
+                    break
+    oobj = [i for i, o in enumerate(olds) if _is_obj(o)]
+    nobj = [j for j, n in enumerate(news) if _is_obj(n)]
+    if len(oobj) == 1 and len(nobj) == 1:
+        return {**pairs, oobj[0]: nobj[0]}
+    for getter in (
+        lambda m, d: _disc_value(m, d),
+        lambda m, d: m.get("x-ref"),
+        lambda m, d: m.get("title"),
+    ):
+        for i in [i for i in oobj if i not in pairs]:
+            val = getter(olds[i], odisc)
+            if val is None:
+                continue
+            for j in nobj:
+                if j not in used and getter(news[j], ndisc) == val:
+                    pairs[i] = j
+                    used.add(j)
+                    break
+    rest_o = [i for i in oobj if i not in pairs]
+    rest_n = [j for j in nobj if j not in used]
+    cand = sorted(
+        (-len(set(olds[i].get("properties", {})) & set(news[j].get("properties", {}))), i, j)
+        for i in rest_o
+        for j in rest_n
+    )
+    for neg, i, j in cand:
+        if neg < 0 and i not in pairs and j not in used:
+            pairs[i] = j
+            used.add(j)
+    return pairs
 
 
 def _cmp(where: str, old: Any, new: Any, out: list[str], *, request: bool) -> None:
-    """Bandingkan skema terurai. Respons: properti tak boleh hilang. Request: field wajib baru memutus.
+    """Bandingkan skema terurai. Setiap anggota lama harus punya padanan baru, kalau tidak: tipe berubah.
 
-    Keduanya: tipe tak boleh berubah; turun ke properti (kedalaman bebas), `items`, dan anggota gabungan."""
+    Respons: anggota `null` lama diabaikan, properti tak boleh hilang. Request: field wajib baru memutus.
+    Pasangan cocok diperiksa rekursif (properti kedalaman bebas, `items`)."""
     if not isinstance(old, dict) or not isinstance(new, dict):
         return
-    om, nm = _members(old), _members(new)
-    if om is not None or nm is not None:
-        olds = om if om is not None else [old]
-        news = nm if nm is not None else [new]
-        nmap = {_key(m): m for m in news}
-        for o in olds:
-            n = nmap.get(_key(o))
-            if n is None:
-                if request:
-                    out.append(f"{where}: tipe berubah {_key(o)} -> {sorted(nmap)}")
+    olds, news = _flat(old), _flat(new)
+    pairs = _match(olds, news, old.get("discriminator"), new.get("discriminator"))
+    for i, o in enumerate(olds):
+        k = _key(o)
+        if k == "any":
+            continue
+        if i not in pairs:
+            if k == "null" and not request:
                 continue
-            _cmp(where, o, n, out, request=request)
-        return
-    ot, nt = _type_of(old), _type_of(new)
-    if ot is not None and ot != nt:
-        out.append(f"{where}: tipe berubah {ot} -> {nt}")
-        return
-    oprops, nprops = old.get("properties", {}), new.get("properties", {})
-    if request:
-        for name in new.get("required", []):
-            if name not in old.get("required", []) or name not in oprops:
-                out.append(f"{where}: field wajib baru: {name}")
-    for name, osub in oprops.items():
-        if name in nprops:
-            _cmp(f"{where}.{name}", osub, nprops[name], out, request=request)
-        elif not request:
-            out.append(f"{where}: properti respons dihapus: {name}")
-    if "items" in old and "items" in new:
-        _cmp(f"{where}[]", old["items"], new["items"], out, request=request)
+            out.append(f"{where}: tipe berubah {k} -> {sorted({_key(n) for n in news})}")
+            continue
+        n = news[pairs[i]]
+        oprops, nprops = o.get("properties", {}), n.get("properties", {})
+        if request:
+            for name in n.get("required", []):
+                if name not in o.get("required", []) or name not in oprops:
+                    out.append(f"{where}: field wajib baru: {name}")
+        for name, osub in oprops.items():
+            if name in nprops:
+                _cmp(f"{where}.{name}", osub, nprops[name], out, request=request)
+            elif not request:
+                out.append(f"{where}: properti respons dihapus: {name}")
+        if "items" in o and "items" in n:
+            _cmp(f"{where}[]", o["items"], n["items"], out, request=request)
 
 
 def _params(op: dict) -> dict[tuple[str, str], dict]:
