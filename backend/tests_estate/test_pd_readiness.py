@@ -68,3 +68,42 @@ async def test_check_failed_never_raises(schema, monkeypatch):
     monkeypatch.setattr(registry, "load_all", boom)
     r = await readiness.check(force=True)
     assert r.ready is False and "check_failed" in {p.code for p in r.problems}
+
+
+async def test_check_cache_force_and_invalidate(schema, monkeypatch):
+    calls = 0
+    real = indexes.verify
+
+    async def counting(*a, **k):
+        nonlocal calls
+        calls += 1
+        return await real(*a, **k)
+
+    monkeypatch.setattr(indexes, "verify", counting)
+    readiness.invalidate()
+    await readiness.check()
+    await readiness.check()
+    assert calls == 1  # panggilan kedua dari cache
+    await readiness.check(force=True)
+    assert calls == 2  # force menghitung ulang
+    readiness.invalidate()
+    await readiness.check()
+    assert calls == 3  # invalidate menghitung ulang
+
+
+async def test_read_gate_ignores_readiness_but_write_gate_does_not(schema):
+    from helpers import STAFF
+    from platform_data import tx as _tx
+
+    org = "org-r7-enabled"
+    await _tx.run_in_transaction(lambda s: flags.enable(org, STAFF, session=s))
+    try:
+        await collections.raw(specs.DQ_FINDINGS).drop_index("ix_dq_open")
+        readiness.invalidate()
+        assert (await readiness.check(force=True)).ready is False
+        await readiness.read_gate(org)  # tidak melempar walau merah
+        with pytest.raises(errors.EstateNotReady):
+            await readiness.write_gate(org)
+    finally:
+        await indexes.install_all()
+        readiness.invalidate()
