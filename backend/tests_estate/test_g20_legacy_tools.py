@@ -104,7 +104,12 @@ async def test_restore_replace_refuses_to_drop_referenced(world):
     assert await db.projects.count_documents({"id": world.a.project_id}) == 1
 
 
-async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(world, refs):  # probe P7
+@pytest.mark.parametrize(
+    "shadow",
+    [lambda nik: nik, lambda nik: [nik], lambda nik: [5, nik]],
+    ids=["same_string", "array", "mixed_array"],  # array: Mongo $type cocok ke elemen -> kunci multikey
+)
+async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(world, refs, shadow):  # P7
     """Duplikat `nik` (id lain) di depan pelanggan yang dirujuk: insert_many(ordered=False) menyimpan yang
     pertama dan menolak yang dirujuk (uq_customers_nik), jadi id-nya tidak boleh dihitung selamat."""
     cid = refs.ids.customer
@@ -112,7 +117,7 @@ async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(
     custs = payload["data"]["customers"]
     i = next(n for n, c in enumerate(custs) if c["id"] == cid)
     dup_id = f"dup-{secrets.token_hex(6)}"
-    custs.insert(i, {**custs[i], "id": dup_id, "name": "Duplikat NIK"})
+    custs.insert(i, {**custs[i], "id": dup_id, "nik": shadow(custs[i]["nik"]), "name": "Duplikat NIK"})
     try:
         with pytest.raises(estate_refs.EstateReferenced) as exc:
             await data_mgmt_backup.restore(
@@ -122,6 +127,35 @@ async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(
         assert await db.customers.count_documents({"id": cid}) == 1
     finally:
         await db.customers.delete_many({"id": dup_id})
+
+
+@pytest.mark.parametrize(
+    "partial, doc",
+    [
+        ({"nik": {"$type": ["string", "null"]}}, {"id": "x", "nik": "N1"}),  # bentuk list $type
+        ({"aktif": {"$exists": True}}, {"id": "x", "nik": ["N1"]}),  # kunci array di luar filter parsial
+    ],
+    ids=["list_form_type", "array_key_outside_partial"],
+)
+async def test_survivor_simulation_fails_closed_on_unmodelled_index(partial, doc):
+    name = f"tst_uidx_{secrets.token_hex(4)}"
+    await db[name].create_index([("org_id", 1), ("nik", 1)], unique=True, partialFilterExpression=partial)
+    try:
+        assert await data_mgmt_backup._replace_survivors(name, [doc], "org-uji") is None
+    finally:
+        await db[name].drop()
+
+
+def test_partial_match_unmodelled_forms():
+    pm = data_mgmt_backup._partial_match
+    is_str = {"nik": {"$type": "string"}}
+    assert pm({"nik": "N1"}, is_str) is True
+    assert pm({"nik": None}, is_str) is False and pm({}, is_str) is False
+    for v in (["N1"], [5, "N1"], [], {"a": "N1"}):
+        assert pm({"nik": v}, is_str) is None, v
+    assert pm({"nik": ["N1"]}, {"nik": {"$exists": True}}) is None
+    assert pm({"nik": "N1"}, {"nik": {"$type": ["string", "null"]}}) is None  # tidak melempar
+    assert pm({"nik": "N1"}, {"nik": {"$type": 2}}) is None
 
 
 async def test_full_import_replace_refuses_to_drop_referenced(client, world):  # pola test_data_tenant.py:211

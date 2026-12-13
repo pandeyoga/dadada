@@ -255,7 +255,9 @@ def _get(d: dict, path: str):
 
 
 def _partial_match(d: dict, expr) -> bool | None:
-    """partialFilterExpression -> masuk indeks atau tidak; None bila bentuknya tak dimodelkan."""
+    """partialFilterExpression -> masuk indeks atau tidak; None bila tak dimodelkan: nilai yang diperiksa
+    berupa array/dokumen (Mongo mencocokkan elemen array -> kunci multikey), atau bentuk operator/argumen
+    di luar dukungan (mis. `$type` berbentuk list atau kode angka)."""
     for field, cond in expr.items():
         if field == "$and" and isinstance(cond, list):
             parts = [_partial_match(d, c) if isinstance(c, dict) else None for c in cond]
@@ -264,13 +266,15 @@ def _partial_match(d: dict, expr) -> bool | None:
             if not all(parts):
                 return False
             continue
+        if field.startswith("$") or not isinstance(cond, dict):
+            return None
         v = _get(d, field)
-        if field.startswith("$") or v is _OPAQUE or not isinstance(cond, dict):
+        if v is _OPAQUE or isinstance(v, (list, dict)):
             return None
         for op, arg in cond.items():
-            if op == "$exists":
-                ok = (v is not _MISSING) == bool(arg)
-            elif op == "$type" and arg in _TYPES:
+            if op == "$exists" and isinstance(arg, bool):
+                ok = (v is not _MISSING) == arg
+            elif op == "$type" and isinstance(arg, str) and arg in _TYPES:
                 ok = isinstance(v, _TYPES[arg])
             else:
                 return None
@@ -288,12 +292,12 @@ def _index_key(d: dict, fields: list):
             out.append(("null", None))
         elif isinstance(v, bool):
             out.append(("bool", v))
-        elif isinstance(v, (int, float)):
+        elif isinstance(v, (int, float)) and v == v:  # NaN: Mongo menyamakan NaN, Python tidak
             out.append(("num", v))
         elif isinstance(v, str):
             out.append(("str", v))
         else:
-            return None  # array (multikey), dokumen, tanggal, dll.
+            return None  # array (multikey), dokumen, NaN, tanggal, dll.
     return tuple(out)
 
 
@@ -315,16 +319,14 @@ async def _replace_survivors(coll: str, docs: list, org: str):
         keys = []
         for ix in specs:
             fields = [k for k, _ in ix["key"]]
+            key = _index_key(d, fields)  # selalu dihitung: nilai non-skalar gagal-tertutup apa pun filternya
             partial = ix.get("partialFilterExpression")
             indexed = True if partial is None else _partial_match(d, partial)
-            if indexed is None:
+            if key is None or indexed is None:
                 return None
             if indexed and ix.get("sparse") and all(_get(d, f) is _MISSING for f in fields):
                 indexed = False
-            key = _index_key(d, fields) if indexed else _SKIP
-            if key is None:
-                return None
-            keys.append(key)
+            keys.append(key if indexed else _SKIP)
         if any(k is not _SKIP and k in t for k, t in zip(keys, taken)):
             continue  # ditolak indeks unik: tidak tersimpan
         for k, t in zip(keys, taken):
