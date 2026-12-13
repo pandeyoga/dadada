@@ -265,3 +265,21 @@ async def test_stats_scoped(schema):
     s = await outbox.stats("org-stats")
     assert s["pending"] == 1 and s["dead"] == 0 and s["oldest_pending_age_seconds"] >= 0
     assert (await outbox.stats("org-stats-none"))["oldest_pending_age_seconds"] is None
+
+
+async def test_handler_duplicate_key_is_failure_not_success(schema):
+    async def h(event, s):
+        await collections.raw(PROBE).update_one({"_id": "dk"}, {"$inc": {"n": 1}}, upsert=True, session=s)
+        await collections.raw(PROBE).insert_one({"_id": "dup"}, session=s)
+        await collections.raw(PROBE).insert_one({"_id": "dup"}, session=s)
+
+    outbox.handler("t.dupk", "hd")(h)
+    try:
+        await pub("d11", topic="t.dupk", org="org-dupk")
+        await outbox.dispatch_once(org_ids=["org-dupk"])
+        ev = await get("d11")
+        assert ev["status"] == "pending" and ev["last_error"]
+        assert await collections.raw(specs.EVENT_CONSUMPTIONS).count_documents({"event_id": ev["id"]}) == 0
+        assert await counter("dk") == 0
+    finally:
+        outbox.unregister_handler("t.dupk", "hd")

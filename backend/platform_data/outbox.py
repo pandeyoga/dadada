@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from motor.motor_asyncio import AsyncIOMotorClientSession
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
@@ -23,7 +24,7 @@ BASE_BACKOFF = 5
 MAX_BACKOFF = 3600
 MAX_ERROR_CHARS = 2000
 
-Handler = Callable[[dict, Any], Awaitable[None]]
+Handler = Callable[[dict, AsyncIOMotorClientSession], Awaitable[None]]
 
 _HANDLERS: dict[str, dict[str, Handler]] = {}
 _WAKER: Callable[[], None] | None = None
@@ -146,8 +147,9 @@ async def _settle(ev: dict, fields: dict[str, Any]) -> bool:
 
 
 async def _consume(event: dict, name: str, h: Handler) -> None:
+    key = {"org_id": event["org_id"], "event_id": event["id"], "handler": name}
+
     async def fn(s: Any) -> None:
-        key = {"org_id": event["org_id"], "event_id": event["id"], "handler": name}
         if await _consumptions().find_one(key, session=s) is not None:
             return
         await h(dict(event), s)
@@ -156,7 +158,10 @@ async def _consume(event: dict, name: str, h: Handler) -> None:
     try:
         await tx.run_in_transaction(fn)
     except DuplicateKeyError:
-        pass  # dispatcher lain sudah mengonsumsi: efek sudah tepat satu
+        # Hanya duplikat pada konsumsi yang sukses; duplikat dari handler sendiri adalah kegagalan.
+        if await _consumptions().find_one(key) is None:
+            raise
+        log.debug("konsumsi %s/%s sudah ada (dispatcher lain)", event["id"], name)
 
 
 async def _process(ev: dict) -> None:
