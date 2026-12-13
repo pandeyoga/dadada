@@ -76,8 +76,41 @@ def _members(sch: dict) -> list[dict] | None:
     return None
 
 
+_ANNOTATIONS = ("description", "default", "examples", "example", "title", "x-ref")
+
+
+def _norm(sch: dict) -> dict:
+    """Gabungkan `allOf` (anggota sudah terurai) menjadi satu skema: properti dan `required` digabung,
+    tipe dari anggota; anotasi saudara diabaikan (title tetap dipakai untuk pemasangan)."""
+    if not isinstance(sch, dict) or "allOf" not in sch:
+        return sch
+    parts = [_norm(m) for m in sch["allOf"] if isinstance(m, dict)]
+    rest = {k: v for k, v in sch.items() if k != "allOf"}
+    merged: dict[str, Any] = {}
+    props: dict[str, Any] = {}
+    required: list[str] = []
+    for m in [*parts, rest]:
+        for name, sub in m.get("properties", {}).items():
+            props[name] = {"allOf": [props[name], sub]} if name in props else sub
+        required += [r for r in m.get("required", []) if r not in required]
+        for k, v in m.items():
+            if k not in ("properties", "required", *_ANNOTATIONS):
+                merged.setdefault(k, v)
+    if props:
+        merged["properties"] = props
+    if required:
+        merged["required"] = required
+    title = sch.get("title") or next((m["title"] for m in parts if m.get("title")), None)
+    if title:
+        merged["title"] = title
+    if len(parts) == 1 and not rest.get("properties") and parts[0].get("x-ref"):
+        merged["x-ref"] = parts[0]["x-ref"]
+    return merged
+
+
 def _flat(sch: dict) -> list[dict]:
     """Skema -> daftar anggota; skema non-gabungan menjadi [skema]; gabungan bersarang diratakan."""
+    sch = _norm(sch)
     mem = _members(sch)
     if mem is None:
         return [sch]
@@ -161,6 +194,7 @@ def _cmp(where: str, old: Any, new: Any, out: list[str], *, request: bool) -> No
     Pasangan cocok diperiksa rekursif (properti kedalaman bebas, `items`)."""
     if not isinstance(old, dict) or not isinstance(new, dict):
         return
+    old, new = _norm(old), _norm(new)
     olds, news = _flat(old), _flat(new)
     pairs = _match(olds, news, old.get("discriminator"), new.get("discriminator"))
     for i, o in enumerate(olds):

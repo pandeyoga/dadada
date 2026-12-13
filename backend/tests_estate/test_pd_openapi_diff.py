@@ -291,3 +291,60 @@ def test_pure_additions_unions_stay_non_breaking_round2():
     assert openapi_diff.breaking_changes(_post(resp={"anyOf": [s, n]}), _post(resp=s)) == []
     assert openapi_diff.breaking_changes(_post(body={"anyOf": [s]}), _post(body={"anyOf": [s, i]})) == []
     assert openapi_diff.breaking_changes(_post(body=s), _post(body={"anyOf": [s, n]})) == []
+
+
+def _ref(name):
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+def _doc(*, resp=None, body=None, schemas):
+    base = _post(body=body, resp=resp)
+    return {"paths": base["paths"], "components": {"schemas": schemas}}
+
+
+def test_allof_wrapper_vs_plain_ref_is_not_breaking():
+    m = _obj(["a"])
+    wrap = {"allOf": [_ref("M")], "description": "d", "title": "T"}
+    for place in ("root", "prop"):
+        for mode in ("resp", "body"):
+
+            def build(x, place=place, mode=mode):
+                sch = x if place == "root" else {"type": "object", "properties": {"f": x}}
+                return _doc(**{mode: sch}, schemas={"M": m})
+
+            assert openapi_diff.breaking_changes(build(_ref("M")), build(wrap)) == [], (place, mode)
+            assert openapi_diff.breaking_changes(build(wrap), build(_ref("M"))) == [], (place, mode)
+
+
+def test_allof_both_sides_response_removal_and_request_required():
+    old = _doc(resp={"allOf": [_ref("M")]}, schemas={"M": _obj(["a", "b"])})
+    new = _doc(resp={"allOf": [_ref("M")]}, schemas={"M": _obj(["a"])})
+    assert any("b" in m for m in openapi_diff.breaking_changes(old, new))
+    oldb = _doc(body={"allOf": [_ref("M")]}, schemas={"M": _obj(["a"])})
+    newb = _doc(body={"allOf": [_ref("M")]}, schemas={"M": _obj(["a", "n"], ["n"])})
+    assert any("n" in m and "wajib" in m for m in openapi_diff.breaking_changes(oldb, newb))
+
+
+def test_allof_multi_member_inline_extra_removed():
+    def build(extra):
+        return _doc(
+            resp={"allOf": [_ref("Base"), _obj(extra)]},
+            schemas={"Base": _obj(["id"])},
+        )
+
+    msgs = openapi_diff.breaking_changes(build(["x", "y"]), build(["x"]))
+    assert len(msgs) == 1 and "y" in msgs[0], msgs
+    assert openapi_diff.breaking_changes(build(["x"]), build(["x", "y"])) == []
+
+
+def test_allof_inside_oneof_member_pairs_correctly():
+    def build(a_extra):
+        return _doc(
+            resp={
+                "oneOf": [{"allOf": [_ref("A"), _obj(a_extra)]}, _ref("B")],
+            },
+            schemas={"A": _obj(["a"]), "B": _obj(["q"])},
+        )
+
+    msgs = openapi_diff.breaking_changes(build(["z"]), build([]))
+    assert len(msgs) == 1 and "z" in msgs[0], msgs
