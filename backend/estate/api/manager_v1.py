@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from platform_data import errors, flags, idempotency
 from platform_data.schema import ActorRef
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from estate.adapters import staff_auth
 from estate.api.deps import IdemRequest, ctx_of, gate, require_idempotency, require_org_owner
@@ -20,6 +20,8 @@ _IDEM_ENABLE = Depends(require_idempotency("manager.v1.instance.estate-enable"))
 
 
 class EstateOut(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     id: str
     code: str
     name: str

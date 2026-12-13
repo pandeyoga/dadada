@@ -99,3 +99,12 @@ async def test_estates_validator_rejects_stray_field(world):  # bukti F1 §12.3
     doc.update(id="liar-1", code="LIAR1", project_id="p-liar", liar=True)
     with pytest.raises(pymongo.errors.WriteError):
         await collections.raw(ESTATES).insert_one(doc)
+
+
+async def test_create_estate_rejects_non_initial_status(world):
+    ctx = Ctx(org_id=world.a.org_id, actor=ActorRef(type="staff", id="u"))
+    for st in ("active", "archived"):
+        data = Estate(project_id=world.a.project_id, code="ZZ3", name="x", kind="perumahan", status=st)
+        with pytest.raises(errors.IllegalTransition):
+            await tx.run_in_transaction(lambda s, d=data: service.create_estate(ctx, d, session=s))
+    assert await collections.raw(ESTATES).count_documents({"org_id": world.a.org_id, "code": "ZZ3"}) == 0
