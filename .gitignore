@@ -125,6 +125,8 @@ docs/marketing/video-tools/assets/*_mask.png
 # Token verifikasi WA lokal & snapshot skrip mutasi basi
 memory/.wa_verify_token
 memory/mutasi*_snapshot/
+# Berkas sementara uji manual (token sesi, id); tidak pernah di-commit
+memory/tmp/
 
 # Gerbang statis / pytest
 .pytest_cache/
