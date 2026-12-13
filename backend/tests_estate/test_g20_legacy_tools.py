@@ -1,6 +1,7 @@
 """G20: alat data legacy (backup/restore, purge, ekspor/impor penuh, hapus tunggal) vs estate (#8)."""
 
 import io
+import secrets
 
 import data_mgmt_backup
 import data_mgmt_full_schema
@@ -139,3 +140,72 @@ async def test_ref_check_failure_blocks_delete(client, world, monkeypatch):
     monkeypatch.setattr(public_api, "referenced_ids", none)
     r = await client.delete(f"/api/customers/{world.a.any_customer_id}", headers=auth(world.a.owner_token))
     assert r.status_code == 409 and "pemeriksaan rujukan gagal" in r.json()["detail"]
+
+
+# --- Cascade paksa: BAST yang hanya terhubung lewat deal_id ke akar yang dihapus --------------------------
+FORCE = {"force": "true", "reason": "uji hapus paksa cascade"}
+
+
+def _tag() -> str:
+    return secrets.token_hex(3).upper()
+
+
+async def _force_delete(client, world, path: str):
+    return await client.delete(path, params=FORCE, headers=auth(world.a.owner_token))
+
+
+async def _assert_blocked(r, bast: str) -> None:
+    assert r.status_code == 409, r.text
+    assert bast in r.json()["detail"]
+    assert await db.unit_handovers.count_documents({"id": bast}) == 1
+
+
+async def test_force_delete_customer_checks_bast_of_deals_via_lead(client, world, ref_probe, legacy_docs):
+    """Hapus paksa pelanggan ikut menghapus deal yang cocok lewat lead_id-nya, beserta BAST deal itu."""
+    t = _tag()
+    project = await legacy_docs("projects", name="Proyek Cascade", code=f"CC{t}")
+    unit = await legacy_docs("units", project_id=project, code=f"C-{t}", status="available")
+    lead = await legacy_docs("leads", name="Lead Cascade")
+    customer = await legacy_docs("customers", name="Pelanggan Cascade", lead_id=lead)
+    deal = await legacy_docs("deals", project_id=project, unit_id=unit, lead_id=lead)  # tanpa customer_id
+    bast = await legacy_docs("unit_handovers", deal_id=deal, number=f"BAST-C{t}")  # hanya lewat deal_id
+    await ref_probe.refer(handover_id=bast)
+    await _assert_blocked(await _force_delete(client, world, f"/api/customers/{customer}"), bast)
+    assert await db.customers.count_documents({"id": customer}) == 1
+
+
+async def test_force_delete_project_checks_bast_of_project_deals(client, world, ref_probe, legacy_docs):
+    """Hapus paksa proyek ikut menghapus deal ber-project_id itu (unitnya di proyek lain) beserta BAST-nya."""
+    t = _tag()
+    project = await legacy_docs("projects", name="Proyek Cascade", code=f"CP{t}")
+    other = await legacy_docs("projects", name="Proyek Lain", code=f"CO{t}")
+    unit = await legacy_docs("units", project_id=other, code=f"O-{t}", status="available")
+    deal = await legacy_docs("deals", project_id=project, unit_id=unit)
+    bast = await legacy_docs("unit_handovers", deal_id=deal, number=f"BAST-P{t}")
+    await ref_probe.refer(handover_id=bast)
+    await _assert_blocked(await _force_delete(client, world, f"/api/projects/{project}"), bast)
+    assert await db.projects.count_documents({"id": project}) == 1
+
+
+async def test_force_delete_project_checks_bast_of_deals_on_its_units(client, world, ref_probe, legacy_docs):
+    """Hapus paksa proyek ikut menghapus deal di atas unitnya (deal tanpa project_id) beserta BAST-nya."""
+    t = _tag()
+    project = await legacy_docs("projects", name="Proyek Cascade", code=f"CU{t}")
+    unit = await legacy_docs("units", project_id=project, code=f"U-{t}", status="available")
+    deal = await legacy_docs("deals", unit_id=unit)
+    bast = await legacy_docs("unit_handovers", deal_id=deal, number=f"BAST-U{t}")
+    await ref_probe.refer(handover_id=bast)
+    await _assert_blocked(await _force_delete(client, world, f"/api/projects/{project}"), bast)
+    assert await db.units.count_documents({"id": unit}) == 1
+
+
+async def test_force_delete_unit_checks_bast_of_deals_on_unit(client, world, ref_probe, legacy_docs):
+    """Hapus paksa unit ikut menghapus deal di atas unit itu beserta BAST-nya (lewat deal_id)."""
+    t = _tag()
+    project = await legacy_docs("projects", name="Proyek Cascade", code=f"CN{t}")
+    unit = await legacy_docs("units", project_id=project, code=f"N-{t}", status="available")
+    deal = await legacy_docs("deals", project_id=project, unit_id=unit)
+    bast = await legacy_docs("unit_handovers", deal_id=deal, number=f"BAST-N{t}")
+    await ref_probe.refer(handover_id=bast)
+    await _assert_blocked(await _force_delete(client, world, f"/api/projects/{project}/units/{unit}"), bast)
+    assert await db.units.count_documents({"id": unit}) == 1

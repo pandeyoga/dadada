@@ -297,13 +297,14 @@ async def delete_customer(cid: str, force: bool = False, reason: str = None,
     org = user.get("org_id", ORG_ID)
     cust = await _get(cid, org)
     _force_or_403(user, force, reason)
-    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
-        await estate_refs.check_delete(org, customers=[cid], handover_filter={"customer_id": cid})
+    ors = [{"customer_id": cid}] + ([{"lead_id": cust["lead_id"]}] if cust.get("lead_id") else [])
+    try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true (deal = cascade di bawah)
+        await estate_refs.check_delete(org, customers=[cid], handover_filter={"customer_id": cid},
+                                       deal_filter={"$or": ors})
     except estate_refs.EstateReferenced as e:
         raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
         import force_delete as fd
-        ors = [{"customer_id": cid}] + ([{"lead_id": cust["lead_id"]}] if cust.get("lead_id") else [])
         await fd.delete_deals_of(org, {"$or": ors}, user.get("email"))
         for coll in ("contracts", "ar_invoices", "payment_intakes", "financing_apps", "portal_users"):
             await db[coll].delete_many({"org_id": org, "customer_id": cid})

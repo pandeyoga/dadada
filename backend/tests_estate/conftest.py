@@ -187,57 +187,73 @@ class RefsWorld:
 
 
 @pytest_asyncio.fixture
-async def refs(world):
-    """Unit, pelanggan, deal, BAST legacy org A + 1 dokumen spec uji yang merujuk unit/pelanggan/BAST."""
+async def legacy_docs(world):
+    """`add(koleksi, **field)` menyisipkan dokumen legacy org A ber-id baru; semuanya dihapus di akhir tes."""
     from core_utils import new_id
     from db import db
+
+    org = world.a.org_id
+    made: list[tuple[str, str]] = []
+
+    async def add(coll: str, **fields: Any) -> str:
+        doc = {"id": new_id(), "org_id": org, **fields}
+        made.append((coll, doc["id"]))
+        await db[coll].insert_one(dict(doc))
+        return doc["id"]
+
+    try:
+        yield add
+    finally:
+        for coll, i in made:
+            await db[coll].delete_many({"id": i, "org_id": org})
+
+
+@pytest_asyncio.fixture
+async def ref_probe(world):
+    """Spec uji `tst_refs` (rujukan unit/pelanggan/BAST) terpasang; `refer(**id)` menyisipkan 1 dokumen
+    rujukan org A. Saat keluar koleksinya di-drop dan spec di-unregister."""
     from platform_data import repo, tx
     from platform_data.schema import ActorRef
     from platform_data.testing.specs import ProbeModel, installed_spec, probe_spec
 
     class RefsModel(ProbeModel):
-        unit_id: str
-        customer_id: str
-        handover_id: str
+        unit_id: str | None = None
+        customer_id: str | None = None
+        handover_id: str | None = None
 
-    org = world.a.org_id
-    ids = SimpleNamespace(
-        project=new_id(), unit=new_id(), customer=new_id(), deal=new_id(), handover=new_id()
-    )
-    tag = secrets.token_hex(3).upper()
-    common = {"org_id": org, "project_id": ids.project}
-    legacy = {
-        "projects": {"id": ids.project, "org_id": org, "name": "Proyek Rujukan", "code": f"REF{tag}"},
-        "units": {"id": ids.unit, **common, "code": f"R-{tag}", "status": "available"},
-        "customers": {
-            "id": ids.customer,
-            "org_id": org,
-            "name": "Pelanggan Rujukan",
-            "nik": f"{secrets.randbelow(10**16):016d}",
-        },
-        "deals": {"id": ids.deal, **common, "unit_id": ids.unit, "customer_id": ids.customer},
-        "unit_handovers": {
-            "id": ids.handover,
-            **common,
-            "unit_id": ids.unit,
-            "deal_id": ids.deal,
-            "customer_id": ids.customer,
-            "number": f"BAST-{tag}",
-        },
-    }
     spec = probe_spec(
         "tst_refs",
         legacy_refs={"unit": "unit_id", "customer": "customer_id", "handover": "handover_id"},
         model=RefsModel,
     )
-    ref = RefsModel(name="rujukan", unit_id=ids.unit, customer_id=ids.customer, handover_id=ids.handover)
-    try:
-        for coll, doc in legacy.items():
-            await db[coll].insert_one(dict(doc))
-        async with installed_spec(spec):
-            r = repo.scoped(spec, repo.Ctx(org_id=org, actor=ActorRef(type="system", id="uji")))
-            await tx.run_in_transaction(lambda s: r.insert(ref, session=s))
-            yield RefsWorld(spec, ids)
-    finally:
-        for coll, d in legacy.items():
-            await db[coll].delete_many({"id": d["id"], "org_id": org})
+    async with installed_spec(spec):
+        r = repo.scoped(spec, repo.Ctx(org_id=world.a.org_id, actor=ActorRef(type="system", id="uji")))
+
+        async def refer(**ids: str) -> dict:
+            doc = RefsModel(name=f"rujukan-{secrets.token_hex(4)}", **ids)
+            return await tx.run_in_transaction(lambda s: r.insert(doc, session=s))
+
+        yield SimpleNamespace(spec=spec, refer=refer)
+
+
+@pytest_asyncio.fixture
+async def refs(ref_probe, legacy_docs):
+    """Proyek, unit, pelanggan, deal, BAST legacy org A + 1 dokumen uji merujuk unit/pelanggan/BAST."""
+    tag = secrets.token_hex(3).upper()
+    project = await legacy_docs("projects", name="Proyek Rujukan", code=f"REF{tag}")
+    unit = await legacy_docs("units", project_id=project, code=f"R-{tag}", status="available")
+    customer = await legacy_docs(
+        "customers", name="Pelanggan Rujukan", nik=f"{secrets.randbelow(10**16):016d}"
+    )
+    deal = await legacy_docs("deals", project_id=project, unit_id=unit, customer_id=customer)
+    handover = await legacy_docs(
+        "unit_handovers",
+        project_id=project,
+        unit_id=unit,
+        deal_id=deal,
+        customer_id=customer,
+        number=f"BAST-{tag}",
+    )
+    await ref_probe.refer(unit_id=unit, customer_id=customer, handover_id=handover)
+    ids = SimpleNamespace(project=project, unit=unit, customer=customer, deal=deal, handover=handover)
+    return RefsWorld(ref_probe.spec, ids)

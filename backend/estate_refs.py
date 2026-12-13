@@ -91,18 +91,26 @@ async def check_delete(org: str, *, projects: Iterable[str] = (), units: Iterabl
                        deal_filter: Mapping[str, Any] | None = None) -> None:
     """Hapus tunggal (dan cascade-nya): kumpulkan semua id yang ikut terhapus, cek keempat jenis, lempar sekali.
 
+    Filter meniru cascade paksa legacy (`force_delete`): deal yang terhapus membawa BAST-nya (`deal_id`).
+    - `unit_filter`: unit yang ikut terhapus, beserta BAST-nya (`unit_id`) dan deal di atas unit itu
+      (`delete_deals_of(unit_id ∈ …)`) beserta BAST deal itu.
+    - `deal_filter`: deal yang ikut terhapus (filter sama dengan `delete_deals_of`), beserta BAST-nya.
+    - `handover_filter`: BAST yang ikut terhapus langsung.
     Pencarian id turunan ada di sini (bukan di router) supaya router tak menambah akses `db` (G1).
     """
     want = {"project": _clean(projects), "unit": _clean(units), "customer": _clean(customers), "handover": set()}
+    dids: set[str] = set()
     if unit_filter is not None:
         uids = await _ids("units", {**unit_filter, "org_id": org})
         want["unit"] |= uids
         if uids:
-            want["handover"] |= await _ids("unit_handovers", {"unit_id": {"$in": sorted(uids)}, "org_id": org})
+            in_units = {"$in": sorted(uids)}
+            want["handover"] |= await _ids("unit_handovers", {"unit_id": in_units, "org_id": org})
+            dids |= await _ids("deals", {"unit_id": in_units, "org_id": org})
     if deal_filter is not None:
-        dids = await _ids("deals", {**deal_filter, "org_id": org})
-        if dids:
-            want["handover"] |= await _ids("unit_handovers", {"deal_id": {"$in": sorted(dids)}, "org_id": org})
+        dids |= await _ids("deals", {**deal_filter, "org_id": org})
+    if dids:
+        want["handover"] |= await _ids("unit_handovers", {"deal_id": {"$in": sorted(dids)}, "org_id": org})
     if handover_filter is not None:
         want["handover"] |= await _ids("unit_handovers", {**handover_filter, "org_id": org})
     found = {}

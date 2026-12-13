@@ -133,7 +133,8 @@ async def delete_project(project_id: str, force: bool = False, reason: str = Non
     org = user.get("org_id", ORG_ID)
     _force_or_403(user, force, reason)
     try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
-        await estate_refs.check_delete(org, projects=[project_id], unit_filter={"project_id": project_id})
+        await estate_refs.check_delete(org, projects=[project_id], unit_filter={"project_id": project_id},
+                                       deal_filter={"project_id": project_id})
     except estate_refs.EstateReferenced as e:
         raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
@@ -235,7 +236,8 @@ async def delete_unit(project_id: str, unit_id: str, force: bool = False, reason
         raise HTTPException(status_code=404, detail="Unit tidak ditemukan pada proyek ini.")
     _force_or_403(user, force, reason)
     try:  # sebelum hapus/cascade apa pun; rujukan estate menolak walau force=true
-        await estate_refs.check_delete(org, units=[unit_id], handover_filter={"unit_id": unit_id})
+        await estate_refs.check_delete(org, units=[unit_id], handover_filter={"unit_id": unit_id},
+                                       deal_filter={"unit_id": unit_id})
     except estate_refs.EstateReferenced as e:
         raise HTTPException(status_code=409, detail=estate_refs.message(e))
     if force:
