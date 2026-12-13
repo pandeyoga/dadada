@@ -116,6 +116,13 @@ curl -fsS https://<domain>/api/estate/ready
 - `t0_check` menjalankan transaksi uji (insert lalu abort di `pd_migration_runs`) dan mencatat hasilnya di
   `pd_migration_runs` (nama `t0_check`). Keluaran yang benar: `{"replica_set": true, "tx_probe": true}`,
   exit 0. Di luar TTY (skrip, `bash -c`), tambahkan `-T` setelah `exec`.
+- Catatan `t0_check` (perilaku kode saat ini):
+  - Bila Mongo tidak terjangkau, `python -m platform_data.t0_check` bisa memakan sekitar 60 detik sebelum gagal
+    (dua kali *server selection timeout* 30 detik: deteksi replica set, lalu pencatatan ke `pd_migration_runs`).
+    Jangan dianggap menggantung; tunggu sampai selesai.
+  - Tanpa env `DB_NAME`, keluaran stderr penuh *traceback* `KeyError: 'DB_NAME'`, dan baris JSON tetap tercetak
+    sebagai `{"replica_set": false, "tx_probe": false}` dengan exit 1. Itu tampak seperti T0 gagal padahal
+    penyebabnya konfigurasi. Periksa `DB_NAME` (dan `MONGO_URL`) lebih dulu sebelum menyimpulkan replica set bermasalah.
 - Deviasi dari spec §9.1 langkah 7: transaksi uji berjalan lewat backend, jadi dilakukan setelah backend
   menyala. Legacy aman di replica set, jadi urutan ini tidak berisiko.
 - `/api/estate/ready` harus 200 dengan `"ready": true`. Kode masalah bila 503:
