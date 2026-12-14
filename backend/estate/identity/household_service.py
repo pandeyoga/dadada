@@ -451,25 +451,13 @@ def _chunks(ids: list[str]) -> list[list[str]]:
     return [ids[i : i + _CHUNK] for i in range(0, len(ids), _CHUNK)]
 
 
-async def _open_owner_households(ectx: repo.Ctx, ids: list[str], session: Any) -> set[str]:
-    """Rumah tangga di `ids` yang sudah punya anggota pemilik terbuka (`invited`/`active`)."""
-    found: set[str] = set()
-    members = repo.scoped(MEMBERS, ectx)
-    for chunk in _chunks(ids):
-        flt = {
-            "household_id": {"$in": chunk},
-            "role": {"$in": sorted(roles.OWNER_ROLES)},
-            "status": {"$in": list(member_service.OPEN)},
-        }
-        found |= {m["household_id"] for m in await members.find(flt, session=session)}
-    return found
-
-
 async def create_invite_batch(
     ctx: repo.Ctx, estate_id: str, household_ids: list[str], *, session: Any
 ) -> dict:
-    """Batch `draft`. Semua rumah tangga harus milik kawasan, `pending_activation`, `bast_backfill`, dan
-    belum punya undangan pemilik terbuka; selain itu 422 dengan `invalid_ids` (urutan masukan)."""
+    """Batch `draft`. Semua rumah tangga harus milik kawasan, `pending_activation`, dan tanpa anggota pemilik
+    terbuka (`invited`/`active`); selain itu 422 dengan `invalid_ids` (urutan masukan). Sumber apa pun: DD-28
+    mewajibkan rumah tangga *backfill* lewat batch, dan batch juga jalan ulang bila undangan pemilik
+    (`bast_live` atau batch sebelumnya) kedaluwarsa (I-1)."""
     ids = list(dict.fromkeys(household_ids))
     if not 1 <= len(ids) <= 500:
         raise errors.InvalidRequest("Batch berisi 1 sampai 500 rumah tangga.")
@@ -478,19 +466,13 @@ async def create_invite_batch(
     for chunk in _chunks(ids):
         rows = await repo.scoped(HOUSEHOLDS, ectx).find({"id": {"$in": chunk}}, session=session)
         found.update({h["id"]: h for h in rows})
-    invited = await _open_owner_households(ectx, [i for i in ids if i in found], session)
-    invalid = [
-        i
-        for i in ids
-        if i not in found
-        or found[i]["status"] != "pending_activation"
-        or found[i]["onboarding"]["source"] != BACKFILL
-        or i in invited
-    ]
+    known = [i for i in ids if i in found]
+    invited = await queries.open_owner_households(ctx, estate_id, known, session=session)
+    invalid = [i for i in ids if i not in found or found[i]["status"] != "pending_activation" or i in invited]
     if invalid:
         raise errors.InvalidRequest(
             "Sebagian rumah tangga tidak bisa diundang: bukan milik kawasan ini, bukan menunggu aktivasi, "
-            "bukan data backfill, atau pemiliknya sudah diundang.",
+            "atau undangan pemiliknya masih berlaku.",
             invalid_ids=invalid,
         )
     model = InviteBatch(household_ids=ids, requested_by=ctx.actor, status="draft")
@@ -539,7 +521,7 @@ async def _invite_household(ctx: repo.Ctx, ectx: repo.Ctx, hid: str, batch_id: s
         household = await households.get(hid, session=s)
         if household is None or household["status"] != "pending_activation":
             return
-        if await _open_owner_households(ectx, [hid], s):
+        if await queries.open_owner_households(ectx, ectx.estate_id, [hid], session=s):
             return
         person_id = household["bill_to"].get("person_id")
         if not person_id:
@@ -634,17 +616,21 @@ async def _load_household(ectx: repo.Ctx, hid: str, session: Any) -> dict:
 
 
 async def suspend_household(ctx: repo.Ctx, hid: str, reason: str, version: int, *, session: Any) -> dict:
-    """`pending_activation|active -> suspended` oleh pengelola (alasan 10..200 karakter)."""
+    """`active -> suspended` oleh pengelola (alasan 10..200 karakter). Rumah tangga `pending_activation`
+    ditolak: `reinstate_household` butuh pemilik `active`, jadi rumah tangga yang belum aktif akan buntu
+    (I-2). Penangguhan `pending_activation` hanya lewat pembatalan BAST (`on_handover_cancelled`)."""
     reason = _clean_reason(reason)
     ectx = await _household_ctx(ctx, hid, session)
     household = await _load_household(ectx, hid, session)
     if household["status"] == "suspended":
         raise errors.IllegalTransition("Rumah tangga sudah ditangguhkan.")
+    if household["status"] != "active":
+        raise errors.IllegalTransition("Hanya rumah tangga aktif yang bisa ditangguhkan.")
     return await transitions.transition(
         repo.scoped(HOUSEHOLDS, ectx),
         hid,
         field="status",
-        from_states=["pending_activation", "active"],
+        from_states=["active"],
         to_state="suspended",
         expected_version=version,
         reason=reason,

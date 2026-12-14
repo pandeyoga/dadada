@@ -33,9 +33,10 @@ const OPERATOR = {
   id: "o1", kind: "badan_pengelola", legal_name: "PT Estora Kelola",
   tax_profile: { is_pkp: true, pkp_since: null, npwp_masked: null }, bank_accounts: [], version: 1,
 };
-const hh = (id, unit, status, source, batch = null) => ({
+const hh = (id, unit, status, source, batch = null, invited = status !== "pending_activation") => ({
   id, estate_id: "e1", unit_id: `u-${id}`, unit_code: unit, status, status_reason: null, occupancy: "owner_occupied",
-  ipl_start_period: "2027-01", onboarding: { source, invite_batch_id: batch }, started_on: "2026-11-01", ended_on: null, version: 2,
+  ipl_start_period: "2027-01", onboarding: { source, invite_batch_id: batch }, started_on: "2026-11-01", ended_on: null,
+  owner_invite_open: invited, version: 2,
 });
 const RINA = {
   id: "m1", person_id: "p1", full_name: "Rina", phone_masked: "+62812****7890", role: "owner", resides: true,
@@ -209,7 +210,9 @@ test("batch: pilih 2 rumah tangga backfill -> buat -> kirim -> status terkirim",
     return ok(c, batch, 201);
   };
   routes[`POST ${M}/estates/e1/invite-batches/bt1/send`] = (c) => {
-    world.households = world.households.map((h) => (h.id === "h3" ? h : { ...h, onboarding: { source: "bast_backfill", invite_batch_id: "bt1" } }));
+    world.households = world.households.map((h) => (
+      h.id === "h3" ? h : { ...h, onboarding: { source: "bast_backfill", invite_batch_id: "bt1" }, owner_invite_open: true }
+    ));
     world.batches = [{ ...batch, status: "sent", sent_count: 2, version: 3 }];
     return ok(c, world.batches[0]);
   };
@@ -238,6 +241,27 @@ test("batch: pilih 2 rumah tangga backfill -> buat -> kirim -> status terkirim",
   expect(send.key).toMatch(UUID);
   expect(send.key).not.toBe(made.key);
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Pilih A-1" })).toBeNull()); // sudah diundang
+});
+
+test("batch: undangan pemilik kedaluwarsa (live atau batch lama) bisa diundang lagi; undangan terbuka tidak (I-1)", async () => {
+  world.households = [
+    hh("h1", "A-1", "pending_activation", "bast_live", null, false), // undangan otomatis BAST kedaluwarsa
+    hh("h2", "A-2", "pending_activation", "bast_backfill", "bt0", false), // undangan batch lama kedaluwarsa
+    hh("h3", "A-3", "pending_activation", "bast_live", null, true), // undangan pemilik masih berlaku
+    hh("h4", "A-4", "pending_activation", "bast_backfill", "bt0", true),
+  ];
+  const batch = { id: "bt1", estate_id: "e1", household_ids: ["h1", "h2"], status: "draft", sent_count: 0, version: 1 };
+  routes[`POST ${M}/estates/e1/invite-batches`] = (c) => ok(c, batch, 201);
+  mount("/app/pengelola/rumah-tangga");
+  click(await screen.findByRole("checkbox", { name: "Pilih A-1" }));
+  click(screen.getByRole("checkbox", { name: "Pilih A-2" }));
+  expect(screen.queryByRole("checkbox", { name: "Pilih A-3" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Pilih A-4" })).toBeNull();
+  expect(screen.getAllByText("Undangan pemilik sebelumnya tidak berlaku lagi.")).toHaveLength(2);
+  expect(screen.getAllByText("Undangan pemilik terkirim, menunggu diterima.")).toHaveLength(2);
+  click(screen.getByRole("button", { name: "Buat batch undangan" }));
+  expect(await within(await region("Batch undangan")).findByText("Draf")).toBeTruthy();
+  expect(sent("POST", `${M}/estates/e1/invite-batches`)[0].body).toEqual({ household_ids: ["h1", "h2"] });
 });
 
 test("kode step_up tanpa alasan: tombol nonaktif; kode tampil sekali lalu hilang saat ditutup", async () => {
@@ -367,6 +391,17 @@ test("beberapa kawasan: pilih dulu, baru status setup dimuat", async () => {
   await waitFor(() => expect(sent("GET", `${M}/estates/e2/setup-status`)).toHaveLength(1));
   expect(where()).toBe("/app/pengelola/setup?kawasan=e2");
   expect(sent("GET", `${M}/estates/e1/setup-status`)).toHaveLength(0);
+});
+
+test("tangguhkan hanya untuk rumah tangga aktif; menunggu aktivasi tanpa tombol (I-2)", async () => {
+  world.households = [hh("h1", "C-12", "pending_activation", "bast_live", null, true)];
+  world.members = [{ ...RINA, status: "invited", invite_status: "pending", invite_expires_at: "2026-12-20T03:00:00+00:00" }];
+  mount("/app/pengelola/rumah-tangga?rumah=h1");
+  expect(await screen.findByText("Menunggu aktivasi")).toBeTruthy();
+  expect(screen.getByText(/^Undangan berlaku sampai /)).toBeTruthy(); // kapan perlu batch baru (I-1)
+  expect(screen.getByRole("button", { name: "Buat kode masuk untuk Rina" })).toBeTruthy(); // aksi lain tetap ada
+  expect(screen.queryByRole("button", { name: "Tangguhkan" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Aktifkan lagi" })).toBeNull();
 });
 
 test("tangguhkan: alasan minimal 10 karakter, kunci per aksi", async () => {

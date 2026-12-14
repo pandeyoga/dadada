@@ -147,17 +147,44 @@ async def household_estate_id(org_id: str, hid: str, *, session: Any = None) -> 
 async def list_households(
     ctx: repo.Ctx, estate_id: str, *, status: str | None, cursor: str | None, limit: int
 ) -> Page:
-    """Satu halaman rumah tangga kawasan, urutan `id` naik. `next_cursor` = `id` terakhir bila masih ada."""
+    """Satu halaman rumah tangga kawasan, urutan `id` naik, tiap item dengan `owner_invite_open`
+    (`open_owner_households`). `next_cursor` = `id` terakhir bila masih ada."""
     base: dict[str, Any] = {"status": status} if status else {}
     flt = {**base, "id": {"$gt": cursor}} if cursor else base
     households = repo.scoped(HOUSEHOLDS, _at(ctx, estate_id))
     items = await households.find(flt or None, sort=[("id", 1)], limit=limit)
+    invited = await open_owner_households(ctx, estate_id, [h["id"] for h in items])
+    items = [{**h, "owner_invite_open": h["id"] in invited} for h in items]
     if len(items) < limit:
         return {"items": items, "next_cursor": None}
     # Halaman penuh: `limit` bisa 100 (= batas repo), jadi intip satu baris sesudahnya.
     last = items[-1]["id"]
     more = await households.find({**base, "id": {"$gt": last}}, sort=[("id", 1)], limit=1)
     return {"items": items, "next_cursor": last if more else None}
+
+
+async def open_owner_households(
+    ctx: repo.Ctx, estate_id: str, ids: list[str], *, session: Any = None
+) -> set[str]:
+    """Rumah tangga di `ids` yang punya anggota pemilik terbuka (`invited`/`active`). Undangan pemilik yang
+    lewat 72 jam tetap terbuka sampai penyapu mengubahnya `expired` (indeks `uq_members_open`). Rumah tangga
+    `pending_activation` di luar himpunan ini boleh masuk batch undangan baru (I-1)."""
+    found: set[str] = set()
+    members = repo.scoped(MEMBERS, _at(ctx, estate_id))
+    for i in range(0, len(ids), repo.MAX_LIMIT):
+        flt = {
+            "household_id": {"$in": ids[i : i + repo.MAX_LIMIT]},
+            "role": {"$in": sorted(roles.OWNER_ROLES)},
+            "status": {"$in": list(OPEN_MEMBER)},
+        }
+        after = ""
+        while True:  # satu rumah tangga bisa punya lebih dari satu pemilik: halaman per `id` anggota
+            rows = await members.find({**flt, "id": {"$gt": after}}, sort=[("id", 1)], session=session)
+            found |= {m["household_id"] for m in rows}
+            if len(rows) < repo.MAX_LIMIT:
+                break
+            after = rows[-1]["id"]
+    return found
 
 
 async def list_invite_batches(
@@ -172,7 +199,8 @@ async def list_invite_batches(
 
 
 async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:
-    """Rumah tangga + anggotanya (nama dan `phone_masked`; nomor polos tidak pernah keluar dari sini)."""
+    """Rumah tangga + `owner_invite_open` + anggotanya (nama dan `phone_masked`; nomor polos tidak pernah
+    keluar dari sini)."""
     estate_id = await household_estate_id(ctx.org_id, hid)
     if estate_id is None:
         return None
@@ -181,7 +209,8 @@ async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:
     if household is None:
         return None
     members = await repo.scoped(MEMBERS, ectx).find({"household_id": hid}, sort=_JOINED)
-    return {**household, "members": await with_people(ctx, members)}
+    invited = any(m["role"] in roles.OWNER_ROLES and m["status"] in OPEN_MEMBER for m in members)
+    return {**household, "owner_invite_open": invited, "members": await with_people(ctx, members)}
 
 
 async def with_people(ctx: repo.Ctx, members: list[dict], *, session: Any = None) -> list[dict]:

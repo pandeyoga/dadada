@@ -18,14 +18,6 @@ Hapus butirnya di PR yang menyelesaikannya.
   (`project_id`), `:118` (`cluster_id`). Belum ada rute yang mendaftar proyek dan cluster legacy, jadi salah
   ketik baru ketahuan sebagai 404 umum. Saran: rute baca proyek dan cluster org lewat adapter `units`
   (`x-authz: org_owner`, `x-scope: none`), lalu pilihan di layar.
-- **Pengelola yang menangguhkan rumah tangga `pending_activation` masuk jalan buntu.**
-  `backend/estate/identity/household_service.py:636-653` mengizinkan `pending_activation → suspended`.
-  `reinstate_household` (`:656`) mensyaratkan anggota pemilik `active`, padahal pemilik rumah tangga yang
-  belum aktif masih `invited`, dan undangan tidak bisa diterima selama `suspended` (`ACCEPTING`,
-  `backend/estate/identity/queries.py:25`). Jalan keluarnya hanya `ended` lewat pembatalan BAST atau terbit
-  ulang (R13). Saran: tolak *suspend* dari `pending_activation`, atau izinkan `reinstate` kembali ke
-  `pending_activation` bila belum ada pemilik aktif. Pilihan kedua mengubah tabel transisi spec §6.4 dan
-  butuh persetujuan penjaga data.
 - **`access_audit_logs.ip_hash` selalu kosong.** `backend/estate/api/manager_households_v1.py:383`
   (`ip_hash=None`), `backend/estate/compliance/models.py:36`. Belum ada helper hash IP bergaram, jadi log
   akses kode masuk tidak membawa asal permintaan. Saran: helper di `estate/compliance` yang menghitung

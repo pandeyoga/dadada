@@ -78,7 +78,7 @@ function MemberRow({ member: m, canIssue, onCode }) {
         <p className="m-0 text-[15px] font-semibold leading-snug">{name}</p>
         <p className="m-0 text-[13px] text-[color:var(--rdg-muted)]">{roleLabel(m.role)}</p>
         {m.phone_masked && <p className="m-0 text-[13px] text-[color:var(--rdg-muted)]">{m.phone_masked}</p>}
-        {m.invite_status === "invited" && m.invite_expires_at && (
+        {m.status === "invited" && m.invite_expires_at && (
           <p className="m-0 text-[13px] text-[color:var(--rdg-muted)]">{`Undangan berlaku sampai ${tanggal(m.invite_expires_at)}`}</p>
         )}
         <div className="mt-1.5"><StatusChip tone={tone}>{label}</StatusChip></div>
@@ -103,6 +103,8 @@ export default function HouseholdDetail({ hid }) {
   const eid = (h && h.estate_id) || params.get("kawasan") || "";
   const back = `${HOUSEHOLDS_PATH}${eid ? `?kawasan=${encodeURIComponent(eid)}` : ""}`;
   const open = h && OPEN_HOUSEHOLD.has(h.status);
+  // Hanya dari `active` (I-2): rumah tangga yang menunggu aktivasi tidak bisa dihidupkan lagi bila ditangguhkan.
+  const canSuspend = h && h.status === "active";
 
   return (
     <ManagerPage id="live-manager-household" title="Detail rumah tangga" back={back} estateId={eid}>
@@ -116,7 +118,7 @@ export default function HouseholdDetail({ hid }) {
             <p className={HINT}>{`${SOURCE_LABELS[h.onboarding.source] || h.onboarding.source} · IPL mulai ${h.ipl_start_period} · sejak ${tanggal(h.started_on)}`}</p>
           </FrostCard>
           <Msg ok={notice} />
-          {open && (
+          {canSuspend && (
             <button type="button" className="rdg-btn-ghost w-full" onClick={() => { setNotice(""); setMode("suspend"); }}>Tangguhkan</button>
           )}
           {h.status === "suspended" && (

@@ -306,7 +306,7 @@ Field `status`, lewat `platform_data.transitions`.
 | (awal) | `pending_activation` | BAST terbit / pembuatan manual |
 | `pending_activation` | `active` | Aktivasi oleh pemilik pertama |
 | `pending_activation` | `suspended`, `ended` | Pembatalan BAST / penutupan |
-| `active` | `suspended` | BAST dibatalkan |
+| `active` | `suspended` | BAST dibatalkan / pengelola menangguhkan (hanya dari `active`) |
 | `active` | `ended` | Rumah tangga berakhir |
 | `suspended` | `active` | BAST terbit ulang, pemilik sama (R13) |
 | `suspended` | `ended` | BAST terbit ulang, pembeli lain (R13) |
@@ -347,6 +347,8 @@ Field `status`, lewat `platform_data.transitions`.
 
 ### Invarian
 - 1..500 rumah tangga per batch.
+- Rumah tangga batch: milik kawasan, `pending_activation`, tanpa anggota pemilik terbuka (`invited`/`active`),
+  sumber apa pun. Undangan pemilik yang kedaluwarsa diulang lewat batch baru.
 - `sent_count` tidak negatif.
 
 ### Indeks

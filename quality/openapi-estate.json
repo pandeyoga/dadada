@@ -1022,6 +1022,10 @@
           "onboarding": {
             "$ref": "#/components/schemas/OnboardingOut"
           },
+          "owner_invite_open": {
+            "title": "Owner Invite Open",
+            "type": "boolean"
+          },
           "started_on": {
             "title": "Started On",
             "type": "string"
@@ -1066,6 +1070,7 @@
           "onboarding",
           "started_on",
           "ended_on",
+          "owner_invite_open",
           "version",
           "members"
         ],
@@ -1074,6 +1079,7 @@
       },
       "HouseholdOut": {
         "additionalProperties": false,
+        "description": "`owner_invite_open`: ada anggota pemilik `invited`/`active`. Rumah tangga `pending_activation` tanpa\nitu (belum diundang, atau undangan pemiliknya kedaluwarsa) boleh masuk batch undangan baru (I-1).",
         "properties": {
           "ended_on": {
             "anyOf": [
@@ -1105,6 +1111,10 @@
           "onboarding": {
             "$ref": "#/components/schemas/OnboardingOut"
           },
+          "owner_invite_open": {
+            "title": "Owner Invite Open",
+            "type": "boolean"
+          },
           "started_on": {
             "title": "Started On",
             "type": "string"
@@ -1149,6 +1159,7 @@
           "onboarding",
           "started_on",
           "ended_on",
+          "owner_invite_open",
           "version"
         ],
         "title": "HouseholdOut",

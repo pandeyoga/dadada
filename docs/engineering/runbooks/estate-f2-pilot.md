@@ -136,17 +136,26 @@ Owner org, lewat layar `https://<domain>/app/pengelola/setup` (sesi staf aplikas
   (`f2-follow-ups.md`). Catat tautan yang tersisa di tiket pilot.
 - Rekonsiliasi tidak menerbitkan ulang BAST yang sudah punya tautan `open`.
 
-## 5. Batch undangan (rumah tangga *backfill*)
+## 5. Batch undangan (rumah tangga *backfill* dan undangan kedaluwarsa)
 
 Pengelola (`pengelola_admin`) atau owner org, lewat layar rumah tangga atau API:
 
-1. `GET /estates/{eid}/households?status=pending_activation`: pilih rumah tangga `bast_backfill` yang
-   pemiliknya belum diundang.
+1. `GET /estates/{eid}/households?status=pending_activation`: pilih rumah tangga dengan
+   `owner_invite_open: false`, yaitu *backfill* yang pemiliknya belum diundang, atau rumah tangga yang
+   undangan pemiliknya sudah kedaluwarsa. Layar hanya menampilkan kotak centang untuk rumah tangga ini.
 2. `POST /estates/{eid}/invite-batches` dengan `household_ids` (1–500). Id yang tidak memenuhi syarat
    ditolak 422 dengan `invalid_ids`. Batch berstatus `draft`.
 3. `POST /estates/{eid}/invite-batches/{batch_id}/send`. Setiap pemilik mendapat undangan (72 jam), login
    portal (R6), dan notifikasi in-app. Bila terputus di tengah jalan, panggil ulang `send` untuk batch yang
    sama; rumah tangga yang sudah diundang dilewati.
+
+- **Undangan kedaluwarsa: masukkan rumah tangga ke batch baru.** Berlaku untuk rumah tangga `bast_live`
+  (undangan otomatis) dan *backfill* (batch lama). Penyapu (`estate_member_validity_sweep`, tiap 15 menit)
+  lebih dulu mengubah undangan yang lewat 72 jam menjadi `expired`; sebelum itu `owner_invite_open` masih
+  `true` dan batch menolaknya.
+- **Tangguhkan** (`POST /households/{hid}/suspend`) hanya untuk rumah tangga `active`. Rumah tangga yang
+  menunggu aktivasi menjawab 409 `illegal_transition`: rumah tangga itu tidak bisa dihidupkan lagi tanpa
+  pemilik `active`.
 
 Admin kawasan yang bukan owner org membuka layar rumah tangga lewat tautan `?kawasan=<eid>` dari owner org.
 

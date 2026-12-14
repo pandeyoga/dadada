@@ -207,7 +207,7 @@ async def test_batch_rejects_live_or_foreign_household(client, world_bf, world):
     foreign = world.b.household_ids[0]
     other_estate = world.a.household_ids[0]  # org A, kawasan lain
     unknown = "tidak-ada-" + secrets.token_hex(4)
-    ids = [bf.backfill[0], bf.live, foreign, other_estate, unknown]
+    ids = [bf.backfill[0], bf.live, foreign, other_estate, unknown]  # `live`: undangan pemilik terbuka
     r = await _create_batch(client, world, bf, ids)
     assert r.status_code == 422, r.text
     body = r.json()
@@ -416,12 +416,39 @@ async def test_no_response_leaks_raw_phone(client, world_bf, world):
 # --- suspend dan reinstate -----------------------------------------------------------------------
 
 
+async def _set_status(bf: BF, hid: str, frm: str, to: str) -> dict:
+    """Transisi langsung di luar rute pengelola (penerimaan pemilik, pembatalan BAST)."""
+    hh = await repo.scoped(HOUSEHOLDS, bf.ectx).get(hid)
+    return await tx.run_in_transaction(
+        lambda s: transitions.transition(
+            repo.scoped(HOUSEHOLDS, bf.ectx),
+            hid,
+            field="status",
+            from_states=[frm],
+            to_state=to,
+            expected_version=hh["version"],
+            session=s,
+        )
+    )
+
+
 async def test_suspend_reinstate_rules(client, world_bf, world):
     bf = world_bf
     h = world.a.owner_token
     hid = bf.backfill[0]
-    cur = (await client.get(f"{BASE}/households/{hid}", headers=_h(h, idem=False))).json()
     url = f"{BASE}/households/{hid}"
+    pending = (await client.get(url, headers=_h(h, idem=False))).json()
+    refused = await client.post(
+        f"{url}/suspend", json={"reason": LONG_REASON, "version": pending["version"]}, headers=_h(h)
+    )
+    assert refused.status_code == 409 and refused.json()["code"] == "illegal_transition"  # I-2: belum aktif
+    assert (await repo.scoped(HOUSEHOLDS, bf.ectx).get(hid))["version"] == pending["version"]
+
+    batch = (await _create_batch(client, world, bf, [hid])).json()
+    assert (await _send(client, world, bf, batch["id"])).status_code == 200
+    (owner,) = await _owner_members(bf, [hid])
+    await _activate_member(bf, owner)
+    cur = await _set_status(bf, hid, "pending_activation", "active")  # pemilik menerima
 
     short = await client.post(
         f"{url}/suspend", json={"reason": "pendek", "version": cur["version"]}, headers=_h(h)
@@ -440,6 +467,7 @@ async def test_suspend_reinstate_rules(client, world_bf, world):
         sus["status"] == "suspended"
         and sus["status_reason"] == LONG_REASON
         and sus["version"] == cur["version"] + 1
+        and sus["owner_invite_open"] is True
     )
 
     again = await client.post(
@@ -447,26 +475,23 @@ async def test_suspend_reinstate_rules(client, world_bf, world):
     )
     assert again.status_code == 409 and again.json()["code"] == "illegal_transition"
 
-    # tanpa anggota pemilik `active` -> 422, tetap suspended
+    # BAST batal saat belum aktif (`pending_activation -> suspended`), tanpa anggota pemilik -> 422, tetap
+    hid3 = bf.backfill[2]
+    s3 = await _set_status(bf, hid3, "pending_activation", "suspended")
     no_owner = await client.post(
-        f"{url}/reinstate", json={"reason": LONG_REASON, "version": sus["version"]}, headers=_h(h)
+        f"{BASE}/households/{hid3}/reinstate",
+        json={"reason": LONG_REASON, "version": s3["version"]},
+        headers=_h(h),
     )
     assert no_owner.status_code == 422 and no_owner.json()["code"] == "invalid_request"
-    stored = await repo.scoped(HOUSEHOLDS, bf.ectx).get(hid)
-    assert stored["status"] == "suspended" and stored["version"] == sus["version"]
+    stored = await repo.scoped(HOUSEHOLDS, bf.ectx).get(hid3)
+    assert stored["status"] == "suspended" and stored["version"] == s3["version"]
 
     # pemilik masih `invited` -> belum cukup
-    batch = (await _create_batch(client, world, bf, [bf.backfill[1]])).json()
-    assert (await _send(client, world, bf, batch["id"])).status_code == 200
     hid2 = bf.backfill[1]
-    h2 = (await client.get(f"{BASE}/households/{hid2}", headers=_h(h, idem=False))).json()
-    s2 = (
-        await client.post(
-            f"{BASE}/households/{hid2}/suspend",
-            json={"reason": LONG_REASON, "version": h2["version"]},
-            headers=_h(h),
-        )
-    ).json()
+    batch = (await _create_batch(client, world, bf, [hid2])).json()
+    assert (await _send(client, world, bf, batch["id"])).status_code == 200
+    s2 = await _set_status(bf, hid2, "pending_activation", "suspended")
     r = await client.post(
         f"{BASE}/households/{hid2}/reinstate",
         json={"reason": LONG_REASON, "version": s2["version"]},
@@ -483,6 +508,7 @@ async def test_suspend_reinstate_rules(client, world_bf, world):
     )
     assert ok.status_code == 200, ok.text
     assert ok.json()["status"] == "active" and ok.json()["status_reason"] == LONG_REASON
+    assert ok.json()["owner_invite_open"] is True
 
     not_suspended = await client.post(
         f"{BASE}/households/{hid2}/reinstate",
@@ -688,10 +714,8 @@ async def test_reused_idempotency_key_on_other_batch_is_422(client, world_bf, wo
     )
     assert r2.status_code == 422 and r2.json()["code"] == "idempotency_key_reused"
     assert await _owner_members(bf, bf.backfill[1:2]) == []
-    # suspend: kunci sama untuk rumah tangga lain
-    cur = (
-        await client.get(f"{BASE}/households/{bf.backfill[2]}", headers=_h(world.a.owner_token, idem=False))
-    ).json()
+    # suspend: kunci sama untuk rumah tangga lain (hanya rumah tangga `active` yang bisa ditangguhkan)
+    cur = await _set_status(bf, bf.backfill[2], "pending_activation", "active")
     hk = _h(world.a.owner_token)
     body = {"reason": LONG_REASON, "version": cur["version"]}
     assert (

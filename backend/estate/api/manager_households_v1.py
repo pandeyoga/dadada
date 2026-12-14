@@ -81,6 +81,9 @@ class OnboardingOut(BaseModel):
 
 
 class HouseholdOut(BaseModel):
+    """`owner_invite_open`: ada anggota pemilik `invited`/`active`. Rumah tangga `pending_activation` tanpa
+    itu (belum diundang, atau undangan pemiliknya kedaluwarsa) boleh masuk batch undangan baru (I-1)."""
+
     model_config = _STRICT
     id: str
     estate_id: str
@@ -93,6 +96,7 @@ class HouseholdOut(BaseModel):
     onboarding: OnboardingOut
     started_on: str
     ended_on: str | None
+    owner_invite_open: bool
     version: int
 
 
@@ -144,6 +148,14 @@ def _batch(doc: dict) -> dict:
 
 def _household(doc: dict) -> dict:
     return HouseholdOut(**_pick(HouseholdOut, doc)).model_dump(mode="json")
+
+
+async def _changed(doc: dict, staff: EstateStaff, session: Any) -> tuple[int, dict]:
+    """Jawaban tangguhkan/hidupkan lagi: rumah tangga + `owner_invite_open`, dibaca di transaksi yang sama."""
+    invited = await queries.open_owner_households(
+        ctx_of(staff.user), doc["estate_id"], [doc["id"]], session=session
+    )
+    return 200, _household({**doc, "owner_invite_open": doc["id"] in invited})
 
 
 def _member(doc: dict) -> MemberOut:
@@ -331,7 +343,7 @@ async def suspend_household(
         doc = await household_service.suspend_household(
             _ctx_at(staff), hid, body.reason, body.version, session=session
         )
-        return 200, _household(doc)
+        return await _changed(doc, staff, session)
 
     return await _write(idem, staff.user, fn, action="estate_household_suspend", resource="household")
 
@@ -344,7 +356,7 @@ async def reinstate_household(
         doc = await household_service.reinstate_household(
             _ctx_at(staff), hid, body.reason, body.version, session=session
         )
-        return 200, _household(doc)
+        return await _changed(doc, staff, session)
 
     return await _write(idem, staff.user, fn, action="estate_household_reinstate", resource="household")
 

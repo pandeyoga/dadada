@@ -32,9 +32,21 @@ const LINK_REASONS = {
   conflict: "Bentrok dengan rumah tangga yang ada",
 };
 
-/** Rumah tangga backfill yang belum pernah diundang (syarat `POST /invite-batches`). */
-const invitable = (h) =>
-  h.status === "pending_activation" && h.onboarding.source === "bast_backfill" && !h.onboarding.invite_batch_id;
+/**
+ * Syarat `POST /invite-batches` (I-1): menunggu aktivasi dan tanpa undangan pemilik yang masih terbuka. Termasuk
+ * rumah tangga backfill yang belum diundang dan rumah tangga yang undangan pemiliknya kedaluwarsa (72 jam).
+ */
+const invitable = (h) => h.status === "pending_activation" && !h.owner_invite_open;
+
+/** Keterangan undangan pemilik rumah tangga yang menunggu aktivasi. */
+function inviteNote(h) {
+  if (h.status !== "pending_activation") return null;
+  if (h.owner_invite_open) return "Undangan pemilik terkirim, menunggu diterima.";
+  if (h.onboarding.source !== "bast_backfill" || h.onboarding.invite_batch_id) {
+    return "Undangan pemilik sebelumnya tidak berlaku lagi.";
+  }
+  return null;
+}
 
 function HouseholdRow({ estate, h, checked, onToggle }) {
   const [tone, label] = statusOf(HOUSEHOLD_STATUS, h.status);
@@ -48,7 +60,7 @@ function HouseholdRow({ estate, h, checked, onToggle }) {
       <div className="min-w-0 flex-1">
         <p className="m-0 text-[15px] font-semibold">{h.unit_code}</p>
         <p className={HINT}>{`${SOURCE_LABELS[h.onboarding.source] || h.onboarding.source} · IPL mulai ${h.ipl_start_period}`}</p>
-        {h.onboarding.invite_batch_id && <p className={HINT}>Sudah masuk batch undangan.</p>}
+        {inviteNote(h) && <p className={HINT}>{inviteNote(h)}</p>}
         <div className="mt-1.5"><StatusChip tone={tone}>{label}</StatusChip></div>
       </div>
       <Link
@@ -184,7 +196,10 @@ function EstateHouseholds({ estate }) {
         )}
       </Step>
       <Step title="Undang rumah tangga data lama">
-        <p className={HINT}>Rumah tangga dari BAST lama tidak diundang otomatis. Centang yang siap, buat batch, lalu kirim.</p>
+        <p className={HINT}>
+          Rumah tangga dari BAST lama tidak diundang otomatis, dan undangan pemilik berlaku 72 jam. Centang rumah tangga
+          yang belum punya undangan berlaku (termasuk yang undangannya kedaluwarsa), buat batch, lalu kirim.
+        </p>
         <p className="m-0 text-[14px] font-semibold" aria-live="polite">{`${chosen.length} rumah tangga dipilih`}</p>
         <ManagerError error={create.error} />
         <SubmitButton act={create} ready={chosen.length > 0} type="button" onClick={makeBatch}>

@@ -29,7 +29,8 @@ const OPERATOR = {
 };
 const hh = (id, unit, status, source) => ({
   id, estate_id: "e1", unit_id: `u-${id}`, unit_code: unit, status, status_reason: null, occupancy: "owner_occupied",
-  ipl_start_period: "2027-01", onboarding: { source, invite_batch_id: null }, started_on: "2026-11-01", ended_on: null, version: 2,
+  ipl_start_period: "2027-01", onboarding: { source, invite_batch_id: null }, started_on: "2026-11-01", ended_on: null,
+  owner_invite_open: status !== "pending_activation", version: 2,
 });
 const BATCH = { id: "bt1", estate_id: "e1", household_ids: ["h1", "h2"], status: "draft", sent_count: 0, version: 1 };
 

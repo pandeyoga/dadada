@@ -598,16 +598,30 @@ async def test_owner_accept_activates_household_and_occupancy(rc, staff):
 
 
 async def test_suspended_household_read_only_and_accept_refused(rc, staff):
-    """T11-a: undangan di rumah tangga `suspended` tidak bisa diterima; anggota hanya bisa membaca."""
+    """T11-a: undangan di rumah tangga `suspended` tidak bisa diterima; anggota hanya bisa membaca.
+    Rumah tangga yang belum aktif hanya ditangguhkan lewat pembatalan BAST (transisi langsung di sini);
+    pengelola hanya menangguhkan rumah tangga `active` (I-2)."""
     pending = await _bast_home(rc, staff)
     home = await _home(rc, staff)
-    for h in (pending, home):
-        hh = await repo.scoped(HOUSEHOLDS, h.ectx).get(h.hid)
-        await tx.run_in_transaction(
-            lambda s, h=h, hh=hh: household_service.suspend_household(
-                h.ectx, h.hid, "ditangguhkan untuk uji", hh["version"], session=s
-            )
+    hh = await repo.scoped(HOUSEHOLDS, pending.ectx).get(pending.hid)
+    await tx.run_in_transaction(
+        lambda s: transitions.transition(
+            repo.scoped(HOUSEHOLDS, pending.ectx),
+            pending.hid,
+            field="status",
+            from_states=["pending_activation"],
+            to_state="suspended",
+            expected_version=hh["version"],
+            reason="handover_cancelled",
+            session=s,
         )
+    )
+    hh = await repo.scoped(HOUSEHOLDS, home.ectx).get(home.hid)
+    await tx.run_in_transaction(
+        lambda s: household_service.suspend_household(
+            home.ectx, home.hid, "ditangguhkan untuk uji", hh["version"], session=s
+        )
+    )
     _problem(await _accept(rc, pending.owner_mid, pending.token), 422, "invalid_request")
     r = await rc.get(f"{BASE}/households/{home.hid}/members", headers=auth(home.token))
     assert r.status_code == 200, r.text
