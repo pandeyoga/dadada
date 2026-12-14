@@ -193,17 +193,38 @@ def check_invite(
     return phone, perms
 
 
+async def _phone_person(ctx: repo.Ctx, phone: str, session: Any) -> dict | None:
+    """Orang bernomor `phone` (unik per org, `uq_persons_phone`), atau None. Anak atau orang tergabung
+    ditolak dengan pesan umum yang sama dengan nomor tidak sah (`PHONE_REFUSED`); alasan hanya di
+    `context`."""
+    found = await repo.scoped(PERSONS, replace(ctx, estate_id=None)).find(
+        {"phone_e164": phone}, limit=1, session=session
+    )
+    if not found:
+        return None
+    person = found[0]
+    if person.get("is_minor") or person.get("merged_into"):
+        reason = "person_minor" if person.get("is_minor") else "person_merged"
+        raise errors.InvalidRequest(PHONE_REFUSED, context={"reason": reason})
+    return person
+
+
+async def check_invitee(ctx: repo.Ctx, data: MemberInviteIn) -> None:
+    """Pra-cek orang penerima sebelum login legacy dibuat (R6, T11-g): nomor tidak sah, nomor anak (I-04:
+    anak tanpa akun di F2), atau orang tergabung -> `PHONE_REFUSED`, sehingga undangan yang ditolak tidak
+    meninggalkan baris `portal_users`. Dibaca di luar transaksi; `invite_member` memeriksa ulang."""
+    phone = identity.normalize_phone(data.phone)
+    if phone is None:
+        raise errors.InvalidRequest(PHONE_REFUSED, context={"reason": "phone_invalid"})
+    await _phone_person(ctx, phone, None)
+
+
 async def _person_for_phone(ctx: repo.Ctx, phone: str, full_name: str, session: Any) -> dict:
-    """Satu orang per nomor E.164 (dibuat dengan nama ketikan pengundang bila belum ada). Nomor milik anak
-    atau orang tergabung ditolak dengan pesan umum yang sama dengan nomor tidak sah (`PHONE_REFUSED`)."""
-    persons = repo.scoped(PERSONS, replace(ctx, estate_id=None))
-    found = await persons.find({"phone_e164": phone}, limit=1, session=session)
-    if found:
-        person = found[0]
-        if person.get("is_minor") or person.get("merged_into"):
-            reason = "person_minor" if person.get("is_minor") else "person_merged"
-            raise errors.InvalidRequest(PHONE_REFUSED, context={"reason": reason})
+    """Satu orang per nomor E.164 (dibuat dengan nama ketikan pengundang bila belum ada)."""
+    person = await _phone_person(ctx, phone, session)
+    if person is not None:
         return person
+    persons = repo.scoped(PERSONS, replace(ctx, estate_id=None))
     return await persons.insert(Person(full_name=full_name.strip(), phone_e164=phone), session=session)
 
 

@@ -218,12 +218,13 @@ async def persons_for_login(
     org_id: str, portal_user_id: str, phone: str | None, *, session: Any = None
 ) -> list[dict]:
     """Orang milik login (R11): tertaut `portal_user_id`, atau belum tertaut ke login mana pun dan nomornya
-    sama. Orang yang sudah tertaut ke login lain tidak pernah cocok lewat nomor."""
+    sama. Orang yang sudah tertaut ke login lain tidak pernah cocok lewat nomor. Anak tidak pernah cocok
+    lewat jalur mana pun (I-04: anak tanpa akun selama belum ada persetujuan wali; T11-g)."""
     alts: list[dict] = [{"portal_user_id": portal_user_id}]
     if phone:
         alts.append({"phone_e164": phone, "portal_user_id": None})
     ctx = repo.Ctx(org_id=org_id, actor=_READER)
-    flt = {"$or": alts, "merged_into": None}
+    flt = {"$or": alts, "merged_into": None, "is_minor": {"$ne": True}}
     return await repo.scoped(PERSONS, ctx).find(flt, sort=_JOINED, limit=10, session=session)
 
 

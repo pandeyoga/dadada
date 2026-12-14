@@ -15,7 +15,15 @@ from db import ORG_ID as ORG
 from db import db
 from estate.adapters import identity
 from estate.adapters.staff_auth import StaffUser
-from estate.identity import household_service, member_service, roles, service, setup_service, tokens
+from estate.identity import (
+    auth_service,
+    household_service,
+    member_service,
+    roles,
+    service,
+    setup_service,
+    tokens,
+)
 from estate.identity.household_models import (
     CONSENTS,
     HOUSEHOLDS,
@@ -326,22 +334,101 @@ async def test_invite_shows_typed_name_not_stored_person(rc, staff):
     assert gone.json()["name"] == "Nama Ketikan B" and name_a not in gone.text
 
 
+async def _special_person(home: Home, phone: str, *, minor: bool) -> dict:
+    """Orang bernomor HP yang tidak boleh diundang: anak (wali = pemilik `home`) atau orang tergabung."""
+    persons = repo.scoped(PERSONS, repo.Ctx(org_id=ORG, actor=SYSTEM))
+    owner = (await _person_by_phone(home.owner_phone))[0]["id"]
+    if minor:
+        doc = Person(
+            full_name="Anak Uji Rahasia", phone_e164=phone, is_minor=True, guardian_person_ids=[owner]
+        )
+    else:
+        doc = Person(full_name="Orang Gabung Rahasia", phone_e164=phone, merged_into=owner)
+    return await tx.run_in_transaction(lambda s: persons.insert(doc, session=s))
+
+
 async def test_invite_minor_phone_refused_like_invalid_phone(rc, staff):
     """T11-b: nomor milik anak ditolak dengan galat yang sama persis dengan nomor tidak sah."""
     home = await _home(rc, staff)
     phone = _phone()
-    persons = repo.scoped(PERSONS, repo.Ctx(org_id=ORG, actor=SYSTEM))
-    guardian = (await _person_by_phone(home.owner_phone))[0]["id"]
-    child = Person(
-        full_name="Anak Uji Rahasia", phone_e164=phone, is_minor=True, guardian_person_ids=[guardian]
-    )
-    await tx.run_in_transaction(lambda s: persons.insert(child, session=s))
+    await _special_person(home, phone, minor=True)
     minor = await _invite(rc, home, phone=phone)
     invalid = await _invite(rc, home, phone="12")
     _problem(minor, 422, "invalid_request")
     _problem(invalid, 422, "invalid_request")
     assert minor.json() == invalid.json()
     assert "anak" not in minor.text.lower() and "Rahasia" not in minor.text
+
+
+async def test_refused_invite_creates_no_login(rc, staff):
+    """T11-g: nomor anak/orang tergabung ditolak sebelum login legacy dibuat (R6): tanpa `portal_users`."""
+    home = await _home(rc, staff)
+    for minor in (True, False):
+        phone = _phone()
+        await _special_person(home, phone, minor=minor)
+        _problem(await _invite(rc, home, phone=_local(phone)), 422, "invalid_request")
+        assert await identity.find_login(ORG, phone) is None
+        assert await db.portal_users.count_documents({"org_id": ORG, "phone": phone}) == 0
+    assert await db.portal_users.count_documents({"org_id": ORG, "phone": "12"}) == 0
+
+
+async def _minor_member(home: Home, person_id: str, *, active: bool) -> str:
+    members = repo.scoped(MEMBERS, home.ectx)
+    hh = await repo.scoped(HOUSEHOLDS, home.ectx).get(home.hid)
+
+    async def fn(s):
+        m = await members.insert(
+            HouseholdMember(
+                household_id=hh["id"],
+                unit_id=hh["unit_id"],
+                person_id=person_id,
+                role="minor",
+                resides=True,
+                status="invited",
+                invite=Invite(
+                    status="pending",
+                    name="Anak Uji",
+                    expires_at=bizdate.now_utc() + timedelta(hours=72),
+                    invited_by=SYSTEM,
+                ),
+            ),
+            session=s,
+        )
+        if active:
+            await transitions.transition(
+                members,
+                m["id"],
+                field="status",
+                from_states=["invited"],
+                to_state="active",
+                expected_version=m["version"],
+                session=s,
+            )
+        return m["id"]
+
+    return await tx.run_in_transaction(fn)
+
+
+async def test_minor_login_resolves_no_memberships(rc, staff):
+    """T11-g (I-04): login yang nomornya milik anak tidak pernah terhubung ke orang anak itu."""
+    h1, h2 = await _home(rc, staff), await _home(rc, staff)
+    phone = _phone()
+    child = await _special_person(h1, phone, minor=True)
+    active_mid = await _minor_member(h1, child["id"], active=True)
+    invited_mid = await _minor_member(h2, child["id"], active=False)
+    await identity.ensure_login_for_invite(ORG, phone, "Anak Uji")  # login legacy sudah ada untuk nomor itu
+    token = await _login(rc, staff, phone)
+    me = (await rc.get(f"{BASE}/me", headers=auth(token))).json()
+    assert me["households"] == [] and me["capabilities"]["resident"] is False
+    assert (await rc.get(f"{BASE}/me/invitations", headers=auth(token))).json()["items"] == []
+    for hid in (h1.hid, h2.hid):
+        _problem(await rc.get(f"{BASE}/households/{hid}/members", headers=auth(token)), 404, "not_found")
+    _problem(await _accept(rc, invited_mid, token), 404, "not_found")
+    _problem(await _accept(rc, active_mid, token), 404, "not_found")
+    assert (await _member(h2, invited_mid))["status"] == "invited"
+    ev = {"org_id": ORG, "payload": {"member_id": invited_mid, "estate_id": h2.ectx.estate_id}}
+    await tx.run_in_transaction(lambda s: auth_service.ensure_invitee_login(ev, s))  # handler P2
+    assert (await _person_by_phone(phone))[0]["portal_user_id"] is None
 
 
 async def test_invite_requires_step_up(rc, staff):

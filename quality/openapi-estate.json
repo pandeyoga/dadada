@@ -4243,7 +4243,7 @@
         "x-scope": "household"
       },
       "post": {
-        "description": "Aturan tanpa DB dulu, lalu login penerima lewat fungsi legacy di luar transaksi estate (R6): bila\ntransaksi batal, login tanpa keanggotaan tertinggal (aman). Galat adapter sudah berupa problem+json.",
+        "description": "Aturan tanpa DB dulu, lalu pra-cek orang penerima (anak/orang tergabung ditolak, T11-g), baru login\npenerima lewat fungsi legacy di luar transaksi estate (R6): undangan yang ditolak tidak membuat login;\nbila transaksi batal, login tanpa keanggotaan tertinggal (aman). Galat adapter sudah problem+json.",
         "operationId": "invite_member_api_resident_v1_households__hid__members_post",
         "parameters": [
           {

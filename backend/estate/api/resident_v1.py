@@ -301,12 +301,14 @@ async def list_members(hid: str, mp: MemberPrincipal = _MEMBER_R) -> dict:
 async def invite_member(
     hid: str, body: MemberInviteIn, mp: MemberPrincipal = _MANAGE_W, idem: IdemRequest = _IDEM_INVITE
 ) -> JSONResponse:
-    """Aturan tanpa DB dulu, lalu login penerima lewat fungsi legacy di luar transaksi estate (R6): bila
-    transaksi batal, login tanpa keanggotaan tertinggal (aman). Galat adapter sudah berupa problem+json."""
+    """Aturan tanpa DB dulu, lalu pra-cek orang penerima (anak/orang tergabung ditolak, T11-g), baru login
+    penerima lewat fungsi legacy di luar transaksi estate (R6): undangan yang ditolak tidak membuat login;
+    bila transaksi batal, login tanpa keanggotaan tertinggal (aman). Galat adapter sudah problem+json."""
     p = mp.principal
-    member_service.check_invite(mp.member, mp.household, body, bizdate.estate_today(mp.estate))
-    await identity.ensure_login_for_invite(p.org_id, body.phone, body.full_name)
     ctx = _ctx(p)
+    member_service.check_invite(mp.member, mp.household, body, bizdate.estate_today(mp.estate))
+    await member_service.check_invitee(ctx, body)
+    await identity.ensure_login_for_invite(p.org_id, body.phone, body.full_name)
 
     async def fn(session: Any) -> tuple[int, dict]:
         doc = await member_service.invite_member(

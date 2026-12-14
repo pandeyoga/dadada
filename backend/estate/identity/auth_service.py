@@ -314,6 +314,8 @@ async def ensure_invitee_login(event: dict, session: Any) -> None:
     person = await persons.get(member["person_id"], session=session)
     if person is None or person.get("portal_user_id") or not person.get("phone_e164"):
         return
+    if person.get("is_minor"):  # I-04/T11-g: anak tanpa login selama belum ada persetujuan wali
+        return
     try:
         who = await identity.ensure_login_for_invite(org, person["phone_e164"], person["full_name"])
     except errors.InvalidRequest as exc:
