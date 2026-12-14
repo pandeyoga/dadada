@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from helpers import STAFF
 
@@ -25,6 +25,8 @@ class OrgWorld:
     any_customer_id: str | None = None  # pelanggan seed (org A); org B tanpa pelanggan
     scope_id: str = ""  # cakupan aktif kawasan (proyek utuh)
     operator_id: str = ""  # operator org
+    household_ids: list[str] = field(default_factory=list)  # rumah tangga BAST (kawasan aktif)
+    member_ids: list[str] = field(default_factory=list)  # anggota pemilik (invited) rumah tangga itu
 
 
 @dataclass
@@ -73,7 +75,56 @@ def _now_iso() -> str:
     return now_utc().isoformat()
 
 
-async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag: str) -> OrgWorld:
+async def _activate_estate(ctx, estate_id: str, operator_id: str) -> None:
+    """Buku, ketentuan, go-live, dan kontak eskalasi, lalu `setup -> active` (DD-30)."""
+    from estate.identity import service, setup_service
+    from estate.identity.models import BasisDoc, EscalationContact, EstatePatch
+    from platform_data import tx
+
+    async def _go(s):
+        book = await setup_service.create_book(ctx, estate_id, operator_id, "BK-UJI", None, session=s)
+        term = setup_service.TermIn(
+            operator_id=operator_id,
+            book_id=book["id"],
+            valid_from="2026-01-01",
+            basis_doc=BasisDoc(type="sk", ref="SK-UJI"),
+        )
+        await setup_service.create_term(ctx, estate_id, term, session=s)
+        contact = EscalationContact(
+            id="c1", name="Jaga", phone_e164="+628123456789", kind="estate_emergency", order=0
+        )
+        patch = EstatePatch(go_live_period="2026-01", escalation_contacts=[contact])
+        est = await service.patch_estate(ctx, estate_id, patch, 1, session=s)
+        await service.activate_estate(ctx, estate_id, est["version"], session=s)
+
+    await tx.run_in_transaction(_go)
+
+
+async def _bast_households(org_id: str, project_id: str, estate_id: str, n: int) -> tuple[list, list]:
+    """`n` BAST live diproses outbox: (id rumah tangga, id anggota pemilik), urut id."""
+    import handover_engine as he
+    import indexes
+    from estate.identity.household_models import HOUSEHOLDS, MEMBERS
+    from platform_data import outbox, repo
+    from platform_data.schema import ActorRef
+
+    assert await indexes.ensure_handover_issued_unique()
+    for _ in range(n):
+        unit_id = await make_bast_unit(org_id, project_id)
+        await he.issue(org_id, unit_id, "uji", override=True, override_reason="dunia uji F2")
+    for _ in range(20):
+        if await outbox.dispatch_once(org_ids=[org_id]) == 0:
+            break
+    ectx = repo.Ctx(org_id=org_id, actor=ActorRef(type="system", id="uji"), estate_id=estate_id)
+    households = await repo.scoped(HOUSEHOLDS, ectx).find(sort=[("id", 1)])
+    members = await repo.scoped(MEMBERS, ectx).find(sort=[("id", 1)])
+    assert len(households) == n, "BAST dunia uji harus menjadi rumah tangga"
+    return [h["id"] for h in households], [m["id"] for m in members]
+
+
+async def _org_world(
+    org_id: str, owner_email: str, staff_email: str, login, tag: str, n_households: int
+) -> OrgWorld:
     from core_utils import new_id
     from db import db
     from estate.identity import service, setup_service
@@ -109,6 +160,8 @@ async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag
         await flags.enable(org_id, STAFF, session=s)
 
     await tx.run_in_transaction(_enable)
+    await _activate_estate(ctx, estate["id"], operator_id)
+    household_ids, member_ids = await _bast_households(org_id, project_id, estate["id"], n_households)
     cust = await db.customers.find_one({"org_id": org_id}, {"_id": 0, "id": 1}, sort=[("id", 1)])
     return OrgWorld(
         org_id=org_id,
@@ -119,6 +172,8 @@ async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag
         scope_id=scope_id,
         operator_id=operator_id,
         any_customer_id=(cust or {}).get("id"),
+        household_ids=household_ids,
+        member_ids=member_ids,
     )
 
 
@@ -130,8 +185,8 @@ async def build_world(client, login) -> World:
         return await login(email, pw)
 
     tag_a, tag_b = secrets.token_hex(2).upper(), secrets.token_hex(2).upper()
-    a = await _org_world("org-sipro", "owner@sipro.co.id", "sales@sipro.co.id", login, tag_a)
-    b = await _org_world(_ORG_B, _B_USERS[0][1], _B_USERS[1][1], login_b, tag_b)
+    a = await _org_world("org-sipro", "owner@sipro.co.id", "sales@sipro.co.id", login, tag_a, 2)
+    b = await _org_world(_ORG_B, _B_USERS[0][1], _B_USERS[1][1], login_b, tag_b, 1)
     return World(a=a, b=b)
 
 

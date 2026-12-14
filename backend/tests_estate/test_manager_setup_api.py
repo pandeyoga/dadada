@@ -320,7 +320,7 @@ async def test_require_estate_role_unit(client, world, project_a):
     users = await _users(world.a.org_id)
     owner, sales = _su(users["owner"]), _su(users["sales"])
     ctx = Ctx(org_id=world.a.org_id, actor=ActorRef(type="staff", id=owner.user_id))
-    dep = deps.require_estate_role("pengelola_admin")
+    dep = deps.require_estate_role("pengelola_admin", write=False)
 
     async def put(**kw):
         item = setup_service.AssignmentIn(user_id=sales.user_id, roles=["pengelola_admin"], **kw)
@@ -334,8 +334,10 @@ async def test_require_estate_role_unit(client, world, project_a):
     await put()
     assert (await dep(eid=eid, user=sales)).estate_id == eid
     with pytest.raises(errors.Forbidden):
-        await deps.require_estate_role("satpam", "teknisi_kawasan")(eid=eid, user=sales)  # tanpa irisan peran
-    assert (await deps.require_estate_role("satpam", "pengelola_admin")(eid=eid, user=sales)).estate_id == eid
+        no_overlap = deps.require_estate_role("satpam", "teknisi_kawasan", write=False)
+        await no_overlap(eid=eid, user=sales)  # tanpa irisan peran
+    overlap = deps.require_estate_role("satpam", "pengelola_admin", write=False)
+    assert (await overlap(eid=eid, user=sales)).estate_id == eid
 
     today = bizdate.estate_today({"timezone": "Asia/Jakarta"})
     year = int(today[:4])

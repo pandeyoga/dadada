@@ -37,9 +37,16 @@ async def test_dump_and_full_list_exclude_estate(world):
 
 async def test_restore_ignores_estate_collections(world):  # Review Focus 4
     before = await collections.raw(ESTATES).find_one({"id": world.a.estate_id}, {"_id": 0})
-    payload = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
-    payload["data"]["estates"] = [{**before, "name": "DITIMPA"}]
-    payload["data"]["pd_outbox_events"] = [{"id": "x", "org_id": world.a.org_id}]
+    meta = (await data_mgmt_backup.dump_org(world.a.org_id, "uji"))["meta"]
+    # Dunia uji punya rumah tangga dari BAST (rujukan estate): arsip penuh mode replace ditolak utuh oleh
+    # pemeriksaan rujukan (diuji di bawah). Arsip yang hanya memuat koleksi estate menguji "diabaikan".
+    payload = {
+        "meta": meta,
+        "data": {
+            "estates": [{**before, "name": "DITIMPA"}],
+            "pd_outbox_events": [{"id": "x", "org_id": world.a.org_id}],
+        },
+    }
     for mode in ("merge", "replace"):
         rep = await data_mgmt_backup.restore(payload, world.a.org_id, "uji", mode, await owner_user(world.a))
         assert rep["collections"]["estates"] == {"ignored": True}
@@ -55,7 +62,14 @@ async def test_purge_rejected_whole_when_project_referenced(client, world):  # R
         headers=auth(world.a.owner_token),
         json={"groups": ["transaksi", "proyek"], "confirm": "HAPUS", "snapshot": False},
     )
-    assert r.status_code == 409 and world.a.project_id in r.json()["detail"]
+    assert r.status_code == 409 and "modul kawasan" in r.json()["detail"]  # pelanggan dulu
+    assert counts == {c: await db[c].count_documents({"org_id": org}) for c in counts}
+    only = await client.post(
+        "/api/data-mgmt/purge",
+        headers=auth(world.a.owner_token),
+        json={"groups": ["proyek"], "confirm": "HAPUS", "snapshot": False},
+    )
+    assert only.status_code == 409 and world.a.project_id in only.json()["detail"]
     assert counts == {c: await db[c].count_documents({"org_id": org}) for c in counts}
     prev = (await client.get("/api/data-mgmt/purge/preview", headers=auth(world.a.owner_token))).json()
     assert prev["blocked"] is True and world.a.project_id in prev["estate_refs"]["project"]
@@ -185,7 +199,7 @@ async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(
             await data_mgmt_backup.restore(
                 payload, world.a.org_id, "uji", "replace", await owner_user(world.a)
             )
-        assert exc.value.refs == {"customer": [cid]}
+        assert set(exc.value.refs) == {"customer"} and cid in exc.value.refs["customer"]
         assert await db.customers.count_documents({"id": cid}) == 1
     finally:
         await db.customers.delete_many({"id": dup_id})

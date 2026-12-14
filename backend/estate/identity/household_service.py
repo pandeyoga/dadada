@@ -13,19 +13,21 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 
-from platform_data import bizdate, flags, outbox, repo, transitions
+from platform_data import bizdate, errors, failpoints, flags, outbox, repo, transitions, tx
 from platform_data.schema import ActorRef
 
 from estate.adapters import customers, handover, units
 from estate.identity import member_service, queries, roles
 from estate.identity.household_models import (
     HOUSEHOLDS,
+    INVITE_BATCHES,
     MEMBERS,
     OWNERSHIPS,
     PENDING_LINKS,
     PERSONS,
     BillTo,
     Household,
+    InviteBatch,
     Onboarding,
     OwnershipParty,
     PendingLink,
@@ -435,3 +437,246 @@ async def on_scope_created(event: dict, session: Any) -> None:
     if not project_id:
         return
     await _relink(repo.Ctx(org_id=org, actor=ACTOR), {"project_id": project_id}, session)
+
+
+# --- batch undangan backfill, tangguhkan, hidupkan lagi (pengelola) ----------------------------
+
+_CHUNK = repo.MAX_LIMIT
+REASON_MIN, REASON_MAX = 10, 200
+_RETRIES = 4
+
+
+def _chunks(ids: list[str]) -> list[list[str]]:
+    return [ids[i : i + _CHUNK] for i in range(0, len(ids), _CHUNK)]
+
+
+async def _open_owner_households(ectx: repo.Ctx, ids: list[str], session: Any) -> set[str]:
+    """Rumah tangga di `ids` yang sudah punya anggota pemilik terbuka (`invited`/`active`)."""
+    found: set[str] = set()
+    members = repo.scoped(MEMBERS, ectx)
+    for chunk in _chunks(ids):
+        flt = {
+            "household_id": {"$in": chunk},
+            "role": {"$in": sorted(roles.OWNER_ROLES)},
+            "status": {"$in": list(member_service.OPEN)},
+        }
+        found |= {m["household_id"] for m in await members.find(flt, session=session)}
+    return found
+
+
+async def create_invite_batch(
+    ctx: repo.Ctx, estate_id: str, household_ids: list[str], *, session: Any
+) -> dict:
+    """Batch `draft`. Semua rumah tangga harus milik kawasan, `pending_activation`, `bast_backfill`, dan
+    belum punya undangan pemilik terbuka; selain itu 422 dengan `invalid_ids` (urutan masukan)."""
+    ids = list(dict.fromkeys(household_ids))
+    if not 1 <= len(ids) <= 500:
+        raise errors.InvalidRequest("Batch berisi 1 sampai 500 rumah tangga.")
+    ectx = _at(ctx, estate_id)
+    found: dict[str, dict] = {}
+    for chunk in _chunks(ids):
+        rows = await repo.scoped(HOUSEHOLDS, ectx).find({"id": {"$in": chunk}}, session=session)
+        found.update({h["id"]: h for h in rows})
+    invited = await _open_owner_households(ectx, [i for i in ids if i in found], session)
+    invalid = [
+        i
+        for i in ids
+        if i not in found
+        or found[i]["status"] != "pending_activation"
+        or found[i]["onboarding"]["source"] != BACKFILL
+        or i in invited
+    ]
+    if invalid:
+        raise errors.InvalidRequest(
+            "Sebagian rumah tangga tidak bisa diundang: bukan milik kawasan ini, bukan menunggu aktivasi, "
+            "bukan data backfill, atau pemiliknya sudah diundang.",
+            invalid_ids=invalid,
+        )
+    model = InviteBatch(household_ids=ids, requested_by=ctx.actor, status="draft")
+    return await repo.scoped(INVITE_BATCHES, ectx).insert(model, session=session)
+
+
+async def _load_batch(ectx: repo.Ctx, batch_id: str) -> dict:
+    batch = await repo.scoped(INVITE_BATCHES, ectx).get(batch_id)
+    if batch is None:
+        raise errors.NotFound("Batch undangan tidak ditemukan.")
+    return batch
+
+
+async def _start_sending(ectx: repo.Ctx, batch_id: str) -> dict:
+    """`draft -> sending`. Pengirim yang kalah CAS memakai keadaan terbaru (sudah `sending`/`sent`)."""
+
+    async def fn(s: Any) -> dict:
+        batches = repo.scoped(INVITE_BATCHES, ectx)
+        batch = await batches.get(batch_id, session=s)
+        if batch is None:
+            raise errors.NotFound("Batch undangan tidak ditemukan.")
+        if batch["status"] != "draft":
+            return batch
+        return await transitions.transition(
+            batches,
+            batch_id,
+            field="status",
+            from_states=["draft"],
+            to_state="sending",
+            expected_version=batch["version"],
+            session=s,
+        )
+
+    try:
+        return await tx.run_in_transaction(fn)
+    except errors.StateConflict:
+        return await _load_batch(ectx, batch_id)
+
+
+async def _invite_household(ctx: repo.Ctx, ectx: repo.Ctx, hid: str, batch_id: str) -> None:
+    """Satu transaksi per rumah tangga: lewati bila tidak lagi menunggu aktivasi atau pemiliknya sudah
+    punya undangan terbuka; selain itu undang pemilik dan catat batch di `onboarding`."""
+
+    async def fn(s: Any) -> None:
+        households = repo.scoped(HOUSEHOLDS, ectx)
+        household = await households.get(hid, session=s)
+        if household is None or household["status"] != "pending_activation":
+            return
+        if await _open_owner_households(ectx, [hid], s):
+            return
+        person_id = household["bill_to"].get("person_id")
+        if not person_id:
+            return
+        await member_service.invite_owner(ctx, household, person_id, invited_by=ctx.actor, session=s)
+        onboarding = {**household["onboarding"], "invite_batch_id": batch_id}
+        await households.patch(
+            hid, {"onboarding": onboarding}, expected_version=household["version"], session=s
+        )
+
+    for attempt in range(_RETRIES):
+        try:
+            await tx.run_in_transaction(fn)
+            return
+        except (errors.Duplicate, errors.StateConflict):
+            # Pengirim lain menang balapan (indeks anggota terbuka / versi rumah tangga): baca ulang.
+            if attempt == _RETRIES - 1:
+                raise
+
+
+async def send_invite_batch(ctx: repo.Ctx, estate_id: str, batch_id: str) -> dict:
+    """Kirim batch (dapat dilanjutkan; BUKAN satu transaksi): `draft->sending`, satu transaksi per rumah
+    tangga, lalu `sending->sent` dengan `sent_count`. Aman dijalankan bersamaan: yang menjaga hanya indeks
+    anggota terbuka dan lewati-bila-sudah-ada di `_invite_household`."""
+    ectx = _at(ctx, estate_id)
+    batch = await _load_batch(ectx, batch_id)
+    if batch["status"] == "sent":
+        return batch
+    if batch["status"] == "draft":
+        batch = await _start_sending(ectx, batch_id)
+    if batch["status"] == "sending":
+        for hid in batch["household_ids"]:
+            await _invite_household(ctx, ectx, hid, batch_id)
+            failpoints.hit("invite_batch.after_household")
+        batch = await _finish_sending(ectx, batch_id)
+    return batch
+
+
+async def _finish_sending(ectx: repo.Ctx, batch_id: str) -> dict:
+    """`sending -> sent`; `sent_count` = rumah tangga batch yang punya undangan dari batch ini."""
+
+    async def fn(s: Any) -> dict:
+        batches = repo.scoped(INVITE_BATCHES, ectx)
+        batch = await batches.get(batch_id, session=s)
+        if batch is None:
+            raise errors.NotFound("Batch undangan tidak ditemukan.")
+        if batch["status"] == "sent":
+            return batch
+        flt = {"id": {"$in": batch["household_ids"]}, "onboarding.invite_batch_id": batch_id}
+        count = await repo.scoped(HOUSEHOLDS, ectx).count(flt, session=s)
+        return await transitions.transition(
+            batches,
+            batch_id,
+            field="status",
+            from_states=["sending"],
+            to_state="sent",
+            expected_version=batch["version"],
+            set_fields={"sent_count": count},
+            session=s,
+        )
+
+    try:
+        return await tx.run_in_transaction(fn)
+    except errors.StateConflict:  # pengirim lain menutup lebih dulu
+        batch = await _load_batch(ectx, batch_id)
+        if batch["status"] != "sent":
+            raise
+        return batch
+
+
+def _clean_reason(reason: str) -> str:
+    reason = (reason or "").strip()
+    if not REASON_MIN <= len(reason) <= REASON_MAX:
+        raise errors.InvalidRequest(f"Alasan wajib {REASON_MIN} sampai {REASON_MAX} karakter.")
+    return reason
+
+
+async def _household_ctx(ctx: repo.Ctx, hid: str, session: Any) -> repo.Ctx:
+    if ctx.estate_id:
+        return ctx
+    estate_id = await queries.household_estate_id(ctx.org_id, hid, session=session)
+    if estate_id is None:
+        raise errors.NotFound("Rumah tangga tidak ditemukan.")
+    return _at(ctx, estate_id)
+
+
+async def _load_household(ectx: repo.Ctx, hid: str, session: Any) -> dict:
+    household = await repo.scoped(HOUSEHOLDS, ectx).get(hid, session=session)
+    if household is None:
+        raise errors.NotFound("Rumah tangga tidak ditemukan.")
+    return household
+
+
+async def suspend_household(ctx: repo.Ctx, hid: str, reason: str, version: int, *, session: Any) -> dict:
+    """`pending_activation|active -> suspended` oleh pengelola (alasan 10..200 karakter)."""
+    reason = _clean_reason(reason)
+    ectx = await _household_ctx(ctx, hid, session)
+    household = await _load_household(ectx, hid, session)
+    if household["status"] == "suspended":
+        raise errors.IllegalTransition("Rumah tangga sudah ditangguhkan.")
+    return await transitions.transition(
+        repo.scoped(HOUSEHOLDS, ectx),
+        hid,
+        field="status",
+        from_states=["pending_activation", "active"],
+        to_state="suspended",
+        expected_version=version,
+        reason=reason,
+        set_fields={"status_reason": reason},
+        session=session,
+    )
+
+
+async def reinstate_household(ctx: repo.Ctx, hid: str, reason: str, version: int, *, session: Any) -> dict:
+    """`suspended -> active`, hanya bila kepemilikannya masih berlaku dan ada anggota pemilik `active`."""
+    reason = _clean_reason(reason)
+    ectx = await _household_ctx(ctx, hid, session)
+    household = await _load_household(ectx, hid, session)
+    if household["status"] != "suspended":
+        raise errors.IllegalTransition("Rumah tangga tidak sedang ditangguhkan.")
+    own = await repo.scoped(OWNERSHIPS, ectx).get(household["ownership_id"], session=session)
+    if own is None or own["status"] not in OPEN_OWNERSHIP:
+        raise errors.InvalidRequest("Kepemilikan unit sudah berakhir; rumah tangga tidak dihidupkan lagi.")
+    flt = {
+        "household_id": hid,
+        "role": {"$in": sorted(roles.OWNER_ROLES)},
+        "status": "active",
+    }
+    if await repo.scoped(MEMBERS, ectx).count(flt, session=session) == 0:
+        raise errors.InvalidRequest("Rumah tangga belum punya anggota pemilik yang aktif.")
+    return await transitions.transition(
+        repo.scoped(HOUSEHOLDS, ectx),
+        hid,
+        field="status",
+        from_states=["suspended"],
+        to_state="active",
+        expected_version=version,
+        reason=reason,
+        set_fields={"status_reason": reason},
+        session=session,
+    )

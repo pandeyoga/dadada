@@ -26,6 +26,8 @@ def fill_values(world: Any) -> dict[str, str]:
         "eid": world.a.estate_id,
         "sid": world.a.scope_id,
         "oid": world.a.operator_id,
+        "hid": world.a.household_ids[0],
+        "batch_id": "batch-uji-tidak-ada",  # 403/404 jatuh sebelum rute mencari batch
     }
 
 

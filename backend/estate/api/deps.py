@@ -21,6 +21,7 @@ __all__ = [
     "owned_estate",
     "owned_operator",
     "require_estate_role",
+    "require_household_staff",
     "require_idempotency",
     "require_org_owner",
     "require_same_origin",
@@ -120,24 +121,51 @@ class EstateStaff:
     estate_id: str
 
 
-def require_estate_role(*roles: str) -> Callable:
-    """Peran kawasan (R10): owner org lolos semua; selain itu butuh penugasan `active` di kawasan ini
-    dengan jendela berlaku (`valid_from <= hari ini <= valid_until`, zona kawasan) dan irisan `roles`
-    (tanpa `roles` = penugasan aktif apa pun). Kawasan org lain atau tidak ada -> 404, selain itu 403."""
+async def _estate_staff(user: StaffUser, estate: dict, roles: tuple[str, ...]) -> EstateStaff:
+    """Owner org lolos (R10); selain itu butuh penugasan `active` berlaku di kawasan dengan irisan `roles`."""
+    eid = estate["id"]
+    if has_org_role(user, "owner"):
+        return EstateStaff(user=user, estate_id=eid)
+    today = bizdate.estate_today(estate)
+    for a in await queries.active_assignments(ctx_of(user), eid, user.user_id):
+        if a["valid_from"] <= today and (a.get("valid_until") is None or today <= a["valid_until"]):
+            if not roles or set(a["roles"]) & set(roles):
+                return EstateStaff(user=user, estate_id=eid)
+    raise errors.Forbidden()
 
-    async def _dep(eid: str, user: StaffUser = Depends(current_staff)) -> EstateStaff:
-        ctx = ctx_of(user)
-        est = await queries.get_estate(ctx, eid)
+
+def require_estate_role(*roles: str, write: bool) -> Callable:
+    """Gerbang kesiapan dulu (503, T9-a), lalu peran kawasan (R10): owner org lolos semua; selain itu butuh
+    penugasan `active` di kawasan ini dengan jendela berlaku (`valid_from <= hari ini <= valid_until`, zona
+    kawasan) dan irisan `roles` (tanpa `roles` = penugasan aktif apa pun). Kawasan org lain atau tidak ada
+    -> 404, selain itu 403."""
+    _gate = gate(write=write)
+
+    async def _dep(
+        eid: str, _ready: StaffUser = Depends(_gate), user: StaffUser = Depends(current_staff)
+    ) -> EstateStaff:
+        est = await queries.get_estate(ctx_of(user), eid)
         if est is None:
             raise errors.NotFound("Kawasan tidak ditemukan.")
-        if has_org_role(user, "owner"):
-            return EstateStaff(user=user, estate_id=eid)
-        today = bizdate.estate_today(est)
-        for a in await queries.active_assignments(ctx, eid, user.user_id):
-            if a["valid_from"] <= today and (a.get("valid_until") is None or today <= a["valid_until"]):
-                if not roles or set(a["roles"]) & set(roles):
-                    return EstateStaff(user=user, estate_id=eid)
-        raise errors.Forbidden()
+        return await _estate_staff(user, est, roles)
+
+    return _dep
+
+
+def require_household_staff(*roles: str, write: bool) -> Callable:
+    """Seperti `require_estate_role` untuk path `/households/{hid}`: kawasan dicari dari rumah tangganya.
+    Rumah tangga tidak ada atau milik org lain -> 404 (setelah gerbang kesiapan)."""
+    _gate = gate(write=write)
+
+    async def _dep(
+        hid: str, _ready: StaffUser = Depends(_gate), user: StaffUser = Depends(current_staff)
+    ) -> EstateStaff:
+        ctx = ctx_of(user)
+        eid = await queries.household_estate_id(user.org_id, hid)
+        est = await queries.get_estate(ctx, eid) if eid else None
+        if est is None:
+            raise errors.NotFound("Rumah tangga tidak ditemukan.")
+        return await _estate_staff(user, est, roles)
 
     return _dep
 

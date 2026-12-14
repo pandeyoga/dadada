@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, TypedDict
 
-from platform_data import repo
+from platform_data import collections, crypto, repo
 
+from estate.adapters import units
+from estate.identity.household_models import HOUSEHOLDS, MEMBERS, PENDING_LINKS, PERSONS
 from estate.identity.models import BOOKS, ESTATES, OPERATORS, SCOPES, STAFF, TERMS
 
 # Butir syarat aktivasi (DD-30). Nama ini ikut ke `extra["missing"]` problem+json.
@@ -103,3 +105,77 @@ async def activation_gaps(ctx: repo.Ctx, estate: dict, *, session: Any = None) -
     if not estate.get("escalation_contacts"):
         gaps.append(GAP_CONTACT)
     return gaps
+
+
+# --- rumah tangga (pengelola) ----------------------------------------------------------------
+
+
+class Page(TypedDict):
+    items: list[dict]
+    next_cursor: str | None
+
+
+async def household_estate_id(org_id: str, hid: str, *, session: Any = None) -> str | None:
+    """Kawasan pemilik rumah tangga di org ini. Org lain atau tidak ada -> `None` (pemanggil: 404)."""
+    doc = await collections.raw(HOUSEHOLDS).find_one(
+        {"org_id": org_id, "id": hid}, {"_id": 0, "estate_id": 1}, session=session
+    )
+    return doc["estate_id"] if doc else None
+
+
+async def list_households(
+    ctx: repo.Ctx, estate_id: str, *, status: str | None, cursor: str | None, limit: int
+) -> Page:
+    """Satu halaman rumah tangga kawasan, urutan `id` naik. `next_cursor` = `id` terakhir bila masih ada."""
+    base: dict[str, Any] = {"status": status} if status else {}
+    flt = {**base, "id": {"$gt": cursor}} if cursor else base
+    households = repo.scoped(HOUSEHOLDS, _at(ctx, estate_id))
+    items = await households.find(flt or None, sort=[("id", 1)], limit=limit)
+    if len(items) < limit:
+        return {"items": items, "next_cursor": None}
+    # Halaman penuh: `limit` bisa 100 (= batas repo), jadi intip satu baris sesudahnya.
+    last = items[-1]["id"]
+    more = await households.find({**base, "id": {"$gt": last}}, sort=[("id", 1)], limit=1)
+    return {"items": items, "next_cursor": last if more else None}
+
+
+async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:
+    """Rumah tangga + anggotanya (nama dan `phone_masked`; nomor polos tidak pernah keluar dari sini)."""
+    estate_id = await household_estate_id(ctx.org_id, hid)
+    if estate_id is None:
+        return None
+    ectx = _at(ctx, estate_id)
+    household = await repo.scoped(HOUSEHOLDS, ectx).get(hid)
+    if household is None:
+        return None
+    order = [("created_at", 1), ("id", 1)]
+    members = await repo.scoped(MEMBERS, ectx).find({"household_id": hid}, sort=order)
+    persons = {}
+    if members:
+        ids = sorted({m["person_id"] for m in members})
+        found = await repo.scoped(PERSONS, ctx).find({"id": {"$in": ids}})
+        persons = {p["id"]: p for p in found}
+    out = []
+    for m in members:
+        p = persons.get(m["person_id"]) or {}
+        phone = p.get("phone_e164")
+        out.append(
+            {
+                **m,
+                "full_name": p.get("full_name"),
+                "phone_masked": crypto.mask_phone(phone) if isinstance(phone, str) else None,
+            }
+        )
+    return {**household, "members": out}
+
+
+async def list_pending_links(ctx_org: repo.Ctx, project_id: str, status: str = "open") -> list[dict]:
+    """Tautan BAST tertunda proyek (R18: tanpa scope kawasan), terlama dulu, dengan `unit_code` legacy."""
+    rows = await repo.scoped(PENDING_LINKS, ctx_org).find(
+        {"project_id": project_id, "status": status}, sort=[("created_at", 1), ("id", 1)]
+    )
+    out = []
+    for link in rows:
+        unit = await units.get_unit(ctx_org.org_id, link["unit_id"])
+        out.append({**link, "unit_code": (unit.code or None) if unit else None})
+    return out

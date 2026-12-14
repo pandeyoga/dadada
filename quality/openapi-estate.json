@@ -169,6 +169,67 @@
         "title": "BasisDoc",
         "type": "object"
       },
+      "BatchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "household_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Household Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "household_ids"
+        ],
+        "title": "BatchIn",
+        "type": "object"
+      },
+      "BatchOut": {
+        "additionalProperties": false,
+        "properties": {
+          "estate_id": {
+            "title": "Estate Id",
+            "type": "string"
+          },
+          "household_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Household Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "sent_count": {
+            "title": "Sent Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "estate_id",
+          "household_ids",
+          "status",
+          "sent_count",
+          "version"
+        ],
+        "title": "BatchOut",
+        "type": "object"
+      },
       "BookIn": {
         "additionalProperties": false,
         "properties": {
@@ -254,6 +315,12 @@
           "version"
         ],
         "title": "BookOut",
+        "type": "object"
+      },
+      "EmptyIn": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "EmptyIn",
         "type": "object"
       },
       "EscalationContact": {
@@ -580,6 +647,207 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HouseholdDetailOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ended_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "estate_id": {
+            "title": "Estate Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ipl_start_period": {
+            "title": "Ipl Start Period",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberOut"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "occupancy": {
+            "title": "Occupancy",
+            "type": "string"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingOut"
+          },
+          "started_on": {
+            "title": "Started On",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "unit_code": {
+            "title": "Unit Code",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "estate_id",
+          "unit_id",
+          "unit_code",
+          "status",
+          "status_reason",
+          "occupancy",
+          "ipl_start_period",
+          "onboarding",
+          "started_on",
+          "ended_on",
+          "version",
+          "members"
+        ],
+        "title": "HouseholdDetailOut",
+        "type": "object"
+      },
+      "HouseholdOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ended_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "estate_id": {
+            "title": "Estate Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ipl_start_period": {
+            "title": "Ipl Start Period",
+            "type": "string"
+          },
+          "occupancy": {
+            "title": "Occupancy",
+            "type": "string"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingOut"
+          },
+          "started_on": {
+            "title": "Started On",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "unit_code": {
+            "title": "Unit Code",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "estate_id",
+          "unit_id",
+          "unit_code",
+          "status",
+          "status_reason",
+          "occupancy",
+          "ipl_start_period",
+          "onboarding",
+          "started_on",
+          "ended_on",
+          "version"
+        ],
+        "title": "HouseholdOut",
+        "type": "object"
+      },
+      "HouseholdPageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HouseholdOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "HouseholdPageOut",
+        "type": "object"
+      },
       "Items_BookOut_": {
         "additionalProperties": false,
         "properties": {
@@ -665,6 +933,146 @@
         "title": "Items[StaffOut]",
         "type": "object"
       },
+      "MemberOut": {
+        "additionalProperties": false,
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "invite_expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Expires At"
+          },
+          "invite_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Status"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "string"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "resides": {
+            "title": "Resides",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "full_name",
+          "phone_masked",
+          "role",
+          "resides",
+          "permissions",
+          "status",
+          "valid_from",
+          "valid_until",
+          "invite_status",
+          "invite_expires_at"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
+      "OnboardingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "invite_batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Batch Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "invite_batch_id"
+        ],
+        "title": "OnboardingOut",
+        "type": "object"
+      },
       "OperatorIn": {
         "additionalProperties": false,
         "properties": {
@@ -744,6 +1152,76 @@
           "version"
         ],
         "title": "OperatorOut",
+        "type": "object"
+      },
+      "PendingLinkOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "handover_id": {
+            "title": "Handover Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Code"
+          }
+        },
+        "required": [
+          "id",
+          "handover_id",
+          "unit_code",
+          "reason",
+          "detail",
+          "created_at"
+        ],
+        "title": "PendingLinkOut",
+        "type": "object"
+      },
+      "PendingLinksOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingLinkOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PendingLinksOut",
         "type": "object"
       },
       "ScopeIn": {
@@ -940,6 +1418,28 @@
           "assignments"
         ],
         "title": "StaffPutIn",
+        "type": "object"
+      },
+      "StatusChangeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "version"
+        ],
+        "title": "StatusChangeIn",
         "type": "object"
       },
       "TaxProfileIn": {
@@ -1606,6 +2106,267 @@
         "x-scope": "estate"
       }
     },
+    "/api/manager/v1/estates/{eid}/households": {
+      "get": {
+        "operationId": "list_households_api_manager_v1_estates__eid__households_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending_activation",
+                    "active",
+                    "suspended",
+                    "ended"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Households",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/invite-batches": {
+      "post": {
+        "operationId": "create_invite_batch_api_manager_v1_estates__eid__invite_batches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Invite Batch",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/invite-batches/{batch_id}/send": {
+      "post": {
+        "operationId": "send_invite_batch_api_manager_v1_estates__eid__invite_batches__batch_id__send_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Invite Batch",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/pending-links": {
+      "get": {
+        "operationId": "list_pending_links_api_manager_v1_estates__eid__pending_links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingLinksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Pending Links",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
     "/api/manager/v1/estates/{eid}/scopes": {
       "get": {
         "operationId": "list_scopes_api_manager_v1_estates__eid__scopes_get",
@@ -1962,6 +2723,161 @@
           "estate-manager-setup"
         ],
         "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/households/{hid}": {
+      "get": {
+        "operationId": "get_household_api_manager_v1_households__hid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Household",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/households/{hid}/reinstate": {
+      "post": {
+        "operationId": "reinstate_household_api_manager_v1_households__hid__reinstate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reinstate Household",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/households/{hid}/suspend": {
+      "post": {
+        "operationId": "suspend_household_api_manager_v1_households__hid__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suspend Household",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
         "x-money": false,
         "x-scope": "estate"
       }
