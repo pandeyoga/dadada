@@ -1,4 +1,430 @@
 {
+  "app_devices": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "device_id": {
+          "bsonType": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "idle_expires_at": {
+          "bsonType": "date"
+        },
+        "last_seen_at": {
+          "bsonType": "date"
+        },
+        "name": {
+          "bsonType": "string",
+          "maxLength": 60
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "bsonType": "string",
+          "enum": [
+            "web",
+            "android",
+            "ios"
+          ]
+        },
+        "portal_user_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "refresh_family": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "refresh_hash": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "refresh_rotated_at": {
+          "bsonType": "date"
+        },
+        "revoked_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "revoked_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "self",
+            "owner",
+            "manager",
+            "refresh_reuse",
+            "logout",
+            null
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "active",
+            "revoked"
+          ]
+        },
+        "step_up_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "step_up_method": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "otp",
+            "staff_code",
+            null
+          ]
+        },
+        "step_up_ref": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "device_id",
+        "history",
+        "id",
+        "idle_expires_at",
+        "last_seen_at",
+        "name",
+        "org_id",
+        "platform",
+        "portal_user_id",
+        "refresh_family",
+        "refresh_hash",
+        "refresh_rotated_at",
+        "status",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "portal_user_id",
+            1
+          ],
+          [
+            "device_id",
+            1
+          ]
+        ],
+        "name": "uq_devices_user_device",
+        "partial": {
+          "status": "active"
+        },
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": true,
+        "keys": [
+          [
+            "refresh_hash",
+            1
+          ]
+        ],
+        "name": "uq_devices_refresh",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.auth_service",
+    "status_field": "status",
+    "transitions": {
+      "active": [
+        "revoked"
+      ]
+    }
+  },
+  "consent_records": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "action": {
+          "bsonType": "string",
+          "enum": [
+            "given",
+            "withdrawn"
+          ]
+        },
+        "at": {
+          "bsonType": "date"
+        },
+        "channel": {
+          "bsonType": "string",
+          "enum": [
+            "app",
+            "staff"
+          ]
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "evidence": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "device_id": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "file_id": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "ip_hash": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "given_by_person_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "person_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "purpose": {
+          "bsonType": "string",
+          "enum": [
+            "pdp_resident_app",
+            "guardian_minor"
+          ]
+        },
+        "text_version": {
+          "bsonType": "string",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "action",
+        "at",
+        "channel",
+        "created_at",
+        "created_by",
+        "evidence",
+        "given_by_person_id",
+        "id",
+        "org_id",
+        "person_id",
+        "purpose",
+        "text_version",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "person_id",
+            1
+          ],
+          [
+            "purpose",
+            1
+          ],
+          [
+            "at",
+            1
+          ]
+        ],
+        "name": "uq_consent_event",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.member_service",
+    "status_field": null,
+    "transitions": {}
+  },
   "estate_operators": {
     "$jsonSchema": {
       "additionalProperties": false,
@@ -200,6 +626,219 @@
     "owner": "estate.identity.setup_service",
     "status_field": null,
     "transitions": {}
+  },
+  "estate_pending_links": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "cluster_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "detail": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "handover_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "project_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "bsonType": "string",
+          "enum": [
+            "no_scope",
+            "no_party_phone",
+            "conflict"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        },
+        "unit_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "handover_id",
+        "history",
+        "id",
+        "org_id",
+        "project_id",
+        "reason",
+        "status",
+        "unit_id",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "handover_id",
+            1
+          ]
+        ],
+        "name": "uq_pending_handover",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "project_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ]
+        ],
+        "name": "ix_pending_project_status",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": "status",
+    "transitions": {
+      "open": [
+        "resolved"
+      ]
+    }
   },
   "estate_scope_locks": {
     "$jsonSchema": {
@@ -1013,6 +1652,951 @@
       ]
     }
   },
+  "household_members": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "estate_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "household_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "invite": {
+          "additionalProperties": false,
+          "bsonType": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "accepted_at": {
+              "bsonType": [
+                "date",
+                "null"
+              ]
+            },
+            "expires_at": {
+              "bsonType": "date"
+            },
+            "invited_by": {
+              "additionalProperties": false,
+              "bsonType": "object",
+              "properties": {
+                "id": {
+                  "bsonType": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "bsonType": "string",
+                  "enum": [
+                    "staff",
+                    "resident",
+                    "system",
+                    "device"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            },
+            "invited_by_member_id": {
+              "bsonType": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "status": {
+              "bsonType": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "expired",
+                "revoked"
+              ]
+            }
+          },
+          "required": [
+            "expires_at",
+            "invited_by",
+            "status"
+          ]
+        },
+        "lease_ref": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "permissions": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "string"
+          },
+          "maxItems": 5
+        },
+        "person_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "purge_after": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "resides": {
+          "bsonType": "bool"
+        },
+        "revoked_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "revoked_by": {
+          "additionalProperties": false,
+          "bsonType": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "revoked_reason": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "role": {
+          "bsonType": "string",
+          "enum": [
+            "owner",
+            "co_owner",
+            "adult_member",
+            "minor",
+            "tenant_lead",
+            "tenant_member",
+            "helper"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "invited",
+            "active",
+            "revoked",
+            "expired"
+          ]
+        },
+        "unit_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "valid_from": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "valid_until": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "estate_id",
+        "history",
+        "household_id",
+        "id",
+        "org_id",
+        "permissions",
+        "person_id",
+        "resides",
+        "role",
+        "status",
+        "unit_id",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "household_id",
+            1
+          ],
+          [
+            "person_id",
+            1
+          ]
+        ],
+        "name": "uq_members_open",
+        "partial": {
+          "status": {
+            "$in": [
+              "invited",
+              "active"
+            ]
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "person_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ]
+        ],
+        "name": "ix_members_person",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "purge_after",
+            1
+          ]
+        ],
+        "name": "ttl_members_purge",
+        "partial": null,
+        "ttl_seconds": 0,
+        "unique": false
+      }
+    ],
+    "owner": "estate.identity.member_service",
+    "status_field": "status",
+    "transitions": {
+      "active": [
+        "expired",
+        "revoked"
+      ],
+      "invited": [
+        "active",
+        "expired",
+        "revoked"
+      ]
+    }
+  },
+  "households": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "bill_to": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "name_snapshot": {
+              "bsonType": "string",
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "person_id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "owner",
+                "tenant"
+              ]
+            }
+          },
+          "required": [
+            "name_snapshot",
+            "person_id",
+            "type"
+          ]
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "emergency_contacts": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "name": {
+                "bsonType": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              "phone_e164": {
+                "bsonType": "string",
+                "pattern": "^\\+[1-9][0-9]{7,14}$"
+              },
+              "relation": {
+                "bsonType": "string",
+                "maxLength": 40,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "phone_e164",
+              "relation"
+            ]
+          },
+          "maxItems": 10
+        },
+        "ended_on": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "estate_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "ipl_start_period": {
+          "bsonType": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+        },
+        "occupancy": {
+          "bsonType": "string",
+          "enum": [
+            "owner_occupied",
+            "rented",
+            "vacant",
+            "unknown"
+          ]
+        },
+        "onboarding": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "invite_batch_id": {
+              "bsonType": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "source": {
+              "bsonType": "string",
+              "enum": [
+                "bast_live",
+                "bast_backfill",
+                "manual"
+              ]
+            }
+          },
+          "required": [
+            "source"
+          ]
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "ownership_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "started_on": {
+          "bsonType": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "pending_activation",
+            "active",
+            "suspended",
+            "ended"
+          ]
+        },
+        "status_event_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "status_reason": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "unit_code": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "unit_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "bill_to",
+        "created_at",
+        "created_by",
+        "emergency_contacts",
+        "estate_id",
+        "history",
+        "id",
+        "ipl_start_period",
+        "occupancy",
+        "onboarding",
+        "org_id",
+        "ownership_id",
+        "started_on",
+        "status",
+        "unit_code",
+        "unit_id",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "unit_id",
+            1
+          ]
+        ],
+        "name": "uq_households_unit_open",
+        "partial": {
+          "status": {
+            "$in": [
+              "pending_activation",
+              "active",
+              "suspended"
+            ]
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "estate_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ]
+        ],
+        "name": "ix_households_estate_status",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": "status",
+    "transitions": {
+      "active": [
+        "ended",
+        "suspended"
+      ],
+      "pending_activation": [
+        "active",
+        "ended",
+        "suspended"
+      ],
+      "suspended": [
+        "active",
+        "ended"
+      ]
+    }
+  },
+  "invite_batches": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "estate_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "household_ids": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "requested_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "sent_count": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 0
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "draft",
+            "sending",
+            "sent"
+          ]
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "estate_id",
+        "history",
+        "household_ids",
+        "id",
+        "org_id",
+        "requested_by",
+        "sent_count",
+        "status",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "id",
+            1
+          ]
+        ],
+        "name": "uq_invite_batches_id",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "estate_id",
+            1
+          ],
+          [
+            "status",
+            1
+          ]
+        ],
+        "name": "ix_invite_batches_status",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": "status",
+    "transitions": {
+      "draft": [
+        "sending"
+      ],
+      "sending": [
+        "sent"
+      ]
+    }
+  },
   "ledger_books": {
     "$jsonSchema": {
       "additionalProperties": false,
@@ -1230,6 +2814,196 @@
     "status_field": "status",
     "transitions": {
       "active": [
+        "closed"
+      ]
+    }
+  },
+  "occupancy_periods": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "ends_on": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "estate_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "household_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "occupant_type": {
+          "bsonType": "string",
+          "enum": [
+            "owner",
+            "tenant"
+          ]
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "starts_on": {
+          "bsonType": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "unit_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "estate_id",
+        "history",
+        "household_id",
+        "id",
+        "occupant_type",
+        "org_id",
+        "starts_on",
+        "status",
+        "unit_id",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "unit_id",
+            1
+          ]
+        ],
+        "name": "uq_occupancy_open",
+        "partial": {
+          "status": "open"
+        },
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": "status",
+    "transitions": {
+      "open": [
         "closed"
       ]
     }
@@ -2409,5 +4183,475 @@
     "owner": "platform_data.transitions",
     "status_field": null,
     "transitions": {}
+  },
+  "persons": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "birth_year": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ],
+          "maximum": 2100,
+          "minimum": 1900
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "customer_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "deceased_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "email": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 254
+        },
+        "full_name": {
+          "bsonType": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "guardian_person_ids": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "string"
+          },
+          "maxItems": 4
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "is_minor": {
+          "bsonType": "bool"
+        },
+        "merged_into": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "phone_e164": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\+[1-9][0-9]{7,14}$"
+        },
+        "portal_user_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "created_at",
+        "created_by",
+        "full_name",
+        "guardian_person_ids",
+        "id",
+        "is_minor",
+        "org_id",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "phone_e164",
+            1
+          ]
+        ],
+        "name": "uq_persons_phone",
+        "partial": {
+          "phone_e164": {
+            "$type": "string"
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "customer_id",
+            1
+          ]
+        ],
+        "name": "uq_persons_customer",
+        "partial": {
+          "customer_id": {
+            "$type": "string"
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": null,
+    "transitions": {}
+  },
+  "unit_ownerships": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "basis": {
+          "bsonType": "string",
+          "enum": [
+            "bast_developer",
+            "ajb_resale",
+            "waris",
+            "hibah",
+            "lelang",
+            "koreksi"
+          ]
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "deal_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "estate_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "evidence_file_ids": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "string"
+          },
+          "maxItems": 20
+        },
+        "handover_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "history": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "actor": {
+                "additionalProperties": false,
+                "bsonType": "object",
+                "properties": {
+                  "id": {
+                    "bsonType": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "bsonType": "string",
+                    "enum": [
+                      "staff",
+                      "resident",
+                      "system",
+                      "device"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type"
+                ]
+              },
+              "at": {
+                "bsonType": "date"
+              },
+              "from_state": {
+                "bsonType": "string"
+              },
+              "reason": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_state": {
+                "bsonType": "string"
+              }
+            },
+            "required": [
+              "actor",
+              "at",
+              "from_state",
+              "to_state"
+            ]
+          },
+          "maxItems": 20
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "parties": {
+          "bsonType": "array",
+          "items": {
+            "additionalProperties": false,
+            "bsonType": "object",
+            "properties": {
+              "person_id": {
+                "bsonType": "string",
+                "minLength": 1
+              },
+              "role": {
+                "bsonType": "string",
+                "enum": [
+                  "owner",
+                  "co_owner"
+                ]
+              },
+              "share_bp": {
+                "bsonType": [
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "maximum": 10000,
+                "minimum": 0
+              }
+            },
+            "required": [
+              "person_id",
+              "role"
+            ]
+          },
+          "maxItems": 10,
+          "minItems": 1
+        },
+        "status": {
+          "bsonType": "string",
+          "enum": [
+            "pending_verification",
+            "active",
+            "ended",
+            "disputed"
+          ]
+        },
+        "unit_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "valid_from": {
+          "bsonType": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "valid_to": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "verified_by_user_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "basis",
+        "created_at",
+        "created_by",
+        "estate_id",
+        "evidence_file_ids",
+        "history",
+        "id",
+        "org_id",
+        "parties",
+        "status",
+        "unit_id",
+        "updated_at",
+        "valid_from",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "unit_id",
+            1
+          ]
+        ],
+        "name": "uq_ownership_unit_open",
+        "partial": {
+          "status": {
+            "$in": [
+              "active",
+              "disputed"
+            ]
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "handover_id",
+            1
+          ]
+        ],
+        "name": "uq_ownership_handover",
+        "partial": {
+          "handover_id": {
+            "$type": "string"
+          }
+        },
+        "ttl_seconds": null,
+        "unique": true
+      }
+    ],
+    "owner": "estate.identity.household_service",
+    "status_field": "status",
+    "transitions": {
+      "active": [
+        "disputed",
+        "ended"
+      ],
+      "disputed": [
+        "active"
+      ],
+      "pending_verification": [
+        "active"
+      ]
+    }
   }
 }

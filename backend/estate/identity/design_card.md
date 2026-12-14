@@ -231,3 +231,283 @@ Permanen (jejak siapa memegang peran kapan).
 ### Uji wajib
 `tests_estate/test_identity_setup.py`: `test_validator_rejects_stray_field`, `test_put_staff_replaces_set`,
 `test_put_staff_rejects_foreign_user`.
+
+## Koleksi `persons`
+
+### Pemilik
+`estate.identity.household_service` (penulis menyusul di Task 8-11). Org-level: satu orang satu baris untuk semua kawasan. Dibaca lewat `queries`. Rujukan legacy: `customer_id` (koleksi `customers`).
+
+### Penulis status
+Tidak ada field status.
+
+### Invarian
+- `is_minor` mengharuskan `guardian_person_ids` tidak kosong (validator model; penulis juga memeriksa, tidak ada di `$jsonSchema`).
+- Nomor HP E.164 unik per org hanya bila bertipe string; orang tanpa nomor boleh banyak.
+- Penggabungan orang (P1) wajib mengosongkan `phone_e164` orang yang digabung (R22).
+
+### Indeks
+- `uq_persons_phone` (org_id, phone_e164), unik, kunci bisnis, parsial `phone_e164 $type string`.
+- `uq_persons_customer` (org_id, customer_id), unik, parsial `customer_id $type string`.
+
+### Retensi
+Permanen selama ada hubungan kependudukan. Dihapus/di-anonim lewat alur PDP di fase lain.
+
+### PII
+`phone_e164`, `email`, `full_name`, `birth_year`, status anak (`is_minor`). Di DTO pengelola dan anggota lain nomor dimasker.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_person_minor_requires_guardian`, `test_person_phone_pattern`, `test_persons_phone_unique_only_when_string`.
+
+## Koleksi `unit_ownerships`
+
+### Pemilik
+`estate.identity.household_service`. Berscope kawasan. Rujukan legacy: `unit_id`, `handover_id`.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `pending_verification` atau `active` | BAST terbit (`active`) atau pencatatan manual (`pending_verification`) |
+| `pending_verification` | `active` | Verifikasi pengelola |
+| `active` | `ended` | Kepemilikan berpindah |
+| `active` | `disputed` | Sengketa |
+| `disputed` | `active` | Sengketa selesai |
+
+### Invarian
+- Satu kepemilikan terbuka (`active`/`disputed`) per unit.
+- Satu kepemilikan per BAST.
+- Minimal satu pihak; `share_bp` dalam basis poin (aturan #6).
+
+### Indeks
+- `uq_ownership_unit_open` (org_id, unit_id), unik, parsial `status $in [active, disputed]`.
+- `uq_ownership_handover` (org_id, handover_id), unik, kunci bisnis, parsial `handover_id $type string`.
+
+### Retensi
+Permanen (riwayat kepemilikan).
+
+### PII
+Hanya `person_id`; nama dan nomor ada di `persons`. `evidence_file_ids` merujuk berkas bukti.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_models_are_strict`.
+
+## Koleksi `households`
+
+### Pemilik
+`estate.identity.household_service`. Berscope kawasan. Rujukan legacy: `unit_id`.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `pending_activation` | BAST terbit / pembuatan manual |
+| `pending_activation` | `active` | Aktivasi oleh pemilik pertama |
+| `pending_activation` | `suspended`, `ended` | Pembatalan BAST / penutupan |
+| `active` | `suspended` | BAST dibatalkan |
+| `active` | `ended` | Rumah tangga berakhir |
+| `suspended` | `active` | BAST terbit ulang, pemilik sama (R13) |
+| `suspended` | `ended` | BAST terbit ulang, pembeli lain (R13) |
+
+Field yang bisa diubah langsung (patchable): `ownership_id`, `occupancy`, `emergency_contacts`, `onboarding`.
+
+### Invarian
+- Satu rumah tangga terbuka (`pending_activation`/`active`/`suspended`) per unit.
+- `emergency_contacts` ≤ 10.
+- `ipl_start_period` = bulan setelah tanggal BAST lokal kawasan.
+
+### Indeks
+- `uq_households_unit_open` (org_id, unit_id), unik, kunci bisnis, parsial `status $in [pending_activation, active, suspended]`.
+- `ix_households_estate_status` (org_id, estate_id, status).
+
+### Retensi
+Permanen (riwayat hunian).
+
+### PII
+`emergency_contacts` (nama, `phone_e164`, hubungan), `bill_to.name_snapshot`.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_one_open_household_per_unit`, `test_insert_status_must_be_initial`.
+
+## Koleksi `invite_batches`
+
+### Pemilik
+`estate.identity.household_service`. Berscope kawasan. Satu batch = satu permintaan kirim undangan massal.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `draft` | Pengelola membuat batch |
+| `draft` | `sending` | Pengiriman dimulai |
+| `sending` | `sent` | Semua undangan terkirim |
+
+### Invarian
+- 1..500 rumah tangga per batch.
+- `sent_count` tidak negatif.
+
+### Indeks
+- `uq_invite_batches_id` (org_id, id), unik, kunci bisnis.
+- `ix_invite_batches_status` (org_id, estate_id, status).
+
+### Retensi
+Permanen (jejak siapa mengundang kapan).
+
+### PII
+Tidak ada. `requested_by` hanya merujuk aktor.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`.
+
+## Koleksi `household_members`
+
+### Pemilik
+`estate.identity.member_service`. Berscope kawasan.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `invited` | Undangan dibuat |
+| `invited` | `active` | Penerima login dan menerima |
+| `invited` | `expired`, `revoked` | Kedaluwarsa 72 jam / dicabut |
+| `active` | `revoked` | Dicabut pemilik atau pengelola |
+| `active` | `expired` | `valid_until` lewat |
+
+Patchable: `permissions`, `valid_until`, `valid_from`, `invite`, `revoked_reason`, `purge_after`, `revoked_at`, `revoked_by`.
+
+### Invarian
+- Satu keanggotaan terbuka (`invited`/`active`) per (rumah tangga, orang).
+- `permissions` himpunan bagian `roles.PERMISSIONS`, dan penulis membatasinya dengan `roles.role_bounds`.
+- Peran berbatas waktu (`roles.TIME_BOUND_ROLES`) wajib punya `valid_until`.
+
+### Indeks
+- `uq_members_open` (org_id, household_id, person_id), unik, kunci bisnis, parsial `status $in [invited, active]`.
+- `ix_members_person` (org_id, person_id, status).
+- `ttl_members_purge` (purge_after), TTL 0 detik.
+
+### Retensi
+Anggota penyewa/ART yang dicabut atau kedaluwarsa dihapus 1 tahun kemudian lewat `purge_after` (TTL). Anggota pemilik permanen.
+
+### PII
+Hanya `person_id`. `lease_ref` bisa memuat nomor perjanjian sewa.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_one_open_membership_per_person`.
+
+## Koleksi `occupancy_periods`
+
+### Pemilik
+`estate.identity.household_service`. Berscope kawasan.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `open` | Hunian dimulai |
+| `open` | `closed` | Hunian berakhir; mengisi `ends_on` |
+
+### Invarian
+Satu masa hunian terbuka per unit.
+
+### Indeks
+- `uq_occupancy_open` (org_id, unit_id), unik, kunci bisnis, parsial `status = open`.
+
+### Retensi
+Permanen.
+
+### PII
+Tidak ada.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`.
+
+## Koleksi `consent_records`
+
+### Pemilik
+`estate.identity.member_service`. Org-level, hanya tambah (append-only): tidak ada patch maupun transisi.
+
+### Penulis status
+Tidak ada field status. Penarikan persetujuan adalah baris baru dengan `action = withdrawn`.
+
+### Invarian
+- Tidak pernah diubah atau dihapus.
+- Satu peristiwa per (orang, tujuan, waktu).
+
+### Indeks
+- `uq_consent_event` (org_id, person_id, purpose, at), unik, kunci bisnis.
+
+### Retensi
+Permanen (bukti persetujuan PDP).
+
+### PII
+`evidence.ip_hash` (hash, bukan IP), `device_id`. Tidak ada nama atau nomor.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`.
+
+## Koleksi `app_devices`
+
+### Pemilik
+`estate.identity.auth_service`. Org-level. Satu baris per perangkat per pengguna portal.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `active` | Login pertama di perangkat |
+| `active` | `revoked` | Cabut sendiri, pemilik, pengelola, pakai ulang refresh, atau keluar |
+
+Patchable: `refresh_*`, `step_up_*`, `last_seen_at`, `idle_expires_at`, `name`.
+
+### Invarian
+- Satu perangkat aktif per (pengguna, `device_id`).
+- `refresh_hash` unik global; hanya hash sha256 yang disimpan, tidak pernah token polos.
+- Rotasi refresh lewat CAS `version`.
+
+### Indeks
+- `uq_devices_user_device` (org_id, portal_user_id, device_id), unik, kunci bisnis, parsial `status = active`.
+- `uq_devices_refresh` (refresh_hash), unik, `global_scope` (token refresh dicari tanpa org).
+
+### Retensi
+Perangkat kedaluwarsa setelah 30 hari tidak aktif (`idle_expires_at`); baris dicabut tetap sebagai jejak.
+
+### PII
+`name` (nama perangkat bebas), `device_id`. `refresh_hash` bersifat rahasia dan tidak pernah masuk DTO.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_device_refresh_hash_unique_global`.
+
+## Koleksi `estate_pending_links`
+
+### Pemilik
+`estate.identity.household_service`. Org-level, tanpa scope kawasan (R18): kawasan belum diketahui saat dibuat. Pengelola membaca lewat `project_id`.
+
+### Penulis status
+Field `status`, lewat `platform_data.transitions`.
+
+| Dari | Ke | Pemicu |
+|---|---|---|
+| (awal) | `open` | BAST terbit tetapi belum ada cakupan, nomor pihak, atau terjadi konflik |
+| `open` | `resolved` | Diproses ulang (cakupan baru, R20) dan rumah tangga terbentuk |
+
+### Invarian
+Satu tautan per BAST.
+
+### Indeks
+- `uq_pending_handover` (org_id, handover_id), unik, kunci bisnis.
+- `ix_pending_project_status` (org_id, project_id, status).
+
+### Retensi
+Permanen (jejak). Yang `resolved` tidak diproses lagi.
+
+### PII
+Tidak ada.
+
+### Uji wajib
+`tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`.

@@ -26,7 +26,21 @@ SECRET_FIELDS = {
 
 ESTATE_PREFIXES = ("estate_", "pd_")
 # Cadangan statis bila registry estate tak terbaca; G20 menjaga isinya mencakup semua nama tanpa awalan.
-_ESTATE_FALLBACK = frozenset({"estates", "operator_terms", "ledger_books"})
+_ESTATE_FALLBACK = frozenset(
+    {
+        "estates",
+        "operator_terms",
+        "ledger_books",
+        "persons",
+        "unit_ownerships",
+        "households",
+        "invite_batches",
+        "household_members",
+        "occupancy_periods",
+        "consent_records",
+        "app_devices",
+    }
+)
 
 
 def estate_owned() -> frozenset[str]:
