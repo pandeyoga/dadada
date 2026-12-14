@@ -111,6 +111,68 @@ test("refresh ditolak (401) -> sesi berakhir, token dibuang, galat asli diterusk
   expect(getAccessToken()).toBeNull();
 });
 
+test("refresh gagal untuk 3 permintaan 401 bersamaan -> 1 refresh, 1 sesi berakhir", async () => {
+  setAccessToken(OLD);
+  const calls = [];
+  appApi.defaults.adapter = async (config) => {
+    calls.push(config.url);
+    if (config.url === "/auth/refresh") await tick();
+    return fail(config, 401, { code: "unauthenticated" });
+  };
+  const errs = await Promise.all(["/me", "/me/invitations", "/households/h1/members"].map((u) => appApi.get(u).catch((e) => e)));
+  expect(errs.map((e) => e.response.status)).toEqual([401, 401, 401]);
+  expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(1);
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(getAccessToken()).toBeNull();
+});
+
+test("401 terlambat setelah sesi berakhir: tanpa refresh lagi, tanpa sesi berakhir kedua", async () => {
+  setAccessToken(OLD);
+  const calls = [];
+  appApi.defaults.adapter = async (config) => {
+    calls.push(config.url);
+    if (config.url === "/lambat") await tick(); // terkirim dengan token lama, 401-nya datang belakangan
+    return fail(config, 401, { code: "unauthenticated" });
+  };
+  const slow = appApi.get("/lambat").catch((e) => e);
+  await appApi.get("/me").catch(() => {});
+  expect(ended).toHaveBeenCalledTimes(1);
+  const late = await slow;
+  const after = await appApi.get("/me/invitations").catch((e) => e);
+  expect([late.response.status, after.response.status]).toEqual([401, 401]);
+  expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(1);
+  expect(ended).toHaveBeenCalledTimes(1);
+});
+
+test("login baru setelah sesi berakhir: 401 berikutnya boleh refresh lagi", async () => {
+  setAccessToken(OLD);
+  const calls = [];
+  appApi.defaults.adapter = async (config) => { calls.push(config.url); return fail(config, 401, { code: "unauthenticated" }); };
+  await appApi.get("/me").catch(() => {});
+  expect(ended).toHaveBeenCalledTimes(1);
+  setAccessToken(NEW); // verifyOtp berhasil
+  await appApi.get("/me").catch(() => {});
+  expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(2);
+  expect(ended).toHaveBeenCalledTimes(2);
+});
+
+test("permintaan yang diulang setelah refresh membawa Idempotency-Key yang sama", async () => {
+  setAccessToken(OLD);
+  const KEY = "kunci-aksi-0001";
+  const sent = [];
+  appApi.defaults.adapter = async (config) => {
+    if (config.url === "/auth/refresh") return ok(config, { access_token: NEW, expires_in: 900, profile: {} });
+    sent.push([config.headers.Authorization, config.headers["Idempotency-Key"], config.data]);
+    if (config.headers.Authorization !== `Bearer ${NEW}`) return fail(config, 401, { code: "unauthenticated" });
+    return ok(config, {}, 201);
+  };
+  await appApi.post("/households/h1/members", { role: "helper" }, { headers: { "Idempotency-Key": KEY } });
+  expect(sent).toEqual([
+    [`Bearer ${OLD}`, KEY, JSON.stringify({ role: "helper" })],
+    [`Bearer ${NEW}`, KEY, JSON.stringify({ role: "helper" })],
+  ]);
+});
+
 test("galat jaringan tidak memicu refresh atau logout", async () => {
   setAccessToken(OLD);
   const calls = [];
