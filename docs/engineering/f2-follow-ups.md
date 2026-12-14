@@ -23,12 +23,12 @@ Hapus butirnya di PR yang menyelesaikannya.
   akses kode masuk tidak membawa asal permintaan. Saran: helper di `estate/compliance` yang menghitung
   HMAC-SHA256 IP dengan rahasia env baru tanpa nilai bawaan (aturan #8), lalu isi di semua pemanggil
   `record_access`.
-- **`estate-enable` saat estate sudah menyala menimpa `enabled_at`.** `backend/platform_data/flags.py:50-60`
-  (`flags.enable` selalu menulis `enabled_at = now_utc()`), dipakai `onboarding_source`
-  (`backend/estate/identity/household_service.py:94`, R12). *Enable* ulang, atau *disable* lalu *enable*,
-  membuat BAST yang belum diproses dan terbit sebelum waktu baru itu menjadi `bast_backfill` tanpa undangan
-  otomatis. Runbook pilot melarang *enable* ulang. Saran: biarkan `enabled_at` bila sudah `enabled: true`,
-  dan putuskan (ADR) apakah *re-enable* setelah *disable* memakai waktu pertama.
+- **`estate-enable` sesudah `estate-disable` mencatat `enabled_at` baru.** `backend/platform_data/flags.py`
+  (`flags.enable`), dipakai `onboarding_source` (`backend/estate/identity/household_service.py:94`, R12).
+  *Enable* ulang saat estate menyala sudah tidak mengubah `enabled_at`. Sesudah *disable*, BAST yang belum
+  diproses dan terbit sebelum *enable* berikutnya (termasuk selama estate mati) menjadi `bast_backfill`
+  tanpa undangan otomatis; pemiliknya diundang lewat batch. Saran: putuskan (ADR) apakah *re-enable* memakai
+  waktu *enable* pertama.
 - **Tidak ada rute "coba lagi" untuk satu tautan tertunda.** `backend/estate/api/manager_households_v1.py:254`
   (hanya `GET /estates/{eid}/pending-links`). Tautan `no_party_phone` dan `conflict` diproses ulang hanya saat
   cakupan baru dibuat (`scope.created`, R20) atau BAST di unit yang sama dibatalkan. Setelah data legacy

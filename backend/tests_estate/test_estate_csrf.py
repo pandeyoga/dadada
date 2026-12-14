@@ -10,6 +10,8 @@ from platform_data import errors, flags
 from starlette.requests import Request
 
 DISABLE = "/api/manager/v1/instance/estate-disable"
+# Rute cookie warga (tanpa Bearer, hanya cookie `rdg_refresh`): wajib ikut dijalani walker CSRF.
+COOKIE_ROUTES = (("POST", "/api/resident/v1/auth/refresh"), ("POST", "/api/resident/v1/auth/logout"))
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 EVIL = "https://situs-jahat.example"
 
@@ -44,6 +46,7 @@ def _rejected(r) -> bool:
 async def test_every_estate_write_route_rejects_foreign_origin(app, browser, world):
     routes = _estate_write_routes(app)
     assert ("POST", DISABLE) in routes
+    assert set(COOKIE_ROUTES) <= set(routes), "walker kehilangan rute cookie warga (ROUTE_PREFIXES?)"
     for method, path in routes:
         url = path.replace("{eid}", world.b.estate_id)
         r = await browser.request(method, url, headers={"Origin": EVIL, "Idempotency-Key": key()})

@@ -28,16 +28,19 @@ Uji pendukung (tidak wajib di tabel, ikut lulus di run yang sama):
 - Batch tanpa undangan ganda: `backend/tests_estate/test_manager_households_api.py::test_concurrent_send_no_duplicate_invites`.
 - Kode staf: `backend/tests_estate/test_resident_auth.py::test_step_up_code_cannot_login`,
   `backend/tests_estate/test_notifications_audit.py::test_step_up_code_requires_reason`.
+- Rumah tangga yang belum aktif tidak buntu (perbaikan tinjauan akhir I-1, I-2):
+  `backend/tests_estate/test_household_recovery.py::test_expired_live_owner_invite_recovers_through_new_batch`,
+  `backend/tests_estate/test_household_recovery.py::test_suspend_refused_while_pending_activation`.
 
 ## Run terakhir
 
-Tanggal: 2026-12-14. Kode: cabang `claude/gifted-planck-e3eoi2` dengan perubahan Task 16 (dokumen, deploy, dan
-uji dokumen; tanpa perubahan kode aplikasi). Mongo: replica set `rs0` di 27018, standalone di 27017. Satu
-proses pytest per direktori suite (AGENTS §4).
+Tanggal: 2026-12-14. Kode: cabang `claude/gifted-planck-e3eoi2` sesudah gelombang perbaikan tinjauan akhir F2
+(I-1, I-2, dan Minor: `enabled_at`, login bersamaan, refresh antartab, walker CSRF, lint live, runbook, rencana).
+Mongo: replica set `rs0` di 27018, standalone di 27017. Satu proses pytest per direktori suite (AGENTS §4).
 
 | Suite | Perintah | Hasil |
 |---|---|---|
-| `tests_estate` | `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q -p no:cacheprovider` | 504 lulus |
+| `tests_estate` | `cd backend && MONGO_URL="$RS_URL" python -m pytest tests_estate -q -p no:cacheprovider` | 509 lulus |
 | `tests_estate_standalone` | `cd backend && MONGO_URL="$SA_URL" python -m pytest tests_estate_standalone -q -p no:cacheprovider` | 14 lulus |
 | `tests_security` | `cd backend && MONGO_URL="$SA_URL" python -m pytest tests_security -q -p no:cacheprovider` | 145 lulus |
 | `tests_ai` | `cd backend && MONGO_URL="$SA_URL" python -m pytest tests_ai -q -p no:cacheprovider` | 136 lulus |
@@ -45,4 +48,4 @@ proses pytest per direktori suite (AGENTS §4).
 | Lint dan gerbang statis | `ruff check && scripts/gates/run.sh` | `All checks passed!`, `GERBANG LULUS` |
 | G17 terhadap basis | `python3 scripts/gates/g17_openapi_breaking.py --base origin/main` | Tidak ada perubahan yang memutus |
 | Deploy (tekstual) | `bash -n deploy/add_instance.sh`; `docker compose -f deploy/compose.instance.yml -f deploy/compose.instance.rs.yml --env-file deploy/ci/compose-ci.env config -q` | Lulus |
-| Frontend | `cd frontend && CI=true yarn test --watchAll=false && yarn lint:live && DISABLE_ESLINT_PLUGIN=true yarn build` | 563 uji lulus (39 suite), lint bersih, build sukses |
+| Frontend | `cd frontend && CI=true yarn test --watchAll=false && yarn lint:live && yarn build` | 568 uji lulus (39 suite), lint bersih (kini juga `surfaces/live` dan `lib/useLive.js`), build sukses (hanya 7 peringatan legacy) |

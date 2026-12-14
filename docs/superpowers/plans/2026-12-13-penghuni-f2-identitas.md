@@ -111,7 +111,7 @@
   - token akses `resident_app` 900 detik;
   - perangkat kedaluwarsa setelah 30 hari tidak aktif;
   - *step-up* berlaku 300 detik;
-  - undangan berlaku 72 jam;
+  - undangan berlaku 72 jam (undangan pemilik yang kedaluwarsa diulang lewat batch undangan Task 9; koreksi tinjauan akhir F2, I-1);
   - undangan anggota tertunda ≤ 10 per rumah tangga;
   - kontak darurat ≤ 10;
   - kode staf 8 digit, 10 menit; OTP 6 digit, 5 menit (P0);
@@ -793,7 +793,7 @@ git commit -m "feat(legacy-bast): hook record_handover_event tanpa transaksi, ca
   - `household_service.on_handover_cancelled(event, session)` (handler `handover.cancelled` / `identity.on_handover_cancelled`).
   - `household_service.on_scope_created(event, session)` (handler `scope.created` / `identity.relink_pending`, R20).
   - `household_service.ipl_start_period(handed_over_on: str, go_live_period: str | None) -> str` = `max(next_period(period_of(handed_over_on)), go_live_period or "")`.
-  - `member_service.invite_owner(ctx, household: dict, person_id: str, *, invited_by: ActorRef, session) -> dict`: member `owner`, `resides=True`, izin = `role_bounds("owner", resides=True, bill_to_type="owner")`, `invite.expires_at = now + 72 jam`. Menerbitkan `member.invited` (`dedup_key=f"member.invited:{member_id}:1"`). Lewati bila sudah ada keanggotaan terbuka.
+  - `member_service.invite_owner(ctx, household: dict, person_id: str, *, invited_by: ActorRef, session) -> dict`: member `owner`, `resides=True`, izin = `role_bounds("owner", resides=True, bill_to_type="owner")`, `invite.expires_at = now + 72 jam`. Menerbitkan `member.invited` (`dedup_key=f"member.invited:{member_id}:1"`). Lewati bila sudah ada keanggotaan terbuka. Undangan yang kedaluwarsa diulang lewat batch undangan Task 9 (koreksi tinjauan akhir F2, I-1).
   - `queries.find_active_scope(ctx_org, project_id, cluster_id) -> dict | None` (cluster dulu, lalu `"*"`).
   - `jobs.JOB_IDS` + `"estate_handover_reconcile"` (interval 15 menit); `jobs.reconcile_handovers_once(org_id) -> int`; `jobs.wake_reconcile()`.
   - `estate/handler_modules.py`: `HANDLER_MODULES: tuple[str, ...] = ("estate.identity.household_service",)`; `public_api` mengimpornya seperti `SPEC_MODULES` (galat dicatat).
@@ -879,12 +879,12 @@ git commit -m "feat(estate): BAST membentuk rumah tangga lewat cakupan, tautan t
 **Interfaces:**
 - Consumes: `member_service.invite_owner` (Task 8), `deps.require_estate_role` (Task 5).
 - Produces:
-  - `household_service.create_invite_batch(ctx, estate_id, household_ids: list[str], *, session) -> dict`. Tolak dengan `InvalidRequest("…", invalid_ids=[...])` (422) rumah tangga yang bukan milik kawasan, bukan `pending_activation`, bukan `bast_backfill`, atau sudah punya undangan pemilik terbuka.
+  - `household_service.create_invite_batch(ctx, estate_id, household_ids: list[str], *, session) -> dict`. Tolak dengan `InvalidRequest("…", invalid_ids=[...])` (422) rumah tangga yang bukan milik kawasan, bukan `pending_activation`, atau sudah punya undangan pemilik terbuka. Koreksi tinjauan akhir F2 (I-1): syarat `bast_backfill` dihapus, jadi batch juga mengundang ulang pemilik yang undangannya (72 jam, BAST live atau batch lama) kedaluwarsa; `HouseholdOut.owner_invite_open` menandai rumah tangga yang masih punya anggota pemilik terbuka.
   - `household_service.send_invite_batch(ctx, estate_id, batch_id) -> dict`. Dapat dilanjutkan:
     - tx `draft→sending` (dilewati bila sudah `sending`);
     - satu tx per rumah tangga: lewati bila sudah ada pemilik terbuka; `invite_owner` + patch `onboarding.invite_batch_id`;
     - tx `sending→sent` dengan `sent_count`.
-  - `household_service.suspend_household(ctx, hid, reason, version, *, session)`; `reinstate_household(...)` (`suspended→active` hanya bila ada anggota pemilik `active`, selain itu `InvalidRequest`).
+  - `household_service.suspend_household(ctx, hid, reason, version, *, session)` (koreksi tinjauan akhir F2, I-2: hanya dari `active`; `pending_activation` → `IllegalTransition`, karena rumah tangga itu tidak bisa dihidupkan lagi); `reinstate_household(...)` (`suspended→active` hanya bila ada anggota pemilik `active`, selain itu `InvalidRequest`).
   - `queries.list_households(ctx, estate_id, *, status: str | None, cursor: str | None, limit: int) -> Page`, dengan `Page = {"items": [...], "next_cursor": str | None}` dan urutan `id` naik.
   - `queries.household_detail(ctx, hid) -> dict | None`.
   - `queries.list_pending_links(ctx_org, project_id, status="open") -> list`.
@@ -897,7 +897,7 @@ Rute (prefix `/api/manager/v1`; `x-money: False`; tulis Idem ✓):
 | Metode, path | x-authz | x-scope | Catatan |
 |---|---|---|---|
 | `GET /estates/{eid}/pending-links` | estate_admin (`pengelola_admin`) | estate | `[{id, handover_id, unit_code?, reason, detail, created_at}]` |
-| `POST /estates/{eid}/invite-batches` | estate_admin | estate | `{household_ids}` → batch |
+| `POST /estates/{eid}/invite-batches` | estate_admin | estate | `{household_ids}` → batch. Juga jalan undang ulang pemilik yang undangannya kedaluwarsa (I-1) |
 | `POST /estates/{eid}/invite-batches/{batch_id}/send` | estate_admin | estate | `{}` → batch |
 | `GET /estates/{eid}/households?status&cursor&limit` | estate_admin | estate | `limit` 1..100, bawaan 50 |
 | `GET /households/{hid}` | estate_admin | estate | anggota dengan `phone_masked` |
@@ -1446,7 +1446,7 @@ git commit -m "feat(prototipe): layar setup kawasan dan rumah tangga pengelola (
     - memeriksa tautan tertunda;
     - batch undangan;
     - kode masuk saat WA belum resmi (M-08);
-    - rotasi `APP_TOKEN_SECRET` (semua sesi warga berakhir) dan `ESTATE_FIELD_KEY` (butuh enkripsi ulang; belum didukung, jangan dirotasi sampai F3 menambah alatnya).
+    - rotasi `APP_TOKEN_SECRET` (hanya token akses berakhir; hash refresh tidak memakai kunci, jadi cookie refresh tetap berlaku dan sesi warga tidak berakhir. Koreksi tinjauan akhir F2: lihat runbook §7) dan `ESTATE_FIELD_KEY` (butuh enkripsi ulang; belum didukung, jangan dirotasi sampai F3 menambah alatnya).
   - Dokumen bukti: tabel bukti F2 §12.3 → nama uji yang membuktikannya + hasil run terakhir (tanggal, jumlah lulus per suite).
 
 Tabel bukti yang wajib terisi:

@@ -52,18 +52,36 @@ done
 - `ESTATE_FIELD_KEY`: `python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"`
 
 Jalankan keduanya di container backend (punya Python dan `cryptography`) dan tulis hasilnya langsung ke
-berkas env, tanpa tampil di layar. Nilai yang sudah ada tidak ditimpa:
+berkas env, tanpa tampil di layar. Nilai yang sudah ada tidak ditimpa. Bila `dc exec` gagal atau hasilnya
+kosong atau terlalu pendek, berkas env **tidak ditulis** dan backend tidak di-restart:
 
 ```bash
 inst=<inst>; f="$(inst_env "$inst")"
 cp -p "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
-[ -n "$(envget "$f" APP_TOKEN_SECRET)" ] || \
-  envset "$f" APP_TOKEN_SECRET "$(dc "$inst" exec -T backend python -c "import secrets;print(secrets.token_urlsafe(48))")"
-[ -n "$(envget "$f" ESTATE_FIELD_KEY)" ] || \
-  envset "$f" ESTATE_FIELD_KEY "$(dc "$inst" exec -T backend python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")"
+if [ -z "$(envget "$f" APP_TOKEN_SECRET)" ]; then
+  if v="$(dc "$inst" exec -T backend python -c "import secrets;print(secrets.token_urlsafe(48))")" \
+     && [ "${#v}" -ge 32 ]; then
+    envset "$f" APP_TOKEN_SECRET "$v"
+  else
+    echo "APP_TOKEN_SECRET tidak ditulis: pembangkitan gagal atau hasilnya kosong" >&2
+  fi
+fi
+if [ -z "$(envget "$f" ESTATE_FIELD_KEY)" ]; then
+  if v="$(dc "$inst" exec -T backend python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")" \
+     && [ "${#v}" -eq 44 ]; then
+    envset "$f" ESTATE_FIELD_KEY "$v"
+  else
+    echo "ESTATE_FIELD_KEY tidak ditulis: pembangkitan gagal atau hasilnya kosong" >&2
+  fi
+fi
+unset v
 chmod 600 "$f"
-dc "$inst" up -d --no-build backend
-wait_healthy "$inst" 8
+if [ -n "$(envget "$f" APP_TOKEN_SECRET)" ] && [ -n "$(envget "$f" ESTATE_FIELD_KEY)" ]; then
+  dc "$inst" up -d --no-build backend
+  wait_healthy "$inst" 8
+else
+  echo "Rahasia belum lengkap: backend tidak di-restart. Periksa container backend lalu ulangi." >&2
+fi
 ```
 
 - `deploy/compose.instance.yml` meneruskan keduanya ke backend (`${APP_TOKEN_SECRET:-}`,
@@ -75,12 +93,20 @@ wait_healthy "$inst" 8
 
 ## 2. Nyalakan estate
 
-Owner org memanggil rute *enable* (R3). Langkah ini sama dengan `t0-replica-set.md` langkah 9:
+Owner org memanggil rute *enable* (R3). Langkah ini sama dengan `t0-replica-set.md` langkah 9. Periksa dulu
+apakah estate sudah menyala (`app-config` publik, tanpa token); *enable* hanya dipanggil bila belum:
 
 ```bash
-read -rs OWNER_TOKEN        # access_token owner dari POST /api/auth/login; tidak tampil di layar
-curl -fsS -X POST https://<domain>/api/manager/v1/instance/estate-enable \
-  -H "Authorization: Bearer $OWNER_TOKEN" -H "Idempotency-Key: f2-enable-<inst>-<yyyymmdd>"
+cfg="$(curl -fsS https://<domain>/api/resident/v1/app-config)" || cfg=""
+case "$cfg" in
+  *'"estate_enabled":true'*) echo "Estate sudah menyala: jangan panggil enable lagi." ;;
+  *'"estate_enabled":false'*)
+    read -rs OWNER_TOKEN    # access_token owner dari POST /api/auth/login; tidak tampil di layar
+    curl -fsS -X POST https://<domain>/api/manager/v1/instance/estate-enable \
+      -H "Authorization: Bearer $OWNER_TOKEN" -H "Idempotency-Key: f2-enable-<inst>-<yyyymmdd>"
+    unset OWNER_TOKEN ;;
+  *) echo "app-config tidak terbaca: periksa backend dulu, enable tidak dipanggil." >&2 ;;
+esac
 ```
 
 - Jawaban: `{"estate_enabled": true, "enabled_at": ...}`. Rekonsiliasi BAST (`estate_handover_reconcile`)
@@ -89,9 +115,11 @@ curl -fsS -X POST https://<domain>/api/manager/v1/instance/estate-enable \
   cakupan menjadi tautan tertunda `no_scope` (langkah 4).
 - Rute setup di langkah 3 adalah rute tulis, jadi butuh estate menyala lebih dulu (`estate_disabled` bila
   belum).
-- **Jangan memanggil *enable* ulang** saat estate sudah menyala, dan jangan *disable* lalu *enable* tanpa
-  alasan. Setiap *enable* menimpa `enabled_at`. BAST yang belum diproses dan terbit sebelum waktu itu
-  menjadi `bast_backfill` (tanpa undangan otomatis, R12).
+- *Enable* ulang saat estate sudah menyala tidak mengubah apa pun (`enabled_at` pertama tetap), tetapi tetap
+  periksa dulu seperti di atas. Jangan *disable* lalu *enable* tanpa alasan: *enable* sesudah *disable*
+  mencatat `enabled_at` baru, jadi BAST yang belum diproses dan terbit sebelum waktu itu (termasuk selama
+  estate mati) menjadi `bast_backfill` (tanpa undangan otomatis, R12). Undang pemiliknya lewat batch
+  (langkah 5).
 
 ## 3. Setup kawasan
 
@@ -196,13 +224,22 @@ Rotasi bila kunci bocor atau diduga bocor. Akibat menurut kode sekarang:
   (`DELETE /resident/v1/households/{hid}/members/{mid}`, dengan *step-up*). Otorisasi dibaca dari DB setiap
   permintaan, jadi akses ke rumah tangga itu langsung hilang walau sesinya masih hidup.
 
+Nilai baru hanya ditulis bila `dc exec` berhasil dan hasilnya ≥ 32 karakter; selain itu berkas env dan
+backend tidak diubah:
+
 ```bash
 inst=<inst>; f="$(inst_env "$inst")"
 cp -p "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
-envset "$f" APP_TOKEN_SECRET "$(dc "$inst" exec -T backend python -c "import secrets;print(secrets.token_urlsafe(48))")"
-chmod 600 "$f"
-dc "$inst" up -d --no-build backend
-wait_healthy "$inst" 8
+if v="$(dc "$inst" exec -T backend python -c "import secrets;print(secrets.token_urlsafe(48))")" \
+   && [ "${#v}" -ge 32 ]; then
+  envset "$f" APP_TOKEN_SECRET "$v"
+  chmod 600 "$f"
+  dc "$inst" up -d --no-build backend
+  wait_healthy "$inst" 8
+else
+  echo "Rotasi dibatalkan: pembangkitan gagal atau hasilnya kosong; APP_TOKEN_SECRET tidak diubah." >&2
+fi
+unset v
 ```
 
 ### `ESTATE_FIELD_KEY`
