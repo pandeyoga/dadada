@@ -44,6 +44,29 @@ async def list_scopes(
     return await repo.scoped(SCOPES, _at(ctx, estate_id)).find(flt, sort=[("created_at", 1)], session=session)
 
 
+async def estate_for_project(ctx: repo.Ctx, project_id: str, *, session: Any = None) -> dict | None:
+    """Kawasan milik proyek legacy (unik per org, `uq_estates_project`)."""
+    rows = await repo.scoped(ESTATES, ctx).find({"project_id": project_id}, limit=1, session=session)
+    return rows[0] if rows else None
+
+
+async def find_active_scope(
+    ctx: repo.Ctx, project_id: str, cluster_id: str | None, *, session: Any = None
+) -> dict | None:
+    """Cakupan `active` yang menaungi unit: cakupan cluster dulu, lalu proyek utuh (`"*"`)."""
+    est = await estate_for_project(ctx, project_id, session=session)
+    if est is None:
+        return None
+    scopes = repo.scoped(SCOPES, _at(ctx, est["id"]))
+    for key in (cluster_id, "*") if cluster_id else ("*",):
+        rows = await scopes.find(
+            {"project_id": project_id, "cluster_key": key, "status": "active"}, limit=1, session=session
+        )
+        if rows:
+            return rows[0]
+    return None
+
+
 async def get_operator(ctx: repo.Ctx, operator_id: str, *, session: Any = None) -> dict | None:
     return await repo.scoped(OPERATORS, ctx).get(operator_id, session=session)
 

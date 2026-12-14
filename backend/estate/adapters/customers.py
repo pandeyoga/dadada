@@ -56,8 +56,11 @@ async def buyer_party(
     fallback_phone: str | None,
     session: Any = None,
 ) -> Party:
-    """Pelanggan (lewat id, lalu deal) diutamakan; tanpa itu pakai nama/nomor yang tertera di BAST."""
+    """Pelanggan (lewat id, lalu deal) diutamakan; tanpa itu pakai nama/nomor yang tertera di BAST.
+
+    Per field: nama/nomor pelanggan yang kosong atau tidak sah jatuh ke nama/nomor BAST."""
     cust = await _find_customer(org_id, customer_id, deal_id, session)
     if cust:
-        return Party(cust.get("name") or fallback_name or None, _phone(cust.get("phone")), cust["id"])
+        phone = _phone(cust.get("phone")) or _phone(fallback_phone)
+        return Party(cust.get("name") or fallback_name or None, phone, cust["id"])
     return Party(fallback_name or None, _phone(fallback_phone), None)

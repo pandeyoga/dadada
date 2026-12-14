@@ -35,7 +35,19 @@ def _load_estate_specs() -> None:
             log.exception("estate: modul spec %s gagal dimuat", m)
 
 
+def _load_estate_handlers() -> None:
+    """Modul handler mendaftarkan `@outbox.handler` saat diimpor. Galat dicatat, tidak dilempar."""
+    from estate import handler_modules
+
+    for m in handler_modules.HANDLER_MODULES:
+        try:
+            importlib.import_module(m)
+        except Exception:  # noqa: BLE001
+            log.exception("estate: modul handler %s gagal dimuat", m)
+
+
 _load_estate_specs()
+_load_estate_handlers()
 
 
 def register(app: FastAPI) -> None:

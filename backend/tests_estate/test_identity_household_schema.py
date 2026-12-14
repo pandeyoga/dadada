@@ -215,6 +215,31 @@ async def test_buyer_party_prefers_customer_and_normalizes(world, legacy_docs):
     assert p.customer_id is None and p.name == "F"
 
 
+async def test_buyer_party_customer_without_phone_uses_bast_phone(world, legacy_docs):
+    org = world.a.org_id
+    cust = await legacy_docs("customers", name="Tanpa Nomor", phone=None)
+    p = await customers.buyer_party(
+        org, customer_id=cust, deal_id=None, fallback_name="Nama BAST", fallback_phone="0812-1111-2222"
+    )
+    assert (p.name, p.phone_e164, p.customer_id) == ("Tanpa Nomor", "+6281211112222", cust)
+    # nomor pelanggan sampah -> nomor BAST; keduanya sampah -> None
+    junk = await legacy_docs("customers", name="Junk HP", phone="abc")
+    p = await customers.buyer_party(
+        org, customer_id=junk, deal_id=None, fallback_name=None, fallback_phone="+62 813 3333 4444"
+    )
+    assert (p.phone_e164, p.customer_id) == ("+6281333334444", junk)
+    p = await customers.buyer_party(
+        org, customer_id=junk, deal_id=None, fallback_name=None, fallback_phone="x"
+    )
+    assert p.phone_e164 is None and p.customer_id == junk
+    # nomor pelanggan yang sah tetap diutamakan
+    ok = await legacy_docs("customers", name="Bernomor", phone="081255556666")
+    p = await customers.buyer_party(
+        org, customer_id=ok, deal_id=None, fallback_name=None, fallback_phone="081277778888"
+    )
+    assert p.phone_e164 == "+6281255556666"
+
+
 async def test_handover_from_doc_and_for_units(world, legacy_docs):
     org = world.a.org_id
     project = await legacy_docs("projects", name="P", code=f"HP{secrets.token_hex(2)}")

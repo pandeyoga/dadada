@@ -45,3 +45,13 @@ def test_period_of():
     for bad in ("2027-02-30", "2027-13-01", "27-02-01", "2027-02-01x"):
         with pytest.raises(ValueError):
             bizdate.period_of(bad)
+
+
+def test_next_period():
+    assert bizdate.next_period("2026-12") == "2027-01"
+    assert bizdate.next_period("2026-01") == "2026-02"
+    assert bizdate.next_period("2026-11") == "2026-12"
+    assert bizdate.next_period("0999-12") == "1000-01"
+    for bad in ("2026-13", "2026-00", "2026-1", "26-01", "2026-01-01", None):
+        with pytest.raises(ValueError):
+            bizdate.next_period(bad)

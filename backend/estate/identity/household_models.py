@@ -459,6 +459,8 @@ PENDING_LINKS = register(
         status_field="status",
         transitions={"open": frozenset({"resolved"})},
         initial_states=frozenset({"open"}),
+        # Evaluasi ulang tautan yang tetap `open` menaikkan `version` -> kunci relink R20 baru.
+        patchable=frozenset({"reason", "detail"}),
         indexes=(
             IndexSpec(
                 "uq_pending_handover", (("org_id", 1), ("handover_id", 1)), unique=True, business_key=True

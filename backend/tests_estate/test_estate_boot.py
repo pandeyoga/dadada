@@ -33,9 +33,18 @@ async def test_ready_route_503_hides_names(client, monkeypatch):
 
 
 async def test_estate_jobs_registered(app):
+    from datetime import timedelta
+
     import engine
 
+    assert jobs.JOB_IDS == (
+        "estate_outbox_dispatch",
+        "estate_outbox_alerts",
+        "estate_invariants_nightly",
+        "estate_handover_reconcile",
+    )
     assert all(engine._scheduler.get_job(j) is not None for j in jobs.JOB_IDS)
+    assert engine._scheduler.get_job("estate_handover_reconcile").trigger.interval == timedelta(minutes=15)
 
 
 def test_problem_response_shape():
@@ -244,3 +253,34 @@ def test_problem_body_never_leaks_internal_context():
         body = json.loads(errors_api.problem_response(err).body)
         assert "collection" not in body and "households" not in json.dumps(body)
         assert err.context == {"collection": "households"}
+
+
+def test_handler_modules_loaded_and_failures_logged(monkeypatch, caplog):
+    from estate import handler_modules
+
+    assert handler_modules.HANDLER_MODULES == ("estate.identity.household_service",)
+    assert "identity.on_handover_issued" in outbox._HANDLERS["handover.issued"]
+    assert "identity.on_handover_cancelled" in outbox._HANDLERS["handover.cancelled"]
+    assert "identity.relink_pending" in outbox._HANDLERS["scope.created"]
+    monkeypatch.setattr(handler_modules, "HANDLER_MODULES", ("estate.modul_handler_tidak_ada",))
+    with caplog.at_level(logging.ERROR, logger="estate.public_api"):
+        public_api._load_estate_handlers()
+    assert any(r.exc_info for r in caplog.records if r.name == "estate.public_api")
+
+
+async def test_reconcile_job_uses_enabled_orgs_and_swallows(app, monkeypatch):
+    org = f"org-job-{secrets.token_hex(4)}"
+    await _enable(org)
+    seen: list[str] = []
+
+    async def once(org_id):
+        seen.append(org_id)
+        raise RuntimeError("rekonsiliasi rusak")
+
+    monkeypatch.setattr(jobs, "reconcile_handovers_once", once)
+    await jobs.handover_reconcile_job()  # tidak melempar
+    assert org in seen
+    monkeypatch.setattr(tx, "available", lambda: False)
+    seen.clear()
+    await jobs.handover_reconcile_job()
+    assert seen == []

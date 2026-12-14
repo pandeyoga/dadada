@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from platform_data import errors, flags, idempotency
 from platform_data.schema import ActorRef
 from pydantic import BaseModel, ConfigDict
 
+from estate import jobs
 from estate.adapters import staff_auth
 from estate.api.deps import IdemRequest, ctx_of, gate, require_idempotency, require_org_owner
 from estate.identity import queries
 from estate.identity.models import EscalationContact, EstateSettings
 
+log = logging.getLogger("estate.api.manager_v1")
 router = APIRouter(prefix="/api/manager/v1", tags=["estate-manager"])
 
 _GATE_ENABLE = Depends(gate(write=True, require_enabled=False))
@@ -62,6 +66,10 @@ async def estate_enable(
     )
     if not replayed:
         await staff_auth.audit(user, "estate_enable", "instance", user.org_id)
+    try:  # isi rumah tangga dari BAST lama segera (DD-28); tak pernah menggagalkan permintaan
+        jobs.wake_reconcile()
+    except Exception:  # noqa: BLE001
+        log.exception("estate: membangunkan rekonsiliasi setelah enable gagal")
     return JSONResponse(status_code=status, content=body)
 
 

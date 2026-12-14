@@ -495,7 +495,9 @@ Field `status`, lewat `platform_data.transitions`.
 | Dari | Ke | Pemicu |
 |---|---|---|
 | (awal) | `open` | BAST terbit tetapi belum ada cakupan, nomor pihak, atau terjadi konflik |
-| `open` | `resolved` | Diproses ulang (cakupan baru, R20) dan rumah tangga terbentuk |
+| `open` | `resolved` | Diproses ulang (cakupan baru, R20) dan rumah tangga terbentuk, atau BAST dibatalkan (`detail = "dibatalkan"`) |
+
+Patchable: `reason`, `detail`. Setiap evaluasi ulang tautan yang tetap `open` menulis alasan terbarunya dan menaikkan `version`; kunci relink R20 (`handover:{hid}:issued:relink:{version}`) jadi baru untuk cakupan berikutnya.
 
 ### Invarian
 Satu tautan per BAST.

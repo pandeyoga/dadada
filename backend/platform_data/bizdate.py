@@ -38,6 +38,16 @@ def period_of_instant(at: datetime, tz: str = DEFAULT_TZ) -> str:
     return period_of(local_date(at, tz))
 
 
+def next_period(period: str) -> str:
+    """Periode bulan berikutnya: `2026-12` -> `2027-01`."""
+    if not isinstance(period, str) or not _PERIOD_RE.fullmatch(period):
+        raise ValueError(f"period harus YYYY-MM: {period!r}")
+    year, month = int(period[:4]), int(period[5:])
+    if not 1 <= month <= 12:
+        raise ValueError(f"bulan tidak valid: {period!r}")
+    return f"{year + month // 12:04d}-{month % 12 + 1:02d}"
+
+
 def due_date_for(period: str, settings: Mapping[str, Any]) -> str:
     if not isinstance(period, str) or not _PERIOD_RE.fullmatch(period):
         raise ValueError(f"period harus YYYY-MM: {period!r}")

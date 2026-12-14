@@ -66,6 +66,8 @@ async def notify(event: dict, session) -> None:
     ...   # tulis di `session`; efek luar (WA) harus aman diulang
 ```
 
+- Modul handler estate didaftarkan di `HANDLER_MODULES` (`backend/estate/handler_modules.py`, hanya
+  literal). `estate.public_api` mengimpornya saat dimuat; modul yang gagal dimuat hanya dicatat di log.
 - Konsumsi dicatat di `pd_event_consumptions` dalam transaksi handler. Event yang diproses dua kali
   menghasilkan efek sekali.
 - Galat handler dicatat di `last_error` (maks 2000 karakter).
@@ -86,6 +88,7 @@ Dispatcher (`dispatch_once`):
 | `estate_outbox_dispatch` | tiap 2 detik, dibangunkan setelah `publish` | `dispatch_once` untuk org yang estate-nya menyala |
 | `estate_outbox_alerts` | tiap 60 detik | Pemeriksa `PD-01` (event `dead` → temuan DQ) dan log peringatan bila lag > 60 detik |
 | `estate_invariants_nightly` | cron 19:30 UTC | Semua pemeriksa invarian |
+| `estate_handover_reconcile` | tiap 15 menit, dibangunkan setelah estate dinyalakan | BAST `issued` tanpa kepemilikan/tautan `open` dan BAST `cancelled` yang kepemilikannya masih `active`, di unit cakupan aktif → event `handover.*` (dedup sama dengan hook; maks 100 per transaksi) |
 
 Semua job hanya berjalan bila transaksi tersedia dan hanya untuk org dengan `estate.enabled`. Job menelan
 galatnya sendiri.
