@@ -24,6 +24,19 @@ async def get_estate(ctx: repo.Ctx, estate_id: str) -> dict | None:
     return await repo.scoped(ESTATES, ctx).get(estate_id)
 
 
+async def list_estates(ctx: repo.Ctx) -> list[dict]:
+    return await repo.scoped(ESTATES, ctx).find(sort=[("code", 1)])
+
+
+async def active_assignments(
+    ctx: repo.Ctx, estate_id: str, user_id: str, *, session: Any = None
+) -> list[dict]:
+    """Penugasan `active` satu staf di satu kawasan (jendela berlaku dicek pemanggil)."""
+    return await repo.scoped(STAFF, _at(ctx, estate_id)).find(
+        {"user_id": user_id, "status": "active"}, session=session
+    )
+
+
 async def list_scopes(
     ctx: repo.Ctx, estate_id: str, *, status: str | None = None, session: Any = None
 ) -> list[dict]:

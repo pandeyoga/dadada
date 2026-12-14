@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from estate.adapters import staff_auth
 from estate.api.deps import IdemRequest, ctx_of, gate, require_idempotency, require_org_owner
 from estate.identity import queries
+from estate.identity.models import EscalationContact, EstateSettings
 
 router = APIRouter(prefix="/api/manager/v1", tags=["estate-manager"])
 
@@ -30,6 +31,9 @@ class EstateOut(BaseModel):
     status: str
     go_live_period: str | None
     project_id: str
+    version: int
+    escalation_contacts: list[EscalationContact]
+    settings: EstateSettings
 
 
 @router.post(

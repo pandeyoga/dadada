@@ -66,6 +66,9 @@ async def test_get_estate_dto_disabled_and_cross_org(client, world):
         "status",
         "go_live_period",
         "project_id",
+        "version",
+        "escalation_contacts",
+        "settings",
     }
     cross = await client.get(url, headers=auth(world.b.owner_token))
     assert cross.status_code == 404 and cross.json()["code"] == "not_found"

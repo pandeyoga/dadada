@@ -23,6 +23,8 @@ class OrgWorld:
     project_id: str
     estate_id: str
     any_customer_id: str | None = None  # pelanggan seed (org A); org B tanpa pelanggan
+    scope_id: str = ""  # cakupan aktif kawasan (proyek utuh)
+    operator_id: str = ""  # operator org
 
 
 @dataclass
@@ -74,7 +76,7 @@ def _now_iso() -> str:
 async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag: str) -> OrgWorld:
     from core_utils import new_id
     from db import db
-    from estate.identity import service
+    from estate.identity import service, setup_service
     from estate.identity.models import Estate
     from platform_data import flags, tx
     from platform_data.repo import Ctx
@@ -88,6 +90,21 @@ async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag
     data = Estate(project_id=project_id, code=f"UJI-{tag}", name="Kawasan Uji", kind="perumahan")
     estate = await tx.run_in_transaction(lambda s: service.create_estate(ctx, data, session=s))
 
+    async def _setup(s):
+        scope = await setup_service.create_scope(ctx, estate["id"], None, session=s)
+        op = await setup_service.create_operator(
+            ctx,
+            setup_service.OperatorIn(
+                kind="badan_pengelola",
+                legal_name=f"Operator Uji {tag}",
+                tax_profile=setup_service.TaxProfileIn(is_pkp=False),
+            ),
+            session=s,
+        )
+        return scope["id"], op["id"]
+
+    scope_id, operator_id = await tx.run_in_transaction(_setup)
+
     async def _enable(s):
         await flags.enable(org_id, STAFF, session=s)
 
@@ -99,6 +116,8 @@ async def _org_world(org_id: str, owner_email: str, staff_email: str, login, tag
         staff_token=await login(staff_email),
         project_id=project_id,
         estate_id=estate["id"],
+        scope_id=scope_id,
+        operator_id=operator_id,
         any_customer_id=(cust or {}).get("id"),
     )
 

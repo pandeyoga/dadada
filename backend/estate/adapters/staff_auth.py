@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -9,6 +10,8 @@ from typing import Any, Literal
 from fastapi import Request
 from platform_data.repo import Ctx
 from platform_data.schema import ActorRef
+
+log = logging.getLogger("estate.adapters.staff_auth")
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,16 @@ async def audit(
     import rbac
 
     await rbac.audit_log(dict(user.raw), action, resource, entity_id, meta)
+
+
+async def audit_safe(
+    user: StaffUser, action: str, resource: str, entity_id: str | None = None, meta: dict | None = None
+) -> None:
+    """Seperti `audit`, tetapi tidak pernah gagal: galat dicatat di log (audit setelah commit)."""
+    try:
+        await audit(user, action, resource, entity_id, meta)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: audit %s gagal", action)
 
 
 async def staff_user_exists(org_id: str, user_id: str, *, session: Any = None) -> bool:

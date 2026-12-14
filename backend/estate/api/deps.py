@@ -8,11 +8,23 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
-from platform_data import errors, idempotency, readiness
+from platform_data import bizdate, errors, idempotency, readiness
 
 from estate.adapters.staff_auth import StaffUser, ctx_of, current_staff, has_org_role
+from estate.identity import queries
 
-__all__ = ["ctx_of", "gate", "IdemRequest", "require_idempotency", "require_org_owner", "require_same_origin"]
+__all__ = [
+    "ctx_of",
+    "gate",
+    "IdemRequest",
+    "EstateStaff",
+    "owned_estate",
+    "owned_operator",
+    "require_estate_role",
+    "require_idempotency",
+    "require_org_owner",
+    "require_same_origin",
+]
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _NEVER_TRUSTED = frozenset({"", "*", "null"})
@@ -72,6 +84,48 @@ async def require_org_owner(user: StaffUser = Depends(current_staff)) -> StaffUs
     if not has_org_role(user, "owner"):
         raise errors.Forbidden()
     return user
+
+
+async def owned_estate(eid: str, user: StaffUser = Depends(require_org_owner)) -> StaffUser:
+    """Owner org + kawasan `eid` milik org-nya; kawasan org lain atau tidak ada -> 404."""
+    if await queries.get_estate(ctx_of(user), eid) is None:
+        raise errors.NotFound("Kawasan tidak ditemukan.")
+    return user
+
+
+async def owned_operator(oid: str, user: StaffUser = Depends(require_org_owner)) -> StaffUser:
+    """Owner org + operator `oid` milik org-nya; milik org lain atau tidak ada -> 404."""
+    if await queries.get_operator(ctx_of(user), oid) is None:
+        raise errors.NotFound("Operator tidak ditemukan.")
+    return user
+
+
+@dataclass(frozen=True)
+class EstateStaff:
+    user: StaffUser
+    estate_id: str
+
+
+def require_estate_role(*roles: str) -> Callable:
+    """Peran kawasan (R10): owner org lolos semua; selain itu butuh penugasan `active` di kawasan ini
+    dengan jendela berlaku (`valid_from <= hari ini <= valid_until`, zona kawasan) dan irisan `roles`
+    (tanpa `roles` = penugasan aktif apa pun). Kawasan org lain atau tidak ada -> 404, selain itu 403."""
+
+    async def _dep(eid: str, user: StaffUser = Depends(current_staff)) -> EstateStaff:
+        ctx = ctx_of(user)
+        est = await queries.get_estate(ctx, eid)
+        if est is None:
+            raise errors.NotFound("Kawasan tidak ditemukan.")
+        if has_org_role(user, "owner"):
+            return EstateStaff(user=user, estate_id=eid)
+        today = bizdate.estate_today(est)
+        for a in await queries.active_assignments(ctx, eid, user.user_id):
+            if a["valid_from"] <= today and (a.get("valid_until") is None or today <= a["valid_until"]):
+                if not roles or set(a["roles"]) & set(roles):
+                    return EstateStaff(user=user, estate_id=eid)
+        raise errors.Forbidden()
+
+    return _dep
 
 
 def gate(*, write: bool, require_enabled: bool = True) -> Callable:

@@ -1,12 +1,401 @@
 {
   "components": {
     "schemas": {
+      "AssignmentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "items": {
+              "enum": [
+                "satpam",
+                "pengelola_admin",
+                "pengelola_finance",
+                "teknisi_kawasan"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Roles",
+            "type": "array"
+          },
+          "user_id": {
+            "minLength": 1,
+            "title": "User Id",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "user_id",
+          "roles"
+        ],
+        "title": "AssignmentIn",
+        "type": "object"
+      },
+      "BankAccountOut": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_code": {
+            "title": "Bank Code",
+            "type": "string"
+          },
+          "holder_name": {
+            "title": "Holder Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "number_masked": {
+            "title": "Number Masked",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bank_code",
+          "number_masked",
+          "holder_name",
+          "purpose"
+        ],
+        "title": "BankAccountOut",
+        "type": "object"
+      },
+      "BankAccountPostIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_code": {
+            "maxLength": 12,
+            "minLength": 2,
+            "title": "Bank Code",
+            "type": "string"
+          },
+          "holder_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Holder Name",
+            "type": "string"
+          },
+          "number": {
+            "pattern": "^\\d{5,20}$",
+            "title": "Number",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "collection",
+              "refund_payout",
+              "expense"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bank_code",
+          "number",
+          "holder_name",
+          "purpose",
+          "version"
+        ],
+        "title": "BankAccountPostIn",
+        "type": "object"
+      },
+      "BasisDoc": {
+        "additionalProperties": false,
+        "properties": {
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "ref": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "ref"
+        ],
+        "title": "BasisDoc",
+        "type": "object"
+      },
+      "BookIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 24,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "operator_id": {
+            "minLength": 1,
+            "title": "Operator Id",
+            "type": "string"
+          },
+          "tax_settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "operator_id",
+          "code"
+        ],
+        "title": "BookIn",
+        "type": "object"
+      },
+      "BookOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "operator_id": {
+            "title": "Operator Id",
+            "type": "string"
+          },
+          "period_locked_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Locked Until"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tax_settings": {
+            "$ref": "#/components/schemas/TaxSettings"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "operator_id",
+          "code",
+          "currency",
+          "period_locked_until",
+          "tax_settings",
+          "status",
+          "version"
+        ],
+        "title": "BookOut",
+        "type": "object"
+      },
+      "EscalationContact": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "on_call_manager",
+              "estate_emergency"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "order": {
+            "maximum": 99.0,
+            "minimum": 0.0,
+            "title": "Order",
+            "type": "integer"
+          },
+          "phone_e164": {
+            "pattern": "^\\+62[0-9]{8,13}$",
+            "title": "Phone E164",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone_e164",
+          "kind",
+          "order"
+        ],
+        "title": "EscalationContact",
+        "type": "object"
+      },
+      "EstateIn": {
+        "additionalProperties": false,
+        "description": "Model `Estate` tanpa `status` (kawasan baru selalu `setup`).",
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z0-9-]{2,16}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "escalation_contacts": {
+            "items": {
+              "$ref": "#/components/schemas/EscalationContact"
+            },
+            "maxItems": 10,
+            "title": "Escalation Contacts",
+            "type": "array"
+          },
+          "go_live_period": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live Period"
+          },
+          "kind": {
+            "enum": [
+              "perumahan",
+              "apartemen",
+              "campuran"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EstateSettings"
+          },
+          "timezone": {
+            "default": "Asia/Jakarta",
+            "enum": [
+              "Asia/Jakarta",
+              "Asia/Makassar",
+              "Asia/Jayapura"
+            ],
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "code",
+          "name",
+          "kind"
+        ],
+        "title": "EstateIn",
+        "type": "object"
+      },
       "EstateOut": {
         "additionalProperties": false,
         "properties": {
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "escalation_contacts": {
+            "items": {
+              "$ref": "#/components/schemas/EscalationContact"
+            },
+            "title": "Escalation Contacts",
+            "type": "array"
           },
           "go_live_period": {
             "anyOf": [
@@ -35,6 +424,9 @@
             "title": "Project Id",
             "type": "string"
           },
+          "settings": {
+            "$ref": "#/components/schemas/EstateSettings"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -42,6 +434,10 @@
           "timezone": {
             "title": "Timezone",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -52,9 +448,123 @@
           "timezone",
           "status",
           "go_live_period",
-          "project_id"
+          "project_id",
+          "version",
+          "escalation_contacts",
+          "settings"
         ],
         "title": "EstateOut",
+        "type": "object"
+      },
+      "EstatePatchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "escalation_contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EscalationContact"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation Contacts"
+          },
+          "go_live_period": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Go Live Period"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "perumahan",
+                  "apartemen",
+                  "campuran"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstateSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Asia/Jakarta",
+                  "Asia/Makassar",
+                  "Asia/Jayapura"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "EstatePatchIn",
+        "type": "object"
+      },
+      "EstateSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "due_day": {
+            "default": 10,
+            "maximum": 28.0,
+            "minimum": 1.0,
+            "title": "Due Day",
+            "type": "integer"
+          }
+        },
+        "title": "EstateSettings",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -68,6 +578,544 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Items_BookOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[BookOut]",
+        "type": "object"
+      },
+      "Items_EstateOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EstateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[EstateOut]",
+        "type": "object"
+      },
+      "Items_OperatorOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[OperatorOut]",
+        "type": "object"
+      },
+      "Items_ScopeOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[ScopeOut]",
+        "type": "object"
+      },
+      "Items_StaffOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Items[StaffOut]",
+        "type": "object"
+      },
+      "OperatorIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/estate__identity__setup_service__BankAccountIn"
+            },
+            "maxItems": 10,
+            "title": "Bank Accounts",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "developer",
+              "badan_pengelola",
+              "ppprs",
+              "paguyuban",
+              "vendor"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "legal_name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "tax_profile": {
+            "$ref": "#/components/schemas/TaxProfileIn"
+          }
+        },
+        "required": [
+          "kind",
+          "legal_name",
+          "tax_profile"
+        ],
+        "title": "OperatorIn",
+        "type": "object"
+      },
+      "OperatorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/BankAccountOut"
+            },
+            "title": "Bank Accounts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "legal_name": {
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "tax_profile": {
+            "$ref": "#/components/schemas/TaxProfileOut"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "legal_name",
+          "tax_profile",
+          "bank_accounts",
+          "version"
+        ],
+        "title": "OperatorOut",
+        "type": "object"
+      },
+      "ScopeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          }
+        },
+        "title": "ScopeIn",
+        "type": "object"
+      },
+      "ScopeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_from": {
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "cluster_id",
+          "status",
+          "valid_from",
+          "valid_to",
+          "version"
+        ],
+        "title": "ScopeOut",
+        "type": "object"
+      },
+      "SetupStatusOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_activate": {
+            "title": "Can Activate",
+            "type": "boolean"
+          },
+          "has_book": {
+            "title": "Has Book",
+            "type": "boolean"
+          },
+          "has_escalation_contact": {
+            "title": "Has Escalation Contact",
+            "type": "boolean"
+          },
+          "has_go_live_period": {
+            "title": "Has Go Live Period",
+            "type": "boolean"
+          },
+          "has_operator_term": {
+            "title": "Has Operator Term",
+            "type": "boolean"
+          },
+          "has_scope": {
+            "title": "Has Scope",
+            "type": "boolean"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "has_scope",
+          "has_operator_term",
+          "has_book",
+          "has_go_live_period",
+          "has_escalation_contact",
+          "missing",
+          "can_activate"
+        ],
+        "title": "SetupStatusOut",
+        "type": "object"
+      },
+      "StaffOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "valid_from": {
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "roles",
+          "valid_from",
+          "valid_until",
+          "status",
+          "version"
+        ],
+        "title": "StaffOut",
+        "type": "object"
+      },
+      "StaffPutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentIn"
+            },
+            "maxItems": 200,
+            "title": "Assignments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignments"
+        ],
+        "title": "StaffPutIn",
+        "type": "object"
+      },
+      "TaxProfileIn": {
+        "additionalProperties": false,
+        "properties": {
+          "is_pkp": {
+            "title": "Is Pkp",
+            "type": "boolean"
+          },
+          "npwp": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{15,16}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npwp"
+          },
+          "pkp_since": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pkp Since"
+          }
+        },
+        "required": [
+          "is_pkp"
+        ],
+        "title": "TaxProfileIn",
+        "type": "object"
+      },
+      "TaxProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "is_pkp": {
+            "title": "Is Pkp",
+            "type": "boolean"
+          },
+          "npwp_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npwp Masked"
+          },
+          "pkp_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pkp Since"
+          }
+        },
+        "required": [
+          "is_pkp",
+          "pkp_since",
+          "npwp_masked"
+        ],
+        "title": "TaxProfileOut",
+        "type": "object"
+      },
+      "TaxSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "dpp_method": {
+            "enum": [
+              "nilai_lain_11_12",
+              "harga_jual"
+            ],
+            "title": "Dpp Method",
+            "type": "string"
+          },
+          "effective_from": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "is_pkp": {
+            "title": "Is Pkp",
+            "type": "boolean"
+          },
+          "ppn_rate_bp": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Ppn Rate Bp",
+            "type": "integer"
+          },
+          "price_includes_ppn": {
+            "title": "Price Includes Ppn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_pkp",
+          "price_includes_ppn",
+          "ppn_rate_bp",
+          "dpp_method",
+          "effective_from"
+        ],
+        "title": "TaxSettings",
+        "type": "object"
+      },
+      "TermOut": {
+        "additionalProperties": false,
+        "properties": {
+          "book_id": {
+            "title": "Book Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "operator_id": {
+            "title": "Operator Id",
+            "type": "string"
+          },
+          "scope_services": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scope Services",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_from": {
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "operator_id",
+          "book_id",
+          "valid_from",
+          "valid_to",
+          "scope_services",
+          "status",
+          "version"
+        ],
+        "title": "TermOut",
         "type": "object"
       },
       "ValidationError": {
@@ -109,6 +1157,112 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VersionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "VersionIn",
+        "type": "object"
+      },
+      "estate__identity__setup_service__BankAccountIn": {
+        "additionalProperties": false,
+        "description": "Nomor rekening polos hanya ada di model input ini; yang tersimpan terenkripsi.",
+        "properties": {
+          "bank_code": {
+            "maxLength": 12,
+            "minLength": 2,
+            "title": "Bank Code",
+            "type": "string"
+          },
+          "holder_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Holder Name",
+            "type": "string"
+          },
+          "number": {
+            "pattern": "^\\d{5,20}$",
+            "title": "Number",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "collection",
+              "refund_payout",
+              "expense"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_code",
+          "number",
+          "holder_name",
+          "purpose"
+        ],
+        "title": "BankAccountIn",
+        "type": "object"
+      },
+      "estate__identity__setup_service__TermIn": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_doc": {
+            "$ref": "#/components/schemas/BasisDoc"
+          },
+          "book_id": {
+            "minLength": 1,
+            "title": "Book Id",
+            "type": "string"
+          },
+          "operator_id": {
+            "minLength": 1,
+            "title": "Operator Id",
+            "type": "string"
+          },
+          "scope_services": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Scope Services",
+            "type": "array"
+          },
+          "valid_from": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "operator_id",
+          "book_id",
+          "valid_from",
+          "basis_doc"
+        ],
+        "title": "TermIn",
+        "type": "object"
       }
     }
   },
@@ -131,6 +1285,72 @@
           "estate"
         ],
         "x-authz": "public",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/manager/v1/estates": {
+      "get": {
+        "operationId": "list_estates_api_manager_v1_estates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_EstateOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Estates",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "none"
+      },
+      "post": {
+        "operationId": "create_estate_api_manager_v1_estates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Estate",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
         "x-money": false,
         "x-scope": "none"
       }
@@ -174,6 +1394,572 @@
         "summary": "Get Estate",
         "tags": [
           "estate-manager"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      },
+      "patch": {
+        "operationId": "patch_estate_api_manager_v1_estates__eid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstatePatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Estate",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/activate": {
+      "post": {
+        "operationId": "activate_estate_api_manager_v1_estates__eid__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Estate",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/books": {
+      "get": {
+        "operationId": "list_books_api_manager_v1_estates__eid__books_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_BookOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Books",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      },
+      "post": {
+        "operationId": "create_book_api_manager_v1_estates__eid__books_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Book",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/scopes": {
+      "get": {
+        "operationId": "list_scopes_api_manager_v1_estates__eid__scopes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_ScopeOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Scopes",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      },
+      "post": {
+        "operationId": "create_scope_api_manager_v1_estates__eid__scopes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Scope",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/scopes/{sid}/end": {
+      "post": {
+        "operationId": "end_scope_api_manager_v1_estates__eid__scopes__sid__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Scope",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/setup-status": {
+      "get": {
+        "operationId": "get_setup_status_api_manager_v1_estates__eid__setup_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Setup Status",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/staff": {
+      "get": {
+        "operationId": "list_staff_api_manager_v1_estates__eid__staff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Staff",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      },
+      "put": {
+        "operationId": "put_staff_api_manager_v1_estates__eid__staff_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_StaffOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Staff",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
+    "/api/manager/v1/estates/{eid}/terms": {
+      "post": {
+        "operationId": "create_term_api_manager_v1_estates__eid__terms_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/estate__identity__setup_service__TermIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Term",
+        "tags": [
+          "estate-manager-setup"
         ],
         "x-authz": "org_owner",
         "x-money": false,
@@ -222,6 +2008,127 @@
         "x-authz": "org_owner",
         "x-money": false,
         "x-scope": "none"
+      }
+    },
+    "/api/manager/v1/operators": {
+      "get": {
+        "operationId": "list_operators_api_manager_v1_operators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Items_OperatorOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Operators",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "none"
+      },
+      "post": {
+        "operationId": "create_operator_api_manager_v1_operators_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Operator",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/manager/v1/operators/{oid}/bank-accounts": {
+      "post": {
+        "operationId": "add_bank_account_api_manager_v1_operators__oid__bank_accounts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "oid",
+            "required": true,
+            "schema": {
+              "title": "Oid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountPostIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Bank Account",
+        "tags": [
+          "estate-manager-setup"
+        ],
+        "x-authz": "org_owner",
+        "x-money": false,
+        "x-scope": "org"
       }
     }
   }
