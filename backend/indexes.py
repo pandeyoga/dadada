@@ -220,7 +220,32 @@ async def ensure_unique_indexes() -> dict:
     if conflicts:
         logger.warning("Index unik gagal dibuat (ada data duplikat lama): %s",
                        [c["index"] for c in conflicts])
+    if await ensure_handover_issued_unique():
+        created.append(HANDOVER_ISSUED_INDEX)
     return {"created": created, "already_protected": already, "conflicts": conflicts}
+
+
+HANDOVER_ISSUED_INDEX = "uq_handover_unit_issued"
+
+
+async def ensure_handover_issued_unique() -> bool:
+    """Satu BAST `issued` per unit (perubahan legacy #2). True bila index terpasang.
+
+    Data lama yang duplikat tidak menggagalkan startup: dicatat dengan jumlah grup duplikatnya."""
+    try:
+        await db.unit_handovers.create_index(
+            [("org_id", 1), ("unit_id", 1)], unique=True, name=HANDOVER_ISSUED_INDEX,
+            partialFilterExpression={"state": "issued"})
+        return True
+    except (DuplicateKeyError, OperationFailure) as e:
+        try:
+            import handover_engine
+            groups = len(await handover_engine.duplicate_issued_units())
+        except Exception:  # noqa: BLE001
+            groups = -1
+        logger.warning("Index %s gagal dibuat (%d grup unit dengan BAST issued ganda): %s",
+                       HANDOVER_ISSUED_INDEX, groups, str(e)[:120])
+        return False
 
 
 async def ensure_optional_unique(coll: str, keys: list, name: str, field: str) -> None:

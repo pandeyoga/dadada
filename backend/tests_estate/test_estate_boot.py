@@ -63,6 +63,20 @@ async def test_public_api_never_raises(monkeypatch):
     assert await public_api.referenced_ids("project", "o") is None
     assert (await public_api.ready())["ready"] is False
 
+    async def aboom(*a, **k):
+        raise RuntimeError("rusak")
+
+    async def yes(org):
+        return True
+
+    ev = {"id": "h", "org_id": "o", "unit_id": "u"}
+    monkeypatch.setattr(tx, "available", lambda: True)
+    monkeypatch.setattr(flags, "is_enabled", aboom)
+    assert await public_api.record_handover_event(ev, "issued") is None
+    monkeypatch.setattr(flags, "is_enabled", yes)
+    monkeypatch.setattr(outbox, "publish_standalone", aboom)
+    assert await public_api.record_handover_event(ev, "issued") is None
+
 
 async def test_is_referenced_scoped_to_org(world):
     """Rujukan dibaca per org: id proyek org A tidak dianggap dirujuk di org B."""

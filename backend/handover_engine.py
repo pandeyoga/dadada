@@ -22,6 +22,9 @@ Waktu UTC ISO-8601; tanggal serah terima disimpan sebagai `YYYY-MM-DD` (hari kal
 import calendar
 import logging
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
+
+from pymongo.errors import DuplicateKeyError
 
 import doc_registry as dreg
 import reference as ref
@@ -37,6 +40,7 @@ logger = logging.getLogger("sipro.handover")
 OK, BLOCKING, WARNING, MISSING = "ok", "blocking", "warning", "missing_data"
 OPEN_PUNCH = ("open", "in_progress")
 ISSUED, CANCELLED = "issued", "cancelled"
+BUSINESS_TZ = "Asia/Jakarta"
 
 # Bagian pekerjaan → kunci setelan masa garansi (bulan). Nilai bawaan ada di settings_store,
 # jadi lamanya bisa diubah admin tanpa deploy dan perubahannya berjejak.
@@ -64,8 +68,36 @@ def _rp(n) -> str:
     return "Rp " + f"{int(n or 0):,}".replace(",", ".")
 
 
-def today_str() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+def today_str(now: datetime | None = None) -> str:
+    """Tanggal kalender di zona bisnis (WIB), bukan UTC. `now` naif dianggap UTC."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    return now.astimezone(ZoneInfo(BUSINESS_TZ)).date().isoformat()
+
+
+async def duplicate_issued_units(org: str | None = None) -> list[dict]:
+    """Unit yang punya lebih dari satu BAST `issued` (data lama sebelum `uq_handover_unit_issued`)."""
+    match = {"state": ISSUED}
+    if org:
+        match["org_id"] = org
+    return await db.unit_handovers.aggregate([
+        {"$match": match},
+        {"$group": {"_id": {"org_id": "$org_id", "unit_id": "$unit_id"}, "n": {"$sum": 1},
+                    "ids": {"$push": "$id"}}},
+        {"$match": {"n": {"$gt": 1}}},
+        {"$project": {"_id": 0, "org_id": "$_id.org_id", "unit_id": "$_id.unit_id",
+                      "count": "$n", "handover_ids": "$ids"}},
+    ]).to_list(None)
+
+
+async def _estate_event(doc: dict, state: str) -> None:
+    """Beri tahu estate (perubahan legacy #2). Estate tidak boleh menggagalkan BAST."""
+    try:
+        from estate import public_api
+        await public_api.record_handover_event(doc, state)
+    except Exception:  # noqa: BLE001
+        logger.exception("Hook estate untuk BAST %s (%s) gagal; BAST tetap sah", doc.get("id"), state)
 
 
 def add_months(day: str, months: int) -> str:
@@ -351,7 +383,16 @@ async def issue(org: str, unit_id: str, actor: str, *, handed_over_at: str = Non
         "issued_by": actor, "issued_at": ts, "client_ref": client_ref,
         "created_at": ts, "updated_at": ts,
     }
-    await db.unit_handovers.insert_one(dict(doc))
+    try:
+        await db.unit_handovers.insert_one(dict(doc))
+    except DuplicateKeyError:
+        # Balapan: penerbitan lain untuk unit ini menang (`uq_handover_unit_issued`) -> putar ulang.
+        # Nomor yang sempat diambil tidak dipakai (celah nomor, bukan duplikat).
+        winner = await active_handover(org, unit_id)
+        if not winner:
+            raise
+        logger.info("BAST balapan: unit %s sudah punya %s", unit_id, winner.get("number"))
+        return {**winner, "replay": True}
     doc.pop("_id", None)
     unit_set = {"status": "handed_over", "handover_id": doc["id"],
                 "handover_number": doc["number"], "handed_over_at": day, "updated_at": ts}
@@ -377,6 +418,7 @@ async def issue(org: str, unit_id: str, actor: str, *, handed_over_at: str = Non
                          + "; ".join(b["label"] for b in blocking)
                          + f" | Alasan {actor}: {override_reason}"))
     logger.info("BAST %s terbit untuk unit %s oleh %s", doc["number"], unit.get("code"), actor)
+    await _estate_event(doc, ISSUED)
     return doc
 
 
@@ -399,10 +441,13 @@ async def cancel(org: str, hid: str, actor: str, reason: str) -> dict:
         raise ValueError(f"Masih ada {open_claims} klaim garansi berjalan pada serah terima ini — "
                          "tuntaskan atau tolak klaimnya lebih dulu.")
     ts = now_iso()
-    await db.unit_handovers.update_one({"id": hid, "org_id": org}, {"$set": {
+    # CAS: hanya satu pembatal yang lolos; sisanya berhenti SEBELUM menyentuh `units`.
+    res = await db.unit_handovers.update_one({"id": hid, "org_id": org, "state": ISSUED}, {"$set": {
         "state": CANCELLED, "state_label": ref.label_of("handover_state", CANCELLED),
         "cancel_reason": reason.strip(), "cancelled_by": actor, "cancelled_at": ts,
         "updated_at": ts}})
+    if res.matched_count == 0:
+        raise ValueError(f"{doc.get('number')} sudah dibatalkan sebelumnya.")
     prev = "sold" if (doc.get("deal_id")) else "available"
     await db.units.update_one({"id": doc["unit_id"], "org_id": org}, {"$set": {
         "status": prev, "handover_id": None, "handover_number": None,
@@ -414,7 +459,10 @@ async def cancel(org: str, hid: str, actor: str, reason: str) -> dict:
         related_entity_type="unit_handover", related_entity_id=hid,
         assigned_to=None, priority="high", org_id=org,
         description=f"Dibatalkan {actor}: {reason.strip()}")
-    return await db.unit_handovers.find_one({"id": hid, "org_id": org}, {"_id": 0})
+    fresh = await db.unit_handovers.find_one({"id": hid, "org_id": org}, {"_id": 0})
+    if fresh:
+        await _estate_event(fresh, CANCELLED)
+    return fresh
 
 
 async def list_handovers(org: str, project_id: str = None, unit_id: str = None,

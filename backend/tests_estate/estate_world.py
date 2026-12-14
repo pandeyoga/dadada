@@ -133,3 +133,31 @@ async def build_world(client, login) -> World:
     a = await _org_world("org-sipro", "owner@sipro.co.id", "sales@sipro.co.id", login, tag_a)
     b = await _org_world(_ORG_B, _B_USERS[0][1], _B_USERS[1][1], login_b, tag_b)
     return World(a=a, b=b)
+
+
+async def make_bast_unit(
+    org: str, project_id: str, cluster_id: str | None = None, phone: str | None = None
+) -> str:
+    """Unit siap BAST (unit -> deal -> lead + customer bernomor HP). Data legacy ditulis langsung."""
+    from core_utils import new_id
+    from db import db
+
+    tag = secrets.token_hex(3).upper()
+    phone = phone or f"+6281{secrets.randbelow(10**9):09d}"
+    unit_id, lead_id, deal_id = new_id(), new_id(), new_id()
+    await db.leads.insert_one({"id": lead_id, "org_id": org, "name": f"Pembeli {tag}", "phone": phone})
+    await db.deals.insert_one(
+        {"id": deal_id, "org_id": org, "lead_id": lead_id, "unit_id": unit_id, "project_id": project_id}
+    )
+    unit = {
+        "id": unit_id, "org_id": org, "project_id": project_id, "code": f"BAST-{tag}",
+        "type": "36", "status": "sold", "deal_id": deal_id,
+    }
+    if cluster_id:
+        unit["cluster_id"] = cluster_id
+    await db.units.insert_one(unit)
+    await db.customers.insert_one(
+        {"id": new_id(), "org_id": org, "name": f"Pembeli {tag}", "phone": phone,
+         "lead_id": lead_id, "deal_id": deal_id}
+    )
+    return unit_id

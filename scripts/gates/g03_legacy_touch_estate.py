@@ -17,7 +17,12 @@ from scripts.gates.common import (
 )
 
 GATE = "G3"
-ALLOWED_IMPORTERS = {"backend/server.py", "backend/tenant_data.py", "backend/estate_refs.py"}
+ALLOWED_IMPORTERS = {
+    "backend/server.py",
+    "backend/tenant_data.py",
+    "backend/estate_refs.py",
+    "backend/handover_engine.py",
+}
 PUBLIC = "estate.public_api"
 
 

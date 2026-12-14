@@ -5,11 +5,14 @@ Tidak pernah melempar, kecuali kontrak gagal-tertutup rujukan.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import logging
+from collections.abc import Mapping
+from typing import Any
 
 from fastapi import Depends, FastAPI
-from platform_data import collections, indexes, readiness, registry, schema, tx
+from platform_data import collections, flags, indexes, outbox, readiness, registry, schema, tx
 
 from estate import api as estate_api
 from estate import jobs
@@ -17,6 +20,8 @@ from estate.api import errors as api_errors
 from estate.api.deps import require_same_origin
 
 log = logging.getLogger("estate.public_api")
+HOOK_TIMEOUT_S = 2.0
+HANDOVER_STATES = frozenset({"issued", "cancelled"})
 ROUTE_PREFIXES = ("/api/estate", "/api/resident/v1", "/api/guard/v1", "/api/manager/v1", "/api/partner/v1")
 
 
@@ -114,3 +119,31 @@ async def referenced_ids(kind: str, org_id: str) -> set[str] | None:
     except Exception:  # noqa: BLE001
         log.exception("estate: referenced_ids gagal (gagal-tertutup)")
         return None
+
+
+async def _publish_handover(handover: Mapping[str, Any], state: str) -> None:
+    org_id = handover["org_id"]
+    if not tx.available() or not await flags.is_enabled(org_id):
+        return
+    hid = handover["id"]
+    await outbox.publish_standalone(
+        org_id=org_id,
+        topic=f"handover.{state}",
+        aggregate={"type": "unit_handover", "id": hid},
+        payload={"handover_id": hid, "unit_id": handover["unit_id"], "source": "hook"},
+        dedup_key=f"handover:{hid}:{state}",
+    )
+
+
+async def record_handover_event(handover: Mapping[str, Any], state: str) -> None:
+    """Hook BAST legacy (perubahan #2): event outbox tanpa transaksi. Tidak pernah melempar.
+
+    Dibatasi `HOOK_TIMEOUT_S`. `CancelledError` milik pemanggil dibiarkan lewat."""
+    if state not in HANDOVER_STATES:
+        return
+    try:
+        await asyncio.wait_for(_publish_handover(handover, state), HOOK_TIMEOUT_S)
+    except TimeoutError:
+        log.warning("estate: hook BAST %s (%s) melewati %.1f dtk", handover.get("id"), state, HOOK_TIMEOUT_S)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: hook BAST %s (%s) gagal", handover.get("id"), state)
