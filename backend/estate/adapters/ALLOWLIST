@@ -3,3 +3,5 @@ module security
 module rbac
 module db
 collection projects
+collection clusters
+collection users

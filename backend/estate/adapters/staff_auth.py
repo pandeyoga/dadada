@@ -50,3 +50,21 @@ async def audit(
     import rbac
 
     await rbac.audit_log(dict(user.raw), action, resource, entity_id, meta)
+
+
+async def staff_user_exists(org_id: str, user_id: str, *, session: Any = None) -> bool:
+    """Staf org aktif (bukan peran platform). Hanya baca `users` legacy."""
+    import rbac
+    from db import db
+
+    doc = await db.users.find_one(
+        {
+            "id": user_id,
+            "org_id": org_id,
+            "is_active": {"$ne": False},
+            "role": {"$nin": sorted(rbac.PLATFORM_ROLES)},
+        },
+        {"_id": 1},
+        session=session,
+    )
+    return doc is not None
