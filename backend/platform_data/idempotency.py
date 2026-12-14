@@ -20,7 +20,7 @@ from platform_data import collections, errors, failpoints, specs, tx
 from platform_data.bizdate import now_utc
 
 log = logging.getLogger("platform_data.idempotency")
-KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{8,128}$")
+KEY_RE = re.compile(r"[A-Za-z0-9_\-]{8,128}")
 LEASE_SECONDS = 60
 
 
@@ -30,7 +30,7 @@ def body_hash(body: bytes) -> str:
         canon = json.dumps(
             json.loads(body), sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         canon = body
     return hashlib.sha256(canon).hexdigest()
 
@@ -39,6 +39,7 @@ def body_hash(body: bytes) -> str:
 class Begun:
     record_id: str | None
     replay: tuple[int, dict] | None
+    scope: dict[str, str]
 
 
 def _coll() -> Any:
@@ -46,7 +47,7 @@ def _coll() -> Any:
 
 
 async def begin(*, org_id: str, actor_key: str, route: str, key: str | None, body_hash: str) -> Begun:
-    if not key or not KEY_RE.match(key):
+    if not key or not KEY_RE.fullmatch(key):
         raise errors.IdempotencyKeyRequired()
     now = now_utc()
     lease = now + timedelta(seconds=LEASE_SECONDS)
@@ -66,7 +67,7 @@ async def begin(*, org_id: str, actor_key: str, route: str, key: str | None, bod
                 "completed_at": None,
             }
         )
-        return Begun(record_id, None)
+        return Begun(record_id, None, scope)
     except DuplicateKeyError:
         pass
     existing = await _coll().find_one(scope)
@@ -75,7 +76,7 @@ async def begin(*, org_id: str, actor_key: str, route: str, key: str | None, bod
     if existing["body_hash"] != body_hash:
         raise errors.IdempotencyKeyReused()
     if existing["status"] == "completed":
-        return Begun(None, (existing["response_status"], existing["response_body"]))
+        return Begun(None, (existing["response_status"], existing["response_body"]), scope)
     if existing["lease_until"] > now:
         raise errors.RequestInProgress()
     taken = await _coll().find_one_and_update(
@@ -85,15 +86,17 @@ async def begin(*, org_id: str, actor_key: str, route: str, key: str | None, bod
     )
     if taken is None:
         raise errors.RequestInProgress()
-    return Begun(taken["id"], None)
+    return Begun(taken["id"], None, scope)
 
 
-async def complete(session: Any, record_id: str, status_code: int, body: dict) -> None:
+async def complete(session: Any, begun: Begun, status_code: int, body: dict) -> None:
     """Tandai selesai di sesi transaksi bisnis (CAS in_progress -> completed)."""
     if not isinstance(body, dict):
         raise TypeError(f"idempotency.complete: body harus dict, bukan {type(body).__name__}")
+    if begun.record_id is None:
+        raise RuntimeError("idempotency.complete: tanpa record_id (replay)")
     res = await _coll().update_one(
-        {"id": record_id, "status": "in_progress"},
+        {**begun.scope, "id": begun.record_id, "status": "in_progress"},
         {
             "$set": {
                 "status": "completed",
@@ -108,10 +111,12 @@ async def complete(session: Any, record_id: str, status_code: int, body: dict) -
         raise errors.RequestInProgress()
 
 
-async def abandon(record_id: str) -> None:
+async def abandon(begun: Begun) -> None:
     """Hapus catatan in_progress (tidak pernah menyentuh completed, tidak pernah melempar)."""
     try:
-        await _coll().delete_one({"id": record_id, "status": "in_progress"})
+        if begun.record_id is None:
+            return
+        await _coll().delete_one({**begun.scope, "id": begun.record_id, "status": "in_progress"})
     except Exception:  # noqa: BLE001 - lease akan kedaluwarsa sendiri
         log.warning("abandon idempotency gagal", exc_info=True)
 
@@ -128,18 +133,18 @@ async def execute(
     begun = await begin(org_id=org_id, actor_key=actor_key, route=route, key=key, body_hash=body_hash)
     if begun.replay is not None:
         return begun.replay[0], begun.replay[1], True
-    record_id = begun.record_id
-    assert record_id is not None
+    if begun.record_id is None:
+        raise RuntimeError("idempotency.execute: begin tanpa record_id dan tanpa replay")
 
     async def cb(session: Any) -> tuple[int, dict]:
         status_code, body = await fn(session)
-        await complete(session, record_id, status_code, body)
+        await complete(session, begun, status_code, body)
         failpoints.hit("idempotency.after_complete")
         return status_code, body
 
     try:
         status_code, body = await tx.run_in_transaction(cb)
     except BaseException:
-        await abandon(record_id)
+        await abandon(begun)
         raise
     return status_code, body, False

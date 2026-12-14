@@ -41,6 +41,7 @@ def probe_spec(
             "open": frozenset({"closed"}),
             "closed": frozenset({"open"}),
         },
+        initial_states=frozenset({"draft"}),
         patchable=frozenset({"name", "note", "amount"}),
         estate_scoped=estate_scoped,
         money=money,

@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+
 ORG_ID = "org-sa"
 OWNER_EMAIL = "owner-sa@uji-sa.example"
 DB_NAME = os.environ.get("ESTATE_TEST_DB") or f"pd_sa_test_{secrets.token_hex(4)}"
@@ -17,6 +19,8 @@ if not os.environ.get("MONGO_URL"):
 os.environ["DB_NAME"] = DB_NAME
 for _k in ("JWT_SECRET", "SUPERADMIN_PASSWORD", "DEMO_USER_PASSWORD", "PORTAL_OTP_PEPPER"):
     os.environ[_k] = secrets.token_urlsafe(32)
+os.environ["APP_TOKEN_SECRET"] = secrets.token_urlsafe(48)
+os.environ["ESTATE_FIELD_KEY"] = Fernet.generate_key().decode()
 os.environ["SEED_DEMO_USERS"] = "true"
 os.environ["AI_WORKER"] = "off"
 os.environ["STORAGE_PROVIDER"] = "mongo"

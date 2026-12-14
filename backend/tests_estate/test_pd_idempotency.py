@@ -110,7 +110,7 @@ async def test_complete_rejects_non_dict_body(schema):
     )
 
     async def cb(s):
-        await idempotency.complete(s, b.record_id, 200, ["bukan", "dict"])
+        await idempotency.complete(s, b, 200, ["bukan", "dict"])
 
     with pytest.raises(TypeError, match="dict"):
         await tx.run_in_transaction(cb)
@@ -132,7 +132,7 @@ async def test_expired_holder_cannot_complete_twice(schema):
 
     async def late(s):
         await collections.raw(PROBE).insert_one({"x": "late"}, session=s)
-        await idempotency.complete(s, b.record_id, 200, {"ok": True})
+        await idempotency.complete(s, b, 200, {"ok": True})
 
     with pytest.raises(errors.RequestInProgress):
         await tx.run_in_transaction(late)
@@ -142,7 +142,8 @@ async def test_expired_holder_cannot_complete_twice(schema):
 async def test_abandon_never_deletes_completed(schema):
     r = await run(key="abandon-done-1")
     doc = await collections.raw(specs.IDEMPOTENCY_KEYS).find_one({"key": "abandon-done-1"})
-    await idempotency.abandon(doc["id"])
+    scope = {k: doc[k] for k in ("org_id", "actor_key", "route", "key")}
+    await idempotency.abandon(idempotency.Begun(doc["id"], None, scope))
     assert (await run(key="abandon-done-1"))[2] is True and r[2] is False
 
 
@@ -154,12 +155,47 @@ async def test_stale_holder_abandon_does_not_touch_taken_over_record(schema):
     )
     b2 = await idempotency.begin(**kw)
     assert b2.record_id != b1.record_id
-    await idempotency.abandon(b1.record_id)
+    await idempotency.abandon(b1)
     assert await collections.raw(specs.IDEMPOTENCY_KEYS).count_documents({"id": b2.record_id}) == 1
 
     async def live(s):
         await collections.raw(PROBE).insert_one({"x": "live"}, session=s)
-        await idempotency.complete(s, b2.record_id, 200, {"ok": True})
+        await idempotency.complete(s, b2, 200, {"ok": True})
 
     await tx.run_in_transaction(live)
     assert await effects() == 1
+
+
+async def test_complete_and_abandon_filter_by_unique_scope(monkeypatch):
+    seen: list[dict] = []
+
+    class FakeColl:
+        async def update_one(self, flt, *a, **kw):
+            seen.append(flt)
+            return type("R", (), {"matched_count": 1})()
+
+        async def delete_one(self, flt, *a, **kw):
+            seen.append(flt)
+
+    monkeypatch.setattr(idempotency, "_coll", lambda: FakeColl())
+    scope = {"org_id": "o", "actor_key": "staff:u", "route": "r", "key": "k-12345678"}
+    b = idempotency.Begun("rid", None, scope)
+    await idempotency.complete(None, b, 200, {})
+    await idempotency.abandon(b)
+    assert len(seen) == 2
+    for flt in seen:
+        assert {"org_id", "actor_key", "route", "key", "id"} <= set(flt)
+
+
+def test_key_with_trailing_newline_rejected():
+    import asyncio
+
+    with pytest.raises(errors.IdempotencyKeyRequired):
+        asyncio.run(
+            idempotency.begin(org_id="o", actor_key="a", route="r", key="abcdefgh\n", body_hash="h")
+        )
+
+
+def test_body_hash_deep_json_falls_back_to_raw():
+    body = b"[" * 5000
+    assert idempotency.body_hash(body) == __import__("hashlib").sha256(body).hexdigest()

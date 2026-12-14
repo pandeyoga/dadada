@@ -107,3 +107,13 @@ async def test_read_gate_ignores_readiness_but_write_gate_does_not(schema):
     finally:
         await indexes.install_all()
         readiness.invalidate()
+
+
+async def test_config_missing_is_warning_not_problem(schema, monkeypatch):
+    monkeypatch.setenv("APP_TOKEN_SECRET", "")
+    r = await readiness.check(force=True)
+    assert r.ready is True
+    assert {"code": "config_missing", "value": 1} in r.warnings
+    monkeypatch.setenv("ESTATE_FIELD_KEY", "bukan-kunci")
+    r = await readiness.check(force=True)
+    assert {"code": "config_missing", "value": 2} in r.warnings

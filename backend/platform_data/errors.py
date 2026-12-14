@@ -9,6 +9,7 @@ class PDError(Exception):
     status: ClassVar[int] = 500
     code: ClassVar[str] = "internal_error"
     message: ClassVar[str] = "Terjadi kesalahan internal."
+    headers: ClassVar[dict[str, str]] = {}
 
     def __init__(self, message: str | None = None, **extra: Any) -> None:
         self.detail: str = message if message is not None else type(self).message
@@ -95,3 +96,32 @@ class UnknownCollection(PDError):
 
 class FailpointError(PDError):
     status, code, message = 500, "failpoint", "Terjadi kesalahan internal."
+
+
+class Unauthenticated(PDError):
+    status, code, message = 401, "unauthenticated", "Sesi berakhir. Silakan masuk lagi."
+    headers: ClassVar[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
+
+
+class InvalidCode(PDError):
+    status, code, message = 400, "invalid_code", "Kode salah atau sudah tidak berlaku."
+
+
+class StepUpRequired(PDError):
+    status, code, message = 403, "step_up_required", "Verifikasi ulang diperlukan."
+
+
+class InvalidRequest(PDError):
+    status, code, message = 422, "invalid_request", "Permintaan tidak valid."
+
+
+class LimitReached(PDError):
+    status, code, message = 409, "limit_reached", "Batas jumlah tercapai."
+
+
+class ConfigMissing(PDError):
+    status, code, message = 503, "config_missing", "Layanan belum dikonfigurasi."
+
+
+class ScopeConflict(InvalidRequest):
+    code, message = "scope_conflict", "Cakupan bertabrakan dengan cakupan aktif lain."

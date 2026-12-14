@@ -154,7 +154,9 @@ def test_global_scope_and_single_key_ttl_allowed():
     spec = dataclasses.replace(
         probe_spec("tst_glob"),
         indexes=(
-            IndexSpec("uq_g", (("name", 1),), unique=True, business_key=True, global_scope=True),
+            IndexSpec(
+                "uq_devices_refresh", (("name", 1),), unique=True, business_key=True, global_scope=True
+            ),
             IndexSpec("ttl_g", (("created_at", 1),), ttl_seconds=0),
         ),
     )
@@ -562,3 +564,22 @@ async def test_probe_validator_accepts_repo_document():
                 await coll.insert_one(bad)
     finally:
         await coll.drop()
+
+
+def test_status_spec_requires_initial_states():
+    spec = dataclasses.replace(probe_spec("tst_noinit"), initial_states=frozenset())
+    with pytest.raises(ValueError, match="initial_states"):
+        schema.register(spec)
+
+
+def test_initial_states_must_be_literal_values():
+    spec = dataclasses.replace(probe_spec("tst_badinit"), initial_states=frozenset({"zzz"}))
+    with pytest.raises(ValueError, match="initial_states"):
+        schema.register(spec)
+
+
+def test_global_scope_only_for_allowlisted_index():
+    ix = IndexSpec("ix_x", (("phone", 1),), unique=True, business_key=True, global_scope=True)
+    spec = dataclasses.replace(probe_spec("tst_glob"), indexes=(ix,))
+    with pytest.raises(ValueError, match="global_scope"):
+        schema.register(spec)

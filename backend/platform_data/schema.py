@@ -53,6 +53,7 @@ class CollectionSpec:
     design_card: str
     status_field: str | None = None
     transitions: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    initial_states: frozenset[str] = frozenset()
     patchable: frozenset[str] = frozenset()
     estate_scoped: bool = False
     base_fields: bool = True
@@ -64,6 +65,8 @@ class CollectionSpec:
 BASE_FIELDS = ("id", "org_id", "version", "created_at", "created_by", "updated_at")
 LEGACY_REF_KINDS = frozenset({"unit", "customer", "project", "handover"})
 HISTORY_MAX = 20
+# Satu-satunya indeks yang boleh `global_scope=True` (tanpa awalan org_id).
+GLOBAL_SCOPE_INDEXES = frozenset({"uq_outbox_dedup", "ix_outbox_claim", "uq_devices_refresh"})
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,62}$")
 _REGISTRY: dict[str, CollectionSpec] = {}
@@ -124,6 +127,8 @@ def _check(spec: CollectionSpec) -> None:
     for ix in spec.indexes:
         if not ix.keys:
             _fail(spec, f"indeks `{ix.name}` tanpa key")
+        if ix.global_scope and ix.name not in GLOBAL_SCOPE_INDEXES:
+            _fail(spec, f"global_scope hanya untuk indeks {sorted(GLOBAL_SCOPE_INDEXES)}")
         if ix.ttl_seconds is not None:
             if len(ix.keys) != 1:
                 _fail(spec, f"indeks TTL `{ix.name}` harus tepat satu key")
@@ -139,8 +144,12 @@ def _check(spec: CollectionSpec) -> None:
         for src, dsts in spec.transitions.items():
             if src not in allowed or not set(dsts) <= allowed:
                 _fail(spec, f"transisi {src!r} -> {sorted(dsts)} di luar nilai Literal {sorted(allowed)}")
+        if not spec.initial_states or not set(spec.initial_states) <= allowed:
+            _fail(spec, f"initial_states wajib tidak kosong dan subset nilai Literal {sorted(allowed)}")
     elif spec.transitions:
         _fail(spec, "transitions tanpa status_field")
+    elif spec.initial_states:
+        _fail(spec, "initial_states tanpa status_field")
     # 6. patchable
     bad = set(spec.patchable) - (set(fields) - {spec.status_field})
     if bad:

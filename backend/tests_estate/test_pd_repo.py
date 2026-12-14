@@ -5,7 +5,7 @@ import uuid
 from dataclasses import replace
 
 import pytest
-from platform_data import collections, errors, repo, tx
+from platform_data import collections, errors, repo, specs, tx
 from platform_data.testing.specs import ProbeModel
 from pydantic import BaseModel, ConfigDict
 
@@ -114,3 +114,37 @@ async def test_find_limit_bounds(probe, ctx_a):
     for bad in (0, 101):
         with pytest.raises(ValueError):
             await r.find(limit=bad)
+
+
+async def test_insert_rejects_non_initial_status(probe, ctx_a):
+    r = repo.scoped(probe, replace(ctx_a, estate_id="e1"))
+    with pytest.raises(errors.IllegalTransition):
+        await _ins(r, name="S", status="closed")
+    assert (await _ins(r, name="S2", status="draft"))["status"] == "draft"
+
+
+def test_scoped_rejects_non_string_estate_id(probe, ctx_a):
+    with pytest.raises(errors.ScopeError):
+        repo.scoped(probe, replace(ctx_a, estate_id={"$ne": None}))
+    with pytest.raises(errors.ScopeError):
+        repo.scoped(probe, replace(ctx_a, estate_id=""))
+
+
+def test_scoped_rejects_non_actorref(probe, ctx_a):
+    with pytest.raises(errors.ScopeError):
+        repo.scoped(probe, replace(ctx_a, actor={"type": "staff", "id": "u"}))
+
+
+def test_scoped_rejects_spec_without_base_fields(probe, ctx_a):
+    with pytest.raises(errors.ScopeError):
+        repo.scoped(specs.IDEMPOTENCY_KEYS, ctx_a)
+
+
+async def test_find_rejects_server_side_js(probe, ctx_a):
+    r = repo.scoped(probe, replace(ctx_a, estate_id="e1"))
+    with pytest.raises(ValueError, match="where"):
+        await r.find({"$where": "1"})
+    with pytest.raises(ValueError, match="where"):
+        await r.find({"$or": [{"name": "x"}, {"$where": "1"}]})
+    with pytest.raises(ValueError, match="function"):
+        await r.count({"$expr": {"$function": {"body": "x", "args": [], "lang": "js"}}})

@@ -209,3 +209,13 @@ def test_owned_collections_failure_is_logged(monkeypatch, caplog):
     with caplog.at_level(logging.ERROR, logger="estate.public_api"):
         assert public_api.owned_collections() == frozenset()
     assert any("owned_collections" in r.getMessage() for r in caplog.records)
+
+
+def test_problem_response_carries_extra_and_headers():
+    body = json.loads(errors_api.problem_response(errors.InvalidRequest("x", missing=["book"])).body)
+    assert body["missing"] == ["book"] and body["code"] == "invalid_request"
+    resp = errors_api.problem_response(errors.Unauthenticated())
+    assert resp.status_code == 401 and resp.headers["www-authenticate"] == "Bearer"
+    assert "missing" not in json.loads(errors_api.problem_response(errors.PDError("x", missing=[1])).body)
+    forged = json.loads(errors_api.problem_response(errors.InvalidRequest("x", code="z")).body)
+    assert forged["code"] == "invalid_request"

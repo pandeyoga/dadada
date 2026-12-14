@@ -64,6 +64,7 @@ IDEMPOTENCY_KEYS = register(
         design_card=CARD,
         status_field="status",
         transitions={"in_progress": frozenset({"completed"})},
+        initial_states=frozenset({"in_progress"}),
         base_fields=False,
         retention="ttl:86400s",
     )
@@ -110,6 +111,7 @@ OUTBOX_EVENTS = register(
         design_card=CARD,
         status_field="status",
         transitions={"pending": frozenset({"done", "dead"}), "dead": frozenset({"pending"})},
+        initial_states=frozenset({"pending"}),
         base_fields=False,
     )
 )
@@ -226,6 +228,7 @@ DQ_FINDINGS = register(
         design_card=CARD,
         status_field="status",
         transitions={"open": frozenset({"resolved"}), "resolved": frozenset({"open"})},
+        initial_states=frozenset({"open"}),
         base_fields=False,
     )
 )

@@ -300,3 +300,17 @@ async def test_handler_duplicate_key_is_failure_not_success(schema):
         assert await counter("dk") == 0
     finally:
         outbox.unregister_handler("t.dupk", "hd")
+
+
+async def test_publish_standalone_upsert_once(schema):
+    kw = {
+        "org_id": "o-sa",
+        "topic": "t.standalone",
+        "aggregate": {"type": "x", "id": "1"},
+        "payload": {"a": 1},
+        "dedup_key": "sa-key-1",
+    }
+    assert await outbox.publish_standalone(**kw) is True
+    assert await outbox.publish_standalone(**kw) is False
+    docs = await collections.raw(specs.OUTBOX_EVENTS).find({"dedup_key": "o-sa:sa-key-1"}).to_list(5)
+    assert len(docs) == 1 and docs[0]["status"] == "pending"

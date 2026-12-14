@@ -27,7 +27,7 @@ class GateResult:
 
 NEW_PY_DIRS = ("backend/platform_data", "backend/estate")
 THIRD_PARTY_ESTATE = frozenset({"fastapi", "starlette", "pydantic", "pydantic_core", "apscheduler"})
-THIRD_PARTY_PLATFORM = THIRD_PARTY_ESTATE | {"pymongo", "bson", "motor"}
+THIRD_PARTY_PLATFORM = THIRD_PARTY_ESTATE | {"pymongo", "bson", "motor", "cryptography"}
 STDLIB = frozenset(sys.stdlib_module_names)
 
 

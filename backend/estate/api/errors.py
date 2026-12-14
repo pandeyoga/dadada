@@ -14,16 +14,20 @@ log = logging.getLogger("estate.api.errors")
 def problem_response(err: PDError) -> JSONResponse:
     # 5xx: pesan khusus (teks pengembang) tidak boleh sampai ke klien.
     detail = type(err).message if err.status >= 500 else err.detail
+    base = {
+        "type": f"urn:estora:problem:{err.code}",
+        "title": type(err).message,
+        "status": err.status,
+        "code": err.code,
+        "detail": detail,
+    }
+    # extra hanya untuk 4xx dan tidak boleh menimpa kunci dasar.
+    extra = {} if err.status >= 500 else {k: v for k, v in err.extra.items() if k not in base}
     return JSONResponse(
         status_code=err.status,
         media_type="application/problem+json",
-        content={
-            "type": f"urn:estora:problem:{err.code}",
-            "title": type(err).message,
-            "status": err.status,
-            "code": err.code,
-            "detail": detail,
-        },
+        content={**extra, **base},
+        headers=dict(err.headers),
     )
 
 

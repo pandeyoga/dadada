@@ -81,6 +81,30 @@ def stored_dedup_key(org_id: str, dedup_key: str) -> str:
     return f"{org_id}:{dedup_key}"
 
 
+def _event_doc(
+    org_id: str,
+    topic: str,
+    aggregate: Mapping[str, str],
+    payload: Mapping[str, Any],
+    key: str,
+    available_at: datetime,
+    now: datetime,
+) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4().hex,
+        "org_id": org_id,
+        "topic": topic,
+        "aggregate": dict(aggregate),
+        "payload": dict(payload),
+        "dedup_key": key,
+        "status": "pending",
+        "attempts": 0,
+        "available_at": available_at,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
 async def publish(
     session: Any,
     *,
@@ -100,25 +124,31 @@ async def publish(
     key = stored_dedup_key(org_id, dedup_key)
     result = await _events().update_one(
         {"dedup_key": key},
-        {
-            "$setOnInsert": {
-                "id": uuid.uuid4().hex,
-                "org_id": org_id,
-                "topic": topic,
-                "aggregate": dict(aggregate),
-                "payload": dict(payload),
-                "dedup_key": key,
-                "status": "pending",
-                "attempts": 0,
-                "available_at": available_at or now,
-                "created_at": now,
-                "updated_at": now,
-            }
-        },
+        {"$setOnInsert": _event_doc(org_id, topic, aggregate, payload, key, available_at or now, now)},
         upsert=True,
         session=session,
     )
     tx.on_commit(session, wake)
+    return result.upserted_id is not None
+
+
+async def publish_standalone(
+    *,
+    org_id: str,
+    topic: str,
+    aggregate: Mapping[str, str],
+    payload: Mapping[str, Any],
+    dedup_key: str,
+) -> bool:
+    """Seperti `publish` tetapi tanpa transaksi (satu upsert atomik); untuk pemanggil legacy."""
+    now = now_utc()
+    key = stored_dedup_key(org_id, dedup_key)
+    result = await _events().update_one(
+        {"dedup_key": key},
+        {"$setOnInsert": _event_doc(org_id, topic, aggregate, payload, key, now, now)},
+        upsert=True,
+    )
+    wake()
     return result.upserted_id is not None
 
 

@@ -45,6 +45,7 @@ ESTATES = register(
         owner="estate.identity.service",
         status_field="status",
         transitions={"setup": frozenset({"active"}), "active": frozenset({"archived"})},
+        initial_states=frozenset({"setup"}),
         patchable=frozenset(
             {"name", "kind", "timezone", "go_live_period", "escalation_contacts", "settings"}
         ),

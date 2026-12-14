@@ -31,9 +31,30 @@ def scoped(spec: CollectionSpec | str, ctx: Ctx) -> TenantRepo:
         spec = schema.get(spec)
     if not isinstance(ctx.org_id, str) or not ctx.org_id:
         raise errors.ScopeError("org_id kosong", collection=spec.name)
+    if not isinstance(ctx.actor, ActorRef):
+        raise errors.ScopeError("actor harus ActorRef", collection=spec.name)
+    if ctx.estate_id is not None and (not isinstance(ctx.estate_id, str) or not ctx.estate_id):
+        raise errors.ScopeError("estate_id harus string tidak kosong", collection=spec.name)
+    if not spec.base_fields:
+        raise errors.ScopeError("spec tanpa field dasar tidak bisa lewat repo.scoped", collection=spec.name)
     if spec.estate_scoped and not ctx.estate_id:
         raise errors.ScopeError("estate_id wajib untuk koleksi estate_scoped", collection=spec.name)
     return TenantRepo(spec, ctx)
+
+
+_FORBIDDEN_OPS = frozenset({"$where", "$function", "$accumulator"})
+
+
+def _reject_js(node: Any) -> None:
+    """Tolak operator JS sisi-server di filter pemanggil (dict/list bersarang)."""
+    if isinstance(node, Mapping):
+        for k, v in node.items():
+            if k in _FORBIDDEN_OPS:
+                raise ValueError(f"operator {k} dilarang di filter")
+            _reject_js(v)
+    elif isinstance(node, (list, tuple)):
+        for v in node:
+            _reject_js(v)
 
 
 def _require_tx(session: Any) -> None:
@@ -54,6 +75,7 @@ class TenantRepo:
 
     def _filter(self, extra: Mapping | None) -> dict:
         scope = self.scope_filter()
+        _reject_js(extra)
         return {"$and": [scope, dict(extra)]} if extra else scope
 
     def _coll(self) -> Any:
@@ -84,9 +106,15 @@ class TenantRepo:
         _require_tx(session)
         if type(model) is not self.spec.model:
             raise TypeError(f"model harus {self.spec.model.__name__}, bukan {type(model).__name__}")
+        data = model.model_dump()
+        sf = self.spec.status_field
+        if sf and data.get(sf) not in self.spec.initial_states:
+            raise errors.IllegalTransition(
+                f"status awal {data.get(sf)!r} tidak diizinkan", collection=self.spec.name
+            )
         now = now_utc()
         doc: dict[str, Any] = {
-            **model.model_dump(),
+            **data,
             "id": str(uuid.uuid4()),
             "org_id": self.ctx.org_id,
             "version": 1,

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from platform_data import collections, errors, flags, indexes, registry, specs, tx
+from platform_data import collections, crypto, errors, flags, indexes, registry, specs, tx
 from platform_data.bizdate import now_utc
 from platform_data.indexes import Problem
 
@@ -46,6 +47,9 @@ async def _warnings() -> list[dict[str, Any]]:
     dq_open = await collections.raw(specs.DQ_FINDINGS).count_documents({"status": "open"})
     if dq_open:
         out.append({"code": "dq_open", "value": dq_open})
+    missing = int(len(os.environ.get("APP_TOKEN_SECRET", "")) < 32) + int(not crypto.key_configured())
+    if missing:
+        out.append({"code": "config_missing", "value": missing})
     return out
 
 
