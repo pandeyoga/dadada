@@ -161,6 +161,43 @@ async def _resolve(ctx: repo.Ctx, handover_id: str, detail: str | None, session:
     )
 
 
+async def _relink(ctx: repo.Ctx, flt: dict, session: Any, *, skip: str | None = None) -> None:
+    """R20: terbitkan ulang `handover.issued` untuk tautan `open` yang cocok `flt`.
+
+    Kunci `handover:{hid}:issued:relink:{version}`. Tautan disentuh dulu (versi naik) di transaksi
+    ini, jadi evaluasi ulang yang berjalan bersamaan pada tautan yang sama bertabrakan (CAS) dan
+    diulang, bukan menelan relink berikutnya lewat kunci dedup yang sama."""
+    links = repo.scoped(PENDING_LINKS, ctx)
+    after = ""
+    while True:
+        rows = await links.find(
+            {**flt, "status": "open", "handover_id": {"$gt": after}},
+            sort=[("handover_id", 1)],
+            session=session,
+        )
+        for link in rows:
+            hid = link["handover_id"]
+            if hid == skip:
+                continue
+            touched = await links.patch(
+                link["id"],
+                {"reason": link["reason"], "detail": link.get("detail")},
+                expected_version=link["version"],
+                session=session,
+            )
+            await outbox.publish(
+                session,
+                org_id=ctx.org_id,
+                topic="handover.issued",
+                aggregate={"type": "unit_handover", "id": hid},
+                payload={"handover_id": hid, "unit_id": link["unit_id"], "source": "relink"},
+                dedup_key=f"handover:{hid}:issued:relink:{touched['version']}",
+            )
+        if len(rows) < repo.MAX_LIMIT:
+            return
+        after = rows[-1]["handover_id"]
+
+
 # --- orang -----------------------------------------------------------------------------------
 
 
@@ -338,7 +375,8 @@ async def on_handover_issued(event: dict, session: Any) -> None:
 
 @outbox.handler("handover.cancelled", "identity.on_handover_cancelled")
 async def on_handover_cancelled(event: dict, session: Any) -> None:
-    """N-15: kepemilikan berakhir, rumah tangga `suspended`, anggota non-pemilik dicabut."""
+    """N-15: kepemilikan berakhir, rumah tangga `suspended`, anggota non-pemilik dicabut; tautan
+    `open` BAST lain di unit yang sama diproses ulang (T8-e)."""
     org = event["org_id"]
     hid = (event.get("payload") or {}).get("handover_id")
     if not hid:
@@ -369,23 +407,24 @@ async def on_handover_cancelled(event: dict, session: Any) -> None:
         )
     flt = {"ownership_id": own["id"], "status": {"$in": list(OPEN_HOUSEHOLD)}}
     household = await _first(HOUSEHOLDS, ectx, flt, session)
-    if household is None:
-        return
-    if household["status"] != "suspended":
-        household = await transitions.transition(
-            repo.scoped(HOUSEHOLDS, ectx),
-            household["id"],
-            field="status",
-            from_states=[household["status"]],
-            to_state="suspended",
-            expected_version=household["version"],
-            reason="handover_cancelled",
-            set_fields={"status_reason": "handover_cancelled", "status_event_id": event["id"]},
-            session=session,
+    if household is not None:
+        if household["status"] != "suspended":
+            household = await transitions.transition(
+                repo.scoped(HOUSEHOLDS, ectx),
+                household["id"],
+                field="status",
+                from_states=[household["status"]],
+                to_state="suspended",
+                expected_version=household["version"],
+                reason="handover_cancelled",
+                set_fields={"status_reason": "handover_cancelled", "status_event_id": event["id"]},
+                session=session,
+            )
+        await member_service.revoke_open_members(
+            ectx, household, reason="handover_cancelled", keep_roles=roles.OWNER_ROLES, session=session
         )
-    await member_service.revoke_open_members(
-        ectx, household, reason="handover_cancelled", keep_roles=roles.OWNER_ROLES, session=session
-    )
+    # T8-e: BAST lain di unit ini yang tertahan kepemilikan ini (`conflict`) dievaluasi ulang.
+    await _relink(ctx, {"unit_id": own["unit_id"]}, session, skip=hid)
 
 
 @outbox.handler("scope.created", "identity.relink_pending")
@@ -395,24 +434,4 @@ async def on_scope_created(event: dict, session: Any) -> None:
     project_id = (event.get("payload") or {}).get("project_id")
     if not project_id:
         return
-    links = repo.scoped(PENDING_LINKS, repo.Ctx(org_id=org, actor=ACTOR))
-    after = ""
-    while True:
-        rows = await links.find(
-            {"project_id": project_id, "status": "open", "handover_id": {"$gt": after}},
-            sort=[("handover_id", 1)],
-            session=session,
-        )
-        for link in rows:
-            hid = link["handover_id"]
-            await outbox.publish(
-                session,
-                org_id=org,
-                topic="handover.issued",
-                aggregate={"type": "unit_handover", "id": hid},
-                payload={"handover_id": hid, "unit_id": link["unit_id"], "source": "relink"},
-                dedup_key=f"handover:{hid}:issued:relink:{link['version']}",
-            )
-        if len(rows) < repo.MAX_LIMIT:
-            return
-        after = rows[-1]["handover_id"]
+    await _relink(repo.Ctx(org_id=org, actor=ACTOR), {"project_id": project_id}, session)

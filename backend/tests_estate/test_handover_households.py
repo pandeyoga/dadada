@@ -284,7 +284,8 @@ async def test_unscoped_bast_pending_then_relinked_as_backfill(world):
 
     await tx.run_in_transaction(lambda s: setup_service.create_scope(hh.ctx, hh.estate_id, None, session=s))
     await _drain(hh.org)
-    relink = await _event(hh.org, f"handover:{h['id']}:issued:relink:{link['version']}")
+    # relink menyentuh tautan dulu (versi + 1), lalu memakai versi itu di kuncinya
+    relink = await _event(hh.org, f"handover:{h['id']}:issued:relink:{link['version'] + 1}")
     assert relink is not None and relink["status"] == "done" and relink["payload"]["source"] == "relink"
     (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h["id"]})
     assert link["status"] == "resolved"
@@ -527,6 +528,104 @@ async def test_open_household_of_other_bast_is_conflict(hh_world, monkeypatch):
     assert await _find(OWNERSHIPS, hh.ectx, {"handover_id": h2["id"]}) == []
 
 
+async def _lose_cancel_hook(org: str, hid: str, monkeypatch) -> None:
+    async def lost(**_):
+        raise RuntimeError("hook BAST hilang (uji)")
+
+    monkeypatch.setattr(outbox, "publish_standalone", lost)
+    await he.cancel(org, hid, "uji", CANCEL_REASON)
+    monkeypatch.undo()
+
+
+async def _unit_events(org: str, *hids: str) -> list[dict]:
+    coll = collections.raw(specs.OUTBOX_EVENTS)
+    return await coll.find({"org_id": org, "aggregate.id": {"$in": list(hids)}}, {"_id": 0}).to_list(None)
+
+
+async def test_lost_cancel_conflict_heals_after_reconcile(hh_world, monkeypatch):
+    """T8-e: BAST baru tertahan `conflict` karena pembatalan lama hilang; rekonsiliasi memproses
+    pembatalan, yang memproses ulang tautan unit itu -> rumah tangga baru terbentuk."""
+    hh = hh_world
+    unit_id, h1, old = await _bast_household(hh)
+    await _lose_cancel_hook(hh.org, h1["id"], monkeypatch)
+    cust2 = await _rebuy(hh.org, unit_id, hh.project_id)
+    h2 = await _issue(hh.org, unit_id)
+    await _drain(hh.org)
+    (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h2["id"]})
+    assert (link["status"], link["reason"]) == ("open", "conflict")
+
+    assert await jobs.reconcile_handovers_once(hh.org) >= 1  # hanya pembatalan h1; h2 punya tautan open
+    assert await _event(hh.org, f"handover:{h2['id']}:issued") is not None
+    await _drain(hh.org)
+    await _assert_done(hh.org, h1["id"])
+    await _assert_done(hh.org, h2["id"])
+
+    (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h2["id"]})
+    assert link["status"] == "resolved"
+    rows = {r["id"]: r for r in await _households(hh, unit_id)}
+    assert rows[old["id"]]["status"] == "ended"
+    (new,) = await _open_households(hh, unit_id)
+    (own2,) = await _find(OWNERSHIPS, hh.ectx, {"handover_id": h2["id"]})
+    (person2,) = await _find(PERSONS, hh.ctx, {"phone_e164": cust2["phone"]})
+    assert new["ownership_id"] == own2["id"] and new["bill_to"]["person_id"] == person2["id"]
+    (m2,) = await _find(MEMBERS, hh.ectx, {"household_id": new["id"]})
+    assert len([e for e in await _events_for(hh.org, m2["id"]) if e["topic"] == "member.invited"]) == 1
+
+    evs = await _unit_events(hh.org, h1["id"], h2["id"])
+    keys = [e["dedup_key"] for e in evs]
+    assert len(keys) == len(set(keys))
+    by = sorted((e["aggregate"]["id"] == h2["id"], e["topic"], e["payload"]["source"]) for e in evs)
+    assert by == [
+        (False, "handover.cancelled", "reconcile"),
+        (False, "handover.issued", "hook"),
+        (True, "handover.issued", "hook"),
+        (True, "handover.issued", "relink"),
+    ]
+    assert await jobs.reconcile_handovers_once(hh.org) == 0
+
+
+async def test_cancel_handler_retry_heals_conflict(hh_world, monkeypatch):
+    """T8-e jalur (a): handler pembatalan gagal sekali (backoff), event BAST baru diklaim lebih dulu
+    -> `conflict`; percobaan ulang pembatalan memproses ulang tautan itu."""
+    hh = hh_world
+    unit_id, h1, old = await _bast_household(hh)
+    by_name = outbox._HANDLERS["handover.cancelled"]
+    real = by_name["identity.on_handover_cancelled"]
+    calls = {"n": 0}
+
+    async def flaky(event, s):
+        if event["payload"]["handover_id"] == h1["id"]:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("gagal sekali (uji)")
+        await real(event, s)
+
+    monkeypatch.setitem(by_name, "identity.on_handover_cancelled", flaky)
+    await he.cancel(hh.org, h1["id"], "uji", CANCEL_REASON)
+    await _drain(hh.org)
+    cancel_ev = await _event(hh.org, f"handover:{h1['id']}:cancelled")
+    assert cancel_ev["status"] == "pending" and cancel_ev["available_at"] > bizdate.now_utc()
+
+    h2 = await _issue(hh.org, unit_id)  # pembeli sama, tetapi pemiliknya belum aktif
+    await _drain(hh.org)
+    (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h2["id"]})
+    assert (link["status"], link["reason"]) == ("open", "conflict")
+
+    await collections.raw(specs.OUTBOX_EVENTS).update_one(
+        {"id": cancel_ev["id"]}, {"$set": {"available_at": bizdate.now_utc()}}
+    )
+    await _drain(hh.org)
+    assert calls["n"] == 2
+    await _assert_done(hh.org, h1["id"])
+    await _assert_done(hh.org, h2["id"])
+    (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h2["id"]})
+    assert link["status"] == "resolved"
+    (new,) = await _open_households(hh, unit_id)
+    (own2,) = await _find(OWNERSHIPS, hh.ectx, {"handover_id": h2["id"]})
+    assert new["id"] != old["id"] and new["ownership_id"] == own2["id"]
+    assert len(await _households(hh, unit_id)) == 2
+
+
 async def test_relink_bumps_link_version_for_next_scope(world):
     """Tautan yang tetap terbuka setelah relink naik versinya; cakupan berikutnya memproses ulang."""
     import indexes
@@ -548,11 +647,13 @@ async def test_relink_bumps_link_version_for_next_scope(world):
     await tx.run_in_transaction(lambda s: setup_service.create_scope(hh.ctx, hh.estate_id, c1, session=s))
     await _drain(hh.org)
     (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h["id"]})
-    assert link["status"] == "open" and link["reason"] == "no_scope" and link["version"] == 2
+    # disentuh relink (v2) lalu dievaluasi ulang dan tetap terbuka (v3)
+    assert link["status"] == "open" and link["reason"] == "no_scope" and link["version"] == 3
+    assert (await _event(hh.org, f"handover:{h['id']}:issued:relink:2"))["status"] == "done"
 
     await tx.run_in_transaction(lambda s: setup_service.create_scope(hh.ctx, hh.estate_id, c2, session=s))
     await _drain(hh.org)
-    assert (await _event(hh.org, f"handover:{h['id']}:issued:relink:2"))["status"] == "done"
+    assert (await _event(hh.org, f"handover:{h['id']}:issued:relink:4"))["status"] == "done"
     (link,) = await _find(PENDING_LINKS, hh.ctx, {"handover_id": h["id"]})
     assert link["status"] == "resolved"
     (household,) = await _households(hh, unit_id)
