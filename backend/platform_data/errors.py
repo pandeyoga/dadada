@@ -11,9 +11,13 @@ class PDError(Exception):
     message: ClassVar[str] = "Terjadi kesalahan internal."
     headers: ClassVar[dict[str, str]] = {}
 
-    def __init__(self, message: str | None = None, **extra: Any) -> None:
+    def __init__(
+        self, message: str | None = None, *, context: dict[str, Any] | None = None, **extra: Any
+    ) -> None:
         self.detail: str = message if message is not None else type(self).message
+        # `extra` dikirim ke klien (status < 500); `context` internal: hanya log/debug.
         self.extra: dict[str, Any] = extra
+        self.context: dict[str, Any] = dict(context or {})
         super().__init__(self.detail)
 
 

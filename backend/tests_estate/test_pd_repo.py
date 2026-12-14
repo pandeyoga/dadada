@@ -148,3 +148,10 @@ async def test_find_rejects_server_side_js(probe, ctx_a):
         await r.find({"$or": [{"name": "x"}, {"$where": "1"}]})
     with pytest.raises(ValueError, match="function"):
         await r.count({"$expr": {"$function": {"body": "x", "args": [], "lang": "js"}}})
+
+
+async def test_repo_errors_keep_collection_in_context_not_extra(probe, ctx_a):
+    r = repo.scoped(probe, replace(ctx_a, estate_id="e1"))
+    with pytest.raises(errors.NotFound) as ei:
+        await tx.run_in_transaction(lambda s: r.patch("nope", {"note": "x"}, expected_version=1, session=s))
+    assert ei.value.extra == {} and ei.value.context == {"collection": probe.name}

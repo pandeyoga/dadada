@@ -29,16 +29,17 @@ class Ctx:
 def scoped(spec: CollectionSpec | str, ctx: Ctx) -> TenantRepo:
     if isinstance(spec, str):
         spec = schema.get(spec)
+    where = {"collection": spec.name}
     if not isinstance(ctx.org_id, str) or not ctx.org_id:
-        raise errors.ScopeError("org_id kosong", collection=spec.name)
+        raise errors.ScopeError("org_id kosong", context=where)
     if not isinstance(ctx.actor, ActorRef):
-        raise errors.ScopeError("actor harus ActorRef", collection=spec.name)
+        raise errors.ScopeError("actor harus ActorRef", context=where)
     if ctx.estate_id is not None and (not isinstance(ctx.estate_id, str) or not ctx.estate_id):
-        raise errors.ScopeError("estate_id harus string tidak kosong", collection=spec.name)
+        raise errors.ScopeError("estate_id harus string tidak kosong", context=where)
     if not spec.base_fields:
-        raise errors.ScopeError("spec tanpa field dasar tidak bisa lewat repo.scoped", collection=spec.name)
+        raise errors.ScopeError("spec tanpa field dasar tidak bisa lewat repo.scoped", context=where)
     if spec.estate_scoped and not ctx.estate_id:
-        raise errors.ScopeError("estate_id wajib untuk koleksi estate_scoped", collection=spec.name)
+        raise errors.ScopeError("estate_id wajib untuk koleksi estate_scoped", context=where)
     return TenantRepo(spec, ctx)
 
 
@@ -110,7 +111,7 @@ class TenantRepo:
         sf = self.spec.status_field
         if sf and data.get(sf) not in self.spec.initial_states:
             raise errors.IllegalTransition(
-                f"status awal {data.get(sf)!r} tidak diizinkan", collection=self.spec.name
+                f"status awal {data.get(sf)!r} tidak diizinkan", context={"collection": self.spec.name}
             )
         now = now_utc()
         doc: dict[str, Any] = {
@@ -129,7 +130,7 @@ class TenantRepo:
         try:
             await self._coll().insert_one(doc, session=session)
         except DuplicateKeyError:
-            raise errors.Duplicate(collection=self.spec.name) from None
+            raise errors.Duplicate(context={"collection": self.spec.name}) from None
         doc.pop("_id", None)
         return doc
 
@@ -158,9 +159,9 @@ class TenantRepo:
                 session=session,
             )
         except DuplicateKeyError:
-            raise errors.Duplicate(collection=self.spec.name) from None
+            raise errors.Duplicate(context={"collection": self.spec.name}) from None
         if doc is not None:
             return doc
         if await self.get(id, session=session) is None:
-            raise errors.NotFound(collection=self.spec.name)
-        raise errors.StateConflict(collection=self.spec.name)
+            raise errors.NotFound(context={"collection": self.spec.name})
+        raise errors.StateConflict(context={"collection": self.spec.name})

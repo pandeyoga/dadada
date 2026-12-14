@@ -41,9 +41,9 @@ async def transition(
 
     cur = await repo.get(id, session=session)
     if cur is None:
-        raise errors.NotFound(collection=spec.name)
+        raise errors.NotFound(context={"collection": spec.name})
     if cur.get(field) not in sources or cur.get("version") != expected_version:
-        raise errors.StateConflict(collection=spec.name)
+        raise errors.StateConflict(context={"collection": spec.name})
 
     now = now_utc()
     entry = HistoryEntry(
@@ -65,7 +65,7 @@ async def transition(
         session=session,
     )
     if res.matched_count == 0:
-        raise errors.StateConflict(collection=spec.name)
+        raise errors.StateConflict(context={"collection": spec.name})
 
     await collections.raw(specs.STATE_TRANSITIONS).insert_one(
         {
@@ -85,5 +85,5 @@ async def transition(
     )
     new = await repo.get(id, session=session)
     if new is None:  # pragma: no cover - dokumen hilang di tengah transaksi
-        raise errors.StateConflict(collection=spec.name)
+        raise errors.StateConflict(context={"collection": spec.name})
     return new

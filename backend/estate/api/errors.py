@@ -34,7 +34,7 @@ def problem_response(err: PDError) -> JSONResponse:
 async def _handle(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, PDError)
     if exc.status >= 500:
-        log.error("estate: galat internal %s: %s", exc.code, exc.detail, exc_info=exc)
+        log.error("estate: galat internal %s: %s %s", exc.code, exc.detail, exc.context, exc_info=exc)
     return problem_response(exc)
 
 

@@ -219,3 +219,14 @@ def test_problem_response_carries_extra_and_headers():
     assert "missing" not in json.loads(errors_api.problem_response(errors.PDError("x", missing=[1])).body)
     forged = json.loads(errors_api.problem_response(errors.InvalidRequest("x", code="z")).body)
     assert forged["code"] == "invalid_request"
+
+
+def test_problem_body_never_leaks_internal_context():
+    for err in (
+        errors.NotFound(context={"collection": "households"}),
+        errors.StateConflict(context={"collection": "households"}),
+        errors.Duplicate(context={"collection": "households"}),
+    ):
+        body = json.loads(errors_api.problem_response(err).body)
+        assert "collection" not in body and "households" not in json.dumps(body)
+        assert err.context == {"collection": "households"}

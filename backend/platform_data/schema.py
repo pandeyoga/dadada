@@ -91,7 +91,7 @@ def get(name: str) -> CollectionSpec:
     try:
         return _REGISTRY[name]
     except KeyError:
-        raise errors.UnknownCollection(collection=name) from None
+        raise errors.UnknownCollection(context={"collection": name}) from None
 
 
 def all_specs() -> tuple[CollectionSpec, ...]:
