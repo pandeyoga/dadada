@@ -6,7 +6,7 @@ import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import * as store from "@/prototype/services/store";
 import { __initModeForTest } from "@/prototype/services/mode";
-import { appApi, setAccessToken, refreshAccess } from "@/prototype/services/live/http";
+import { appApi, getAccessToken, setAccessToken, refreshAccess } from "@/prototype/services/live/http";
 import { logout } from "@/prototype/services/api/session";
 
 const LIVE = { demo_allowed: false, estate_enabled: true, api_version: "v1", estate: null };
@@ -133,6 +133,37 @@ test("login live dengan kode pengelola 8 digit", async () => {
   await waitFor(() => expect(where()).toBe("/app/warga"));
   expect(sent("POST", "/auth/otp/verify").map((c) => c.body.code)).toEqual(["12345678"]);
   expect(getState).not.toHaveBeenCalled();
+});
+
+const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+test("kode ditolak: ketukan tambahan pada kotak penuh tidak memverifikasi ulang", async () => {
+  routes["POST /auth/otp/verify"] = (c) => fail(c, 400, { code: "invalid_code" });
+  mount("/app/masuk");
+  await loginWithPhone();
+  const otp = await screen.findByLabelText("Kode OTP 6 angka");
+  type(otp, "000000");
+  expect((await screen.findByRole("alert")).textContent).toContain("Kode salah atau sudah tidak berlaku.");
+  await waitFor(() => expect(otp).toBeEnabled());
+  // jsdom tidak menegakkan maxLength: ketukan ke-7 sampai ke onChange, seperti keyboard yang mengabaikannya.
+  type(otp, "0000001");
+  type(otp, "1000000"); // ketukan di depan kode: tidak boleh menggeser kode lalu mengirimnya
+  await settle();
+  expect(sent("POST", "/auth/otp/verify")).toHaveLength(1);
+  expect(otp).toHaveValue("000000");
+  expect(otp).toHaveAttribute("maxlength", "6"); // peramban sungguhan menolak ketukan ke-7
+});
+
+test("tempel kode berpemisah ke kotak 8 angka: hanya angka, dipotong 8", async () => {
+  mount("/app/masuk");
+  await loginWithPhone();
+  await screen.findByLabelText("Kode OTP 6 angka");
+  click(screen.getByRole("button", { name: "Pakai kode dari pengelola" }));
+  const staff = screen.getByLabelText("Kode dari pengelola 8 angka");
+  fireEvent.paste(staff, { clipboardData: { getData: () => "Kode: 1234-5678-9" } });
+  await waitFor(() => expect(where()).toBe("/app/warga"));
+  expect(sent("POST", "/auth/otp/verify").map((c) => c.body.code)).toEqual(["12345678"]);
+  expect(staff).toHaveAttribute("maxlength", "8"); // tempel tidak terpotong maxLength
 });
 
 test("tanpa rumah tangga -> /app/undangan; terima -> /app/warga", async () => {
@@ -321,4 +352,43 @@ test("keluar: sesi dibuang dan kembali ke /app/masuk", async () => {
   click(await screen.findByRole("button", { name: "Keluar" }));
   await waitFor(() => expect(where()).toBe("/app/masuk"));
   expect(sent("POST", "/auth/logout")).toHaveLength(1);
+  expect(getAccessToken()).toBeNull();
+});
+
+test("keluar gagal (5xx): tetap masuk, pesan galat, perangkat belum dicabut", async () => {
+  setAccessToken("akses-uji");
+  routes["POST /auth/logout"] = (c) => fail(c, 503, { code: "estate_not_ready" });
+  mount("/app/warga");
+  const leave = await screen.findByRole("button", { name: "Keluar" });
+  click(leave);
+  expect((await screen.findByRole("alert")).textContent).toContain("Layanan sedang pemeliharaan");
+  expect(where()).toBe("/app/warga");
+  expect(getAccessToken()).toBe("akses-uji");
+  expect(screen.getByText("C-12")).toBeTruthy();
+  expect(leave).toBeEnabled();
+});
+
+test("keluar dengan cookie yang sudah tidak berlaku (401): dianggap keluar", async () => {
+  setAccessToken("akses-uji");
+  routes["POST /auth/logout"] = (c) => fail(c, 401, { code: "unauthenticated" });
+  mount("/app/warga");
+  click(await screen.findByRole("button", { name: "Keluar" }));
+  await waitFor(() => expect(where()).toBe("/app/masuk"));
+  expect(getAccessToken()).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("luring: tombol keluar nonaktif dengan alasan", async () => {
+  setAccessToken("akses-uji");
+  goOnline(false);
+  mount("/app/warga");
+  const leave = await screen.findByRole("button", { name: "Keluar" });
+  expect(leave).toBeDisabled();
+  expect(leave).toHaveAccessibleDescription("Sedang luring");
+  click(leave);
+  await settle();
+  expect(sent("POST", "/auth/logout")).toHaveLength(0);
+  expect(where()).toBe("/app/warga");
+  goOnline(true);
+  expect(leave).toBeEnabled();
 });

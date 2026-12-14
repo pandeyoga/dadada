@@ -60,13 +60,19 @@ export function refreshSession() {
   return refreshAccess();
 }
 
-/** Perangkat dicabut di server bila cookie cocok; token memori selalu dibuang. */
+/**
+ * Keluar. 204: perangkat dicabut di server. 401: cookie refresh sudah tidak ada atau tidak berlaku,
+ * jadi sesi memang sudah berakhir. Keduanya membuang token memori. Galat lain (luring, 5xx): perangkat
+ * belum dicabut dan cookie masih berlaku, jadi token dipertahankan dan galatnya diteruskan; pengguna
+ * tetap masuk, bukan tampak keluar lalu dipulihkan diam-diam saat halaman dimuat ulang.
+ */
 export async function logout() {
   try {
     await appApi.post("/auth/logout");
-  } finally {
-    setAccessToken(null);
+  } catch (err) {
+    if (!(err && err.response && err.response.status === 401)) throw err;
   }
+  setAccessToken(null);
 }
 
 export function stepUpRequest() {

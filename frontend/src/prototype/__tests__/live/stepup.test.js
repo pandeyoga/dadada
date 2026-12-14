@@ -118,6 +118,22 @@ test("kode salah: pesan galat, aksi belum diulang; kode benar berikutnya melanju
   expect(again.key).toBe(first.key);
 });
 
+test("kode ditolak: ketukan tambahan pada kotak penuh tidak memverifikasi ulang", async () => {
+  const sheet = await openInvite();
+  const box = within(sheet).getByLabelText("Kode OTP 6 angka");
+  type(box, "000000");
+  expect((await within(sheet).findByRole("alert")).textContent).toContain("Kode salah atau sudah tidak berlaku.");
+  await waitFor(() => expect(box).toBeEnabled());
+  type(box, "0000001"); // jsdom mengabaikan maxLength
+  type(box, "1000000");
+  await act(() => new Promise((r) => setTimeout(r, 30)));
+  expect(sent("POST", "/auth/step-up/verify").map((c) => c.body.code)).toEqual(["000000"]);
+  expect(box).toHaveAttribute("maxlength", "6");
+  type(box, "246810");
+  expect(await screen.findByText("Undangan terkirim ke Sari.")).toBeTruthy();
+  expect(sent("POST", "/auth/step-up/verify").map((c) => c.body.code)).toEqual(["000000", "246810"]);
+});
+
 test("cabut dengan kode pengelola 8 digit: DELETE diulang dengan kunci dan versi sama", async () => {
   stepUpCode = "87654321";
   mount("/app/warga/anggota?rumah=h1");

@@ -57,15 +57,21 @@ export default function LiveShell({ children }) {
     );
   }, []);
 
+  /**
+   * Keluar. Berhasil (atau 401: sesi sudah berakhir) -> token dan cache dibuang, ke `/app/masuk`;
+   * hasilnya "". Galat lain (luring, 5xx): perangkat belum dicabut, jadi tetap masuk dan hasilnya
+   * pesan galat untuk ditampilkan.
+   */
   const signOut = useCallback(async () => {
     try {
       await logout();
-    } catch (e) {
-      /* token memori sudah dibuang; cookie mungkin sudah tidak ada */
+    } catch (err) {
+      return messageFor(err.cause || err);
     }
     client.clear();
     setBoot(DONE);
     nav.current(LOGIN, { replace: true });
+    return "";
   }, [client]);
 
   const session = useMemo(() => ({ boot, startBoot, signOut }), [boot, startBoot, signOut]);

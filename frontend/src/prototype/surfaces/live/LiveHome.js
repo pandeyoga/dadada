@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Home, LogOut, MailOpen, Users } from "lucide-react";
 import { FrostCard } from "../../components/GlassCard";
@@ -6,10 +6,11 @@ import StatusChip from "../../components/StatusChip";
 import EmptyState from "../../components/EmptyState";
 import { getMe } from "../../services/live/auth";
 import { listInvitations } from "../../services/live/household";
-import { useLive } from "../../lib/useLive";
+import { useLive, useOnline } from "../../lib/useLive";
+import { Msg } from "../resident/security/ui";
 import { useLiveSession } from "./LiveShell";
 import { roleLabel } from "./memberRoles";
-import { HOUSEHOLD_STATUS, LivePage, LoadState, statusOf } from "./ui";
+import { HOUSEHOLD_STATUS, LivePage, LoadState, OfflineNote, statusOf } from "./ui";
 
 function HouseholdCard({ household: h }) {
   const [tone, label] = statusOf(HOUSEHOLD_STATUS, h.status);
@@ -38,14 +39,24 @@ export default function LiveHome() {
   const me = useLive(["me"], getMe);
   const invitations = useLive(["invitations"], listInvitations);
   const { signOut } = useLiveSession();
+  const online = useOnline();
+  const offId = useId();
   const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
   const households = (me.data && me.data.households) || [];
   const pending = (invitations.data && invitations.data.items) || [];
   const name = me.data && me.data.profile && me.data.profile.name;
 
+  // Keluar butuh server untuk mencabut perangkat: luring dinonaktifkan; gagal -> tetap masuk + pesan.
   const leave = async () => {
+    if (leaving || !online) return;
     setLeaving(true);
-    await signOut();
+    setLeaveError("");
+    const error = await signOut();
+    if (error) {
+      setLeaveError(error);
+      setLeaving(false);
+    }
   };
 
   return (
@@ -78,9 +89,17 @@ export default function LiveHome() {
           <Link to="/app/undangan" className="rdg-btn-primary !min-h-[44px] !px-4">Lihat undangan</Link>
         </FrostCard>
       )}
-      <button type="button" className="rdg-btn-ghost w-full" disabled={leaving} onClick={leave}>
+      <Msg error={leaveError} />
+      <button
+        type="button"
+        className="rdg-btn-ghost w-full"
+        disabled={leaving || !online}
+        aria-describedby={online ? undefined : offId}
+        onClick={leave}
+      >
         <LogOut size={17} aria-hidden="true" /> Keluar
       </button>
+      <OfflineNote id={offId} online={online} />
     </LivePage>
   );
 }
