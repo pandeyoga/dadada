@@ -42,9 +42,11 @@ async def test_estate_jobs_registered(app):
         "estate_outbox_alerts",
         "estate_invariants_nightly",
         "estate_handover_reconcile",
+        "estate_member_validity_sweep",
     )
     assert all(engine._scheduler.get_job(j) is not None for j in jobs.JOB_IDS)
     assert engine._scheduler.get_job("estate_handover_reconcile").trigger.interval == timedelta(minutes=15)
+    assert engine._scheduler.get_job("estate_member_validity_sweep").trigger.interval == timedelta(minutes=15)
 
 
 def test_problem_response_shape():

@@ -10,6 +10,8 @@ Kontrak probe:
 - `resident`: tanpa token -> 401 (`WWW-Authenticate: Bearer`). Untuk rute yang path-nya membawa id
   (mis. `{did}` perangkat warga org A), token warga org B -> 404.
 - `device_cookie`: tanpa cookie `rdg_refresh` (klien tanpa jar cookie) -> 401.
+- `household_member`: tanpa token -> 401; pemilik rumah tangga 2 org A pada `hid` rumah tangga 1 -> 404;
+  warga org B -> 404 (rumah tangga lain dan org lain tidak dibedakan, bukan 403).
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ def fill_values(world: Any) -> dict[str, str]:
         "hid": world.a.household_ids[0],
         "batch_id": "batch-uji-tidak-ada",  # 403/404 jatuh sebelum rute mencari batch
         "did": world.a.residents[0].device_doc_id,  # perangkat warga org A
+        "mid": world.a.residents[0].member_id,  # anggota pemilik rumah tangga 1 org A
+        "iid": world.a.residents[0].member_id,  # undangan (sudah diterima) pemilik rumah tangga 1 org A
     }
 
 
@@ -72,6 +76,18 @@ async def probe_resident(client: Any, world: Any, r: RouteInfo) -> None:
         assert resp.status_code == 404, f"{r.method} {r.path} bocor lintas org: {resp.status_code}"
 
 
+async def probe_household_member(client: Any, world: Any, r: RouteInfo) -> None:
+    path_a = fill(r.path, fill_values(world))
+    resp = await client.request(r.method, path_a, headers={"Idempotency-Key": key()})
+    assert resp.status_code == 401, f"{r.method} {r.path}: tanpa token warga harus 401"
+    other_home = world.a.residents[1]
+    assert other_home.household_id != world.a.household_ids[0]
+    resp = await _call(client, r, path_a, other_home.token)
+    assert resp.status_code == 404, f"{r.method} {r.path} bocor ke rumah tangga lain: {resp.status_code}"
+    resp = await _call(client, r, path_a, world.b.residents[0].token)
+    assert resp.status_code == 404, f"{r.method} {r.path} bocor lintas org: {resp.status_code}"
+
+
 async def probe_device_cookie(client: Any, world: Any, r: RouteInfo) -> None:
     path_a = fill(r.path, fill_values(world))
     async with httpx.AsyncClient(transport=client._transport, base_url=str(client.base_url)) as bare:
@@ -84,4 +100,5 @@ PROBES: dict[str, Probe] = {
     "estate_admin": probe_estate_admin,
     "resident": probe_resident,
     "device_cookie": probe_device_cookie,
+    "household_member": probe_household_member,
 }

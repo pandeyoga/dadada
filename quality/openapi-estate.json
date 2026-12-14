@@ -1,6 +1,37 @@
 {
   "components": {
     "schemas": {
+      "AcceptIn": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/ConsentIn"
+          }
+        },
+        "required": [
+          "consent"
+        ],
+        "title": "AcceptIn",
+        "type": "object"
+      },
+      "AcceptOut": {
+        "additionalProperties": false,
+        "properties": {
+          "household": {
+            "$ref": "#/components/schemas/MyHouseholdOut"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "household"
+        ],
+        "title": "AcceptOut",
+        "type": "object"
+      },
       "AppConfigOut": {
         "additionalProperties": false,
         "properties": {
@@ -375,6 +406,46 @@
         "title": "BookOut",
         "type": "object"
       },
+      "CapabilitiesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "buyer": {
+            "title": "Buyer",
+            "type": "boolean"
+          },
+          "partner": {
+            "title": "Partner",
+            "type": "boolean"
+          },
+          "resident": {
+            "title": "Resident",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resident",
+          "buyer",
+          "partner"
+        ],
+        "title": "CapabilitiesOut",
+        "type": "object"
+      },
+      "ConsentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "text_version": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Text Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text_version"
+        ],
+        "title": "ConsentIn",
+        "type": "object"
+      },
       "DeviceIn": {
         "additionalProperties": false,
         "properties": {
@@ -461,6 +532,107 @@
           "items"
         ],
         "title": "DevicesOut",
+        "type": "object"
+      },
+      "EmergencyContactIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          },
+          "relation": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Relation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "relation"
+        ],
+        "title": "EmergencyContactIn",
+        "type": "object"
+      },
+      "EmergencyContactOut": {
+        "additionalProperties": false,
+        "description": "Nomor kontak darurat utuh: dipakai untuk menelepon dan untuk mengirim ulang daftar lewat PUT.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone_e164": {
+            "title": "Phone E164",
+            "type": "string"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone_e164",
+          "relation"
+        ],
+        "title": "EmergencyContactOut",
+        "type": "object"
+      },
+      "EmergencyContactsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyContactIn"
+            },
+            "maxItems": 10,
+            "title": "Contacts",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contacts",
+          "version"
+        ],
+        "title": "EmergencyContactsIn",
+        "type": "object"
+      },
+      "EmergencyContactsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/EmergencyContactOut"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contacts",
+          "version"
+        ],
+        "title": "EmergencyContactsOut",
         "type": "object"
       },
       "EmptyIn": {
@@ -994,6 +1166,58 @@
         "title": "HouseholdPageOut",
         "type": "object"
       },
+      "InvitationOut": {
+        "additionalProperties": false,
+        "description": "Sebelum menerima, penerima hanya melihat unit dan kawasan (N-24): tanpa nama/anggota lain.",
+        "properties": {
+          "estate_name": {
+            "title": "Estate Name",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "unit_code": {
+            "title": "Unit Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "estate_name",
+          "unit_code",
+          "role",
+          "expires_at"
+        ],
+        "title": "InvitationOut",
+        "type": "object"
+      },
+      "InvitationsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvitationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "InvitationsOut",
+        "type": "object"
+      },
       "Items_BookOut_": {
         "additionalProperties": false,
         "properties": {
@@ -1077,6 +1301,101 @@
           "items"
         ],
         "title": "Items[StaffOut]",
+        "type": "object"
+      },
+      "MeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/CapabilitiesOut"
+          },
+          "households": {
+            "items": {
+              "$ref": "#/components/schemas/MyHouseholdOut"
+            },
+            "title": "Households",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileOut"
+          }
+        },
+        "required": [
+          "profile",
+          "capabilities",
+          "households"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MemberInviteIn": {
+        "additionalProperties": false,
+        "description": "Undangan anggota. `permissions` kosong (`null`) = batas peran; `valid_until` wajib untuk\npenyewa/ART.",
+        "properties": {
+          "full_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "phone": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          },
+          "resides": {
+            "title": "Resides",
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "co_owner",
+              "adult_member",
+              "minor",
+              "tenant_lead",
+              "tenant_member",
+              "helper"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "full_name",
+          "phone",
+          "role",
+          "resides"
+        ],
+        "title": "MemberInviteIn",
         "type": "object"
       },
       "MemberOut": {
@@ -1191,6 +1510,83 @@
           "invite_expires_at"
         ],
         "title": "MemberOut",
+        "type": "object"
+      },
+      "MemberPatchIn": {
+        "additionalProperties": false,
+        "description": "`null`/tanpa field = tidak diubah. Hanya mempersempit (lihat `member_service.update_member`).",
+        "properties": {
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "MemberPatchIn",
+        "type": "object"
+      },
+      "MyHouseholdOut": {
+        "additionalProperties": false,
+        "properties": {
+          "estate_name": {
+            "title": "Estate Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unit_code": {
+            "title": "Unit Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "unit_code",
+          "estate_name",
+          "role",
+          "status"
+        ],
+        "title": "MyHouseholdOut",
         "type": "object"
       },
       "OnboardingOut": {
@@ -1480,6 +1876,96 @@
           "phone_masked"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ResidentMemberOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "status",
+          "phone_masked",
+          "permissions",
+          "valid_until",
+          "version"
+        ],
+        "title": "ResidentMemberOut",
+        "type": "object"
+      },
+      "ResidentMembersOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResidentMemberOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ResidentMembersOut",
         "type": "object"
       },
       "ScopeIn": {
@@ -3614,6 +4100,408 @@
         "x-scope": "account"
       }
     },
+    "/api/resident/v1/households/{hid}/emergency-contacts": {
+      "get": {
+        "operationId": "emergency_contacts_api_resident_v1_households__hid__emergency_contacts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyContactsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Emergency Contacts",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      },
+      "put": {
+        "operationId": "put_emergency_contacts_api_resident_v1_households__hid__emergency_contacts_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyContactsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyContactsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Emergency Contacts",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      }
+    },
+    "/api/resident/v1/households/{hid}/members": {
+      "get": {
+        "operationId": "list_members_api_resident_v1_households__hid__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResidentMembersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      },
+      "post": {
+        "description": "Aturan tanpa DB dulu, lalu login penerima lewat fungsi legacy di luar transaksi estate (R6): bila\ntransaksi batal, login tanpa keanggotaan tertinggal (aman). Galat adapter sudah berupa problem+json.",
+        "operationId": "invite_member_api_resident_v1_households__hid__members_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberInviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResidentMemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invite Member",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      }
+    },
+    "/api/resident/v1/households/{hid}/members/{mid}": {
+      "delete": {
+        "operationId": "revoke_member_api_resident_v1_households__hid__members__mid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "title": "Mid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResidentMemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Member",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      },
+      "patch": {
+        "operationId": "update_member_api_resident_v1_households__hid__members__mid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResidentMemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Member",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "household_member",
+        "x-money": false,
+        "x-scope": "household"
+      }
+    },
+    "/api/resident/v1/invitations/{iid}/accept": {
+      "post": {
+        "operationId": "accept_invitation_api_resident_v1_invitations__iid__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "title": "Iid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Invitation",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me": {
+      "get": {
+        "operationId": "me_api_resident_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Me",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
     "/api/resident/v1/me/devices": {
       "get": {
         "operationId": "my_devices_api_resident_v1_me_devices_get",
@@ -3671,6 +4559,30 @@
         "summary": "Revoke My Device",
         "tags": [
           "estate-resident-auth"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/invitations": {
+      "get": {
+        "operationId": "my_invitations_api_resident_v1_me_invitations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Invitations",
+        "tags": [
+          "estate-resident"
         ],
         "x-authz": "resident",
         "x-money": false,

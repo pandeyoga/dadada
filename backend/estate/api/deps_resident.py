@@ -1,5 +1,5 @@
 """Dependensi rute warga: sesi `resident_app` (otorisasi dibaca dari DB tiap permintaan, DD-07), gerbang
-kesiapan per org token atau org instance, step-up, dan Idempotency-Key warga."""
+kesiapan per org token atau org instance, step-up, keanggotaan rumah tangga, dan Idempotency-Key warga."""
 
 from __future__ import annotations
 
@@ -13,11 +13,13 @@ from platform_data import bizdate, errors, readiness
 from estate.adapters import identity
 from estate.adapters.identity import LoginRef
 from estate.api.deps import IdemRequest, _request_hash
-from estate.identity import auth_service, tokens
+from estate.identity import auth_service, queries, roles, tokens
 
 __all__ = [
+    "MemberPrincipal",
     "ResidentPrincipal",
     "public_gate",
+    "require_member",
     "require_resident",
     "require_resident_idempotency",
     "require_step_up",
@@ -104,6 +106,39 @@ def require_step_up(principal: ResidentPrincipal = Depends(require_resident)) ->
     if at is None or bizdate.now_utc() - at > window:
         raise errors.StepUpRequired()
     return principal
+
+
+@dataclass(frozen=True)
+class MemberPrincipal:
+    principal: ResidentPrincipal
+    household: dict
+    member: dict
+    estate: dict
+
+
+def require_member(permission: str | None = None, *, write: bool = False, step_up: bool = False) -> Callable:
+    """Path `{hid}`. Urutan: sesi (401) dan kesiapan org (503) lebih dulu; lalu rumah tangga org ini yang
+    belum `ended` dengan keanggotaan `active` login ini yang `valid_from <= hari ini <= valid_until` (zona
+    kawasan), selain itu 404 (bukan anggota; rumah tangga lain atau org lain tidak dibedakan); lalu
+    `permission` harus di `member.permissions ∩ role_bounds(...)`, selain itu 403; terakhir step-up bila
+    diminta (403)."""
+    _gate = resident_gate(write=write)
+
+    async def _dep(hid: str, principal: ResidentPrincipal = Depends(_gate)) -> MemberPrincipal:
+        found = await queries.member_context(
+            principal.org_id, hid, principal.portal_user_id, principal.login.phone_e164
+        )
+        if found is None:
+            raise errors.NotFound("Rumah tangga tidak ditemukan.")
+        household, member, estate = found
+        if permission is not None:
+            if permission not in roles.effective_permissions(member, household["bill_to"]["type"]):
+                raise errors.Forbidden()
+        if step_up:
+            require_step_up(principal)
+        return MemberPrincipal(principal=principal, household=household, member=member, estate=estate)
+
+    return _dep
 
 
 def require_resident_idempotency(route: str) -> Callable:

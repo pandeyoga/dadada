@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+from collections.abc import Mapping
+from typing import Any, Literal, get_args
 
 Permission = Literal["bills.view", "bills.pay", "members.manage", "guests.invite", "sos.send"]
 PERMISSIONS: tuple[str, ...] = get_args(Permission)
@@ -36,6 +37,13 @@ def role_bounds(role: str, *, resides: bool, bill_to_type: str) -> frozenset[str
     if role == "helper":
         return frozenset({"sos.send"})
     return frozenset()
+
+
+def effective_permissions(member: Mapping[str, Any], bill_to_type: str) -> frozenset[str]:
+    """Izin yang berlaku = `member.permissions` ∩ batas perannya; izin tersimpan di luar batas tidak
+    berlaku."""
+    bounds = role_bounds(member["role"], resides=bool(member.get("resides")), bill_to_type=bill_to_type)
+    return frozenset(member.get("permissions") or ()) & bounds
 
 
 def can_manage(actor_role: str, target_role: str) -> bool:

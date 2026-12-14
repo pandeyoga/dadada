@@ -7,12 +7,20 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
-from platform_data import flags, invariants, outbox, tx
+from platform_data import bizdate, flags, invariants, outbox, tx
 from platform_data.schema import ActorRef
 
 log = logging.getLogger("estate.jobs")
 RECONCILE_JOB_ID = "estate_handover_reconcile"
-JOB_IDS = ("estate_outbox_dispatch", "estate_outbox_alerts", "estate_invariants_nightly", RECONCILE_JOB_ID)
+MEMBER_SWEEP_JOB_ID = "estate_member_validity_sweep"
+JOB_IDS = (
+    "estate_outbox_dispatch",
+    "estate_outbox_alerts",
+    "estate_invariants_nightly",
+    RECONCILE_JOB_ID,
+    MEMBER_SWEEP_JOB_ID,
+)
+MEMBER_SWEEP_MINUTES = 15
 LAG_WARN_SECONDS = 60.0
 RECONCILE_MINUTES = 15
 RECONCILE_BATCH = 100  # publish maksimal per transaksi
@@ -148,6 +156,20 @@ async def handover_reconcile_job() -> None:
         log.exception("estate: rekonsiliasi BAST gagal")
 
 
+async def member_validity_sweep_job() -> None:
+    """Undangan lewat 72 jam dan anggota yang `valid_until`-nya lewat (zona kawasan) -> `expired`."""
+    try:
+        from estate.identity import member_service
+
+        for org in await _active_orgs():
+            try:
+                await member_service.sweep_validity(org, bizdate.now_utc())
+            except Exception:  # noqa: BLE001 - satu org rusak tak menghentikan org lain
+                log.exception("estate: penyapu masa berlaku anggota gagal (org %s)", org)
+    except Exception:  # noqa: BLE001
+        log.exception("estate: penyapu masa berlaku anggota gagal")
+
+
 def wake_reconcile() -> None:
     """Jalankan rekonsiliasi segera (mis. setelah estate dinyalakan). Job yang dijeda tetap dijeda.
     Tidak pernah melempar."""
@@ -179,6 +201,14 @@ def register(scheduler) -> list[str]:
         "interval",
         minutes=RECONCILE_MINUTES,
         id=RECONCILE_JOB_ID,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        member_validity_sweep_job,
+        "interval",
+        minutes=MEMBER_SWEEP_MINUTES,
+        id=MEMBER_SWEEP_JOB_ID,
         max_instances=1,
         coalesce=True,
     )

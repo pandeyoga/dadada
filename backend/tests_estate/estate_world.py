@@ -18,13 +18,15 @@ _B_USERS = (
 
 @dataclass
 class Resident:
-    """Warga ber-login dan berperangkat (pemilik rumah tangga BAST); keanggotaan aktif menyusul Task 11."""
+    """Warga ber-login dan berperangkat: pemilik rumah tangga BAST yang sudah menerima undangannya (Task 11),
+    sehingga anggota `active` dan rumah tangganya `active`."""
 
     org_id: str
     portal_user_id: str
     phone_e164: str
     household_id: str
     person_id: str
+    member_id: str  # keanggotaan pemilik (`active`)
     device_id: str
     device_doc_id: str
     access_token: str  # dari login; kedaluwarsa 15 menit
@@ -55,8 +57,9 @@ class OrgWorld:
     scope_id: str = ""  # cakupan aktif kawasan (proyek utuh)
     operator_id: str = ""  # operator org
     household_ids: list[str] = field(default_factory=list)  # rumah tangga BAST (kawasan aktif)
-    member_ids: list[str] = field(default_factory=list)  # anggota pemilik (invited) rumah tangga itu
-    residents: list[Resident] = field(default_factory=list)  # pemilik rumah tangga di atas, ber-login
+    member_ids: list[str] = field(default_factory=list)  # anggota pemilik rumah tangga itu
+    # pemilik ber-login (`active`) rumah tangga di atas
+    residents: list[Resident] = field(default_factory=list)
 
 
 @dataclass
@@ -219,11 +222,33 @@ async def build_world(client, login) -> World:
     b = await _org_world(_ORG_B, _B_USERS[0][1], _B_USERS[1][1], login_b, tag_b, 1)
     a.residents = [await _route_resident(client, a, hid) for hid in a.household_ids[:2]]
     b.residents = [await _service_resident(b, b.household_ids[0])]
+    for res in (*a.residents, *b.residents):
+        await _accept_owner(res)
     return World(a=a, b=b)
 
 
-async def _owner_of(org: OrgWorld, hid: str) -> tuple[dict, Any]:
-    """(orang pemilik, `LoginRef`) rumah tangga `hid`; login-nya dibuat handler `member.invited` (P2)."""
+async def _accept_owner(res: Resident) -> None:
+    """Pemilik menerima undangannya lewat `accept_invitation` (R11): anggota dan rumah tangga `active`."""
+    from estate.identity import auth_service, member_service
+    from platform_data import tx
+
+    ctx = auth_service.resident_ctx(res.org_id, res.portal_user_id)
+    await tx.run_in_transaction(
+        lambda s: member_service.accept_invitation(
+            ctx,
+            portal_user_id=res.portal_user_id,
+            phone_e164=res.phone_e164,
+            device_id=res.device_doc_id,
+            member_id=res.member_id,
+            consent_text_version=member_service.CONSENT_TEXT_VERSION,
+            session=s,
+        )
+    )
+
+
+async def _owner_of(org: OrgWorld, hid: str) -> tuple[dict, Any, str]:
+    """(orang pemilik, `LoginRef`, id anggota pemilik) rumah tangga `hid`; login-nya dibuat handler
+    `member.invited` (P2)."""
     from estate.adapters import identity
     from estate.identity.household_models import MEMBERS, PERSONS
     from platform_data import repo
@@ -236,7 +261,7 @@ async def _owner_of(org: OrgWorld, hid: str) -> tuple[dict, Any]:
     assert person["portal_user_id"], "handler member.invited harus mengisi persons.portal_user_id"
     login = await identity.ensure_login_for_invite(org.org_id, person["phone_e164"], person["full_name"])
     assert login.portal_user_id == person["portal_user_id"]
-    return person, login
+    return person, login, member["id"]
 
 
 async def _route_resident(client, org: OrgWorld, hid: str) -> Resident:
@@ -249,7 +274,7 @@ async def _route_resident(client, org: OrgWorld, hid: str) -> Resident:
     from estate.identity import tokens
     from helpers import owner_user
 
-    person, login = await _owner_of(org, hid)
+    person, login, member_id = await _owner_of(org, hid)
     u = await owner_user(org)
     staff = StaffUser(user_id=u["id"], org_id=u["org_id"], roles=frozenset({u["role"]}), raw=u)
     code = await identity.issue_staff_code(org.org_id, login.portal_user_id, staff, "login", None)
@@ -270,6 +295,7 @@ async def _route_resident(client, org: OrgWorld, hid: str) -> Resident:
         phone_e164=person["phone_e164"],
         household_id=hid,
         person_id=person["id"],
+        member_id=member_id,
         device_id=device_id,
         device_doc_id=tokens.decode_access(access).did,
         access_token=access,
@@ -281,7 +307,7 @@ async def _service_resident(org: OrgWorld, hid: str) -> Resident:
     """Org B bukan org instance (R3: rute login hanya untuk `db.ORG_ID`): sesi dibuat lewat `auth_service`."""
     from estate.identity import auth_service
 
-    person, login = await _owner_of(org, hid)
+    person, login, member_id = await _owner_of(org, hid)
     device_id = secrets.token_hex(16)
     device = auth_service.DeviceIn(device_id=device_id, platform="android", name="Perangkat Uji B")
     out = await auth_service.login(org.org_id, login, device)
@@ -291,6 +317,7 @@ async def _service_resident(org: OrgWorld, hid: str) -> Resident:
         phone_e164=person["phone_e164"],
         household_id=hid,
         person_id=person["id"],
+        member_id=member_id,
         device_id=device_id,
         device_doc_id=out.device_doc_id,
         access_token=out.access_token,

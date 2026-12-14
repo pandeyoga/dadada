@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any, TypedDict
 
-from platform_data import collections, crypto, repo
+from platform_data import bizdate, collections, crypto, repo
 from platform_data.schema import ActorRef
 
 from estate.adapters import units
@@ -17,6 +18,12 @@ GAP_TERM = "term"
 GAP_BOOK = "book"
 GAP_GO_LIVE = "go_live_period"
 GAP_CONTACT = "escalation_contact"
+_READER = ActorRef(type="system", id="identity-read")
+OPEN_MEMBER = ("invited", "active")
+# Rumah tangga yang undangannya bisa diterima (T11-a) dan yang anggotanya masih bisa masuk (`require_member`).
+ACCEPTING = ("pending_activation", "active")
+NOT_ENDED = ("pending_activation", "active", "suspended")
+_JOINED = [("created_at", 1), ("id", 1)]
 
 
 def _at(ctx: repo.Ctx, estate_id: str) -> repo.Ctx:
@@ -161,12 +168,16 @@ async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:
     household = await repo.scoped(HOUSEHOLDS, ectx).get(hid)
     if household is None:
         return None
-    order = [("created_at", 1), ("id", 1)]
-    members = await repo.scoped(MEMBERS, ectx).find({"household_id": hid}, sort=order)
-    persons = {}
+    members = await repo.scoped(MEMBERS, ectx).find({"household_id": hid}, sort=_JOINED)
+    return {**household, "members": await with_people(ctx, members)}
+
+
+async def with_people(ctx: repo.Ctx, members: list[dict], *, session: Any = None) -> list[dict]:
+    """Anggota + `full_name` dan `phone_masked` orangnya. Nomor polos tidak pernah keluar dari sini."""
+    persons: dict[str, dict] = {}
     if members:
         ids = sorted({m["person_id"] for m in members})
-        found = await repo.scoped(PERSONS, ctx).find({"id": {"$in": ids}})
+        found = await repo.scoped(PERSONS, ctx).find({"id": {"$in": ids}}, session=session)
         persons = {p["id"]: p for p in found}
     out = []
     for m in members:
@@ -179,7 +190,7 @@ async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:
                 "phone_masked": crypto.mask_phone(phone) if isinstance(phone, str) else None,
             }
         )
-    return {**household, "members": out}
+    return out
 
 
 async def list_pending_links(ctx_org: repo.Ctx, project_id: str, status: str = "open") -> list[dict]:
@@ -192,3 +203,124 @@ async def list_pending_links(ctx_org: repo.Ctx, project_id: str, status: str = "
         unit = await units.get_unit(ctx_org.org_id, link["unit_id"])
         out.append({**link, "unit_code": (unit.code or None) if unit else None})
     return out
+
+
+# --- anggota dan undangan (warga) ------------------------------------------------------------
+
+
+def in_window(member: Mapping[str, Any], today: str) -> bool:
+    """`valid_from <= hari ini <= valid_until` (tanggal zona kawasan); batas yang kosong = terbuka."""
+    start, end = member.get("valid_from"), member.get("valid_until")
+    return (start is None or start <= today) and (end is None or today <= end)
+
+
+async def persons_for_login(
+    org_id: str, portal_user_id: str, phone: str | None, *, session: Any = None
+) -> list[dict]:
+    """Orang milik login (R11): tertaut `portal_user_id`, atau belum tertaut ke login mana pun dan nomornya
+    sama. Orang yang sudah tertaut ke login lain tidak pernah cocok lewat nomor."""
+    alts: list[dict] = [{"portal_user_id": portal_user_id}]
+    if phone:
+        alts.append({"phone_e164": phone, "portal_user_id": None})
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    flt = {"$or": alts, "merged_into": None}
+    return await repo.scoped(PERSONS, ctx).find(flt, sort=_JOINED, limit=10, session=session)
+
+
+async def member_estate_id(org_id: str, mid: str, *, session: Any = None) -> str | None:
+    """Kawasan pemilik anggota/undangan di org ini. Org lain atau tidak ada -> `None` (pemanggil: 404)."""
+    doc = await collections.raw(MEMBERS).find_one(
+        {"org_id": org_id, "id": mid}, {"_id": 0, "estate_id": 1}, session=session
+    )
+    return doc["estate_id"] if doc else None
+
+
+async def login_member(
+    org_id: str, mid: str, portal_user_id: str, phone: str | None, *, session: Any = None
+) -> dict | None:
+    """Anggota/undangan `mid` (status apa pun) milik orang login ini; selain itu `None` (404, bukan 403)."""
+    eid = await member_estate_id(org_id, mid, session=session)
+    if eid is None:
+        return None
+    ectx = repo.Ctx(org_id=org_id, actor=_READER, estate_id=eid)
+    member = await repo.scoped(MEMBERS, ectx).get(mid, session=session)
+    if member is None:
+        return None
+    mine = {p["id"] for p in await persons_for_login(org_id, portal_user_id, phone, session=session)}
+    return member if member["person_id"] in mine else None
+
+
+async def member_context(
+    org_id: str, hid: str, portal_user_id: str, phone: str | None
+) -> tuple[dict, dict, dict] | None:
+    """`(rumah tangga, anggota, kawasan)` untuk `require_member`: rumah tangga org ini yang belum `ended` dan
+    keanggotaan `active` login ini yang jendela berlakunya memuat hari ini (zona kawasan). Selain itu None."""
+    eid = await household_estate_id(org_id, hid)
+    if eid is None:
+        return None
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    ectx = _at(ctx, eid)
+    household = await repo.scoped(HOUSEHOLDS, ectx).get(hid)
+    estate = await get_estate(ctx, eid)
+    if household is None or estate is None or household["status"] not in NOT_ENDED:
+        return None
+    ids = [p["id"] for p in await persons_for_login(org_id, portal_user_id, phone)]
+    if not ids:
+        return None
+    flt = {"household_id": hid, "person_id": {"$in": ids}, "status": "active"}
+    today = bizdate.estate_today(estate)
+    for m in await repo.scoped(MEMBERS, ectx).find(flt, sort=_JOINED):
+        if in_window(m, today):
+            return household, m, estate
+    return None
+
+
+async def _for_login(org_id: str, portal_user_id: str, phone: str | None, *, invited: bool) -> list[dict]:
+    """`[{member, household, estate}]` login ini lintas kawasan org, urut kawasan lalu waktu bergabung."""
+    ids = [p["id"] for p in await persons_for_login(org_id, portal_user_id, phone)]
+    if not ids:
+        return []
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    now = bizdate.now_utc()
+    out: list[dict] = []
+    for est in await list_estates(ctx):
+        ectx = _at(ctx, est["id"])
+        flt: dict[str, Any] = {"person_id": {"$in": ids}, "status": "invited" if invited else "active"}
+        if invited:
+            flt["invite.expires_at"] = {"$gt": now}
+        rows = await repo.scoped(MEMBERS, ectx).find(flt, sort=_JOINED)
+        if not rows:
+            continue
+        hids = sorted({m["household_id"] for m in rows})
+        homes = {h["id"]: h for h in await repo.scoped(HOUSEHOLDS, ectx).find({"id": {"$in": hids}})}
+        today = bizdate.estate_today(est)
+        for m in rows:
+            h = homes.get(m["household_id"])
+            if h is None or h["status"] not in (ACCEPTING if invited else NOT_ENDED):
+                continue
+            if invited or in_window(m, today):
+                out.append({"member": m, "household": h, "estate": est})
+    return out
+
+
+async def memberships_for_login(org_id: str, portal_user_id: str, phone: str | None) -> list[dict]:
+    """Keanggotaan `active` yang berlaku hari ini di rumah tangga yang belum `ended` (lewat `persons` dengan
+    `portal_user_id` atau nomor): `[{member, household, estate}]`."""
+    return await _for_login(org_id, portal_user_id, phone, invited=False)
+
+
+async def invitations_for_login(org_id: str, portal_user_id: str, phone: str | None) -> list[dict]:
+    """Undangan `invited` yang belum lewat `expires_at` di rumah tangga yang masih bisa menerimanya
+    (`pending_activation`/`active`, T11-a): `[{member, household, estate}]`."""
+    return await _for_login(org_id, portal_user_id, phone, invited=True)
+
+
+async def get_household(ctx: repo.Ctx, estate_id: str, hid: str, *, session: Any = None) -> dict | None:
+    return await repo.scoped(HOUSEHOLDS, _at(ctx, estate_id)).get(hid, session=session)
+
+
+async def household_members(ctx: repo.Ctx, estate_id: str, hid: str, *, session: Any = None) -> list[dict]:
+    """Anggota terbuka (`invited`/`active`) rumah tangga, urut bergabung, dengan nama dan nomor bermasker."""
+    flt = {"household_id": hid, "status": {"$in": list(OPEN_MEMBER)}}
+    rows = await repo.scoped(MEMBERS, _at(ctx, estate_id)).find(flt, sort=_JOINED, session=session)
+    return await with_people(ctx, rows, session=session)
