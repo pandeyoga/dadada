@@ -3,8 +3,9 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest, getState } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { setLatency } from "@/prototype/services/latency";
-import { setPersona } from "@/prototype/services/api/session";
+import { setPersona } from "@/prototype/services/demo/session";
 import screens from "@/prototype/screens.json";
 
 const Where = () => <div data-testid="where">{useLocation().pathname}</div>;
@@ -21,6 +22,7 @@ const where = () => screen.getByTestId("where").textContent;
 
 beforeEach(() => {
   __initStoreForTest({ storage: null, now: () => Date.parse("2026-11-25T03:00:00Z") });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
 });
 afterAll(() => setLatency(null));

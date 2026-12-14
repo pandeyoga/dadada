@@ -3,11 +3,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest, getState, setState, STORAGE_KEY, STATE_VERSION } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { buildInitialState } from "@/prototype/services/initialState";
 import { setLatency } from "@/prototype/services/latency";
 import { listNotifications, markAllRead, markRead } from "@/prototype/services/api/account";
 import { startPayment, confirmPayment } from "@/prototype/services/api/payments";
-import { simulateBast } from "@/prototype/services/api/session";
+import { simulateBast } from "@/prototype/services/demo/session";
 import { sendSos, acceptSos } from "@/prototype/services/api/sos";
 import { checkInGuest } from "@/prototype/services/api/guard";
 import { createGuestPass } from "@/prototype/services/api/security";
@@ -29,6 +30,7 @@ const byId = (id) => getState().notifications.find((n) => n.id === id);
 
 beforeEach(() => {
   __initStoreForTest({ storage: null, now: () => NOW });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
 });
 afterAll(() => setLatency(null));

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within, fireEvent } from "@testing-library/rea
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest, getState } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { buildInitialState } from "@/prototype/services/initialState";
 import { persenBulat } from "@/prototype/lib/format";
 import { setLatency } from "@/prototype/services/latency";
@@ -21,6 +22,7 @@ const mount = (path) =>
 
 beforeEach(() => {
   __initStoreForTest({ storage: null, now: () => Date.parse("2026-11-25T03:00:00Z") });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
 });
 afterAll(() => setLatency(null));

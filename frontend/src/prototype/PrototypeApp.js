@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "@fontsource/plus-jakarta-sans/400.css";
 import "@fontsource/plus-jakarta-sans/500.css";
@@ -74,10 +74,15 @@ import PartnerHome from "./surfaces/partner/PartnerHome";
 import PartnerCatalog from "./surfaces/partner/PartnerCatalog";
 import PartnerReferrals from "./surfaces/partner/PartnerReferrals";
 import PartnerCommission from "./surfaces/partner/PartnerCommission";
+import ModeChooser from "./surfaces/ModeChooser";
+import ModeRibbon from "./components/ModeRibbon";
+import Loading from "./components/Loading";
 import { getState, resetState } from "./services/store";
 import { createGuestPass } from "./services/api/security";
 import { sendSos, acceptSos, resolveSos } from "./services/api/sos";
-import { setPersona, simulateBast, setLocation, homePathFor } from "./services/api/session";
+import { setPersona, simulateBast, setLocation, homePathFor } from "./services/demo/session";
+import { getAppConfig, getMode, loadAppConfig, subscribeMode } from "./services/mode";
+import { messageFor } from "./services/live/errors";
 
 // Satu tempat pemetaan id layar -> komponen. Task berikutnya mengganti Placeholder.
 const COMPONENTS = {
@@ -110,31 +115,102 @@ function renderScreen(s) {
   return C ? <C /> : <Placeholder id={s.id} title={s.title} />;
 }
 
+// Pemasangan yang berbarengan berbagi satu permintaan app-config. Setelah berhasil, konfigurasi
+// ada di memori dan tidak dimuat lagi; setelah gagal, "Coba lagi" memuat ulang.
+let configLoad = null;
+function loadConfigOnce() {
+  if (!configLoad) {
+    configLoad = loadAppConfig().finally(() => {
+      configLoad = null;
+    });
+  }
+  return configLoad;
+}
+
+function useAppMode() {
+  const [state, setState] = useState(() => ({ config: getAppConfig(), mode: getMode() }));
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const sync = () => {
+      const config = getAppConfig();
+      const mode = getMode();
+      setState((s) => (s.config === config && s.mode === mode ? s : { config, mode }));
+    };
+    const off = subscribeMode(() => alive && sync());
+    sync();
+    if (!getAppConfig()) {
+      setError(null);
+      loadConfigOnce().catch((err) => alive && setError(err));
+    }
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [attempt]);
+  return { ...state, error, retry: () => setAttempt((n) => n + 1) };
+}
+
+function ConfigError({ error, onRetry }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-5 text-center">
+      <p role="alert" className="m-0 text-[15px] font-semibold text-rdg-ink900">{messageFor(error)}</p>
+      <button type="button" className="rdg-btn-primary" onClick={onRetry}>Coba lagi</button>
+    </div>
+  );
+}
+
+function DemoRoutes() {
+  return (
+    <Routes>
+      {screens.map((s) => (
+        <Route key={s.id} path={rel(DYNAMIC[s.id] || s.path)} element={renderScreen(s)} />
+      ))}
+      {/* /app (indeks) -> beranda menurut persona; belum masuk -> peluncur */}
+      <Route path="/" element={<Navigate to={homePathFor(getState())} replace />} />
+      <Route path="*" element={<Navigate to="/app/demo" replace />} />
+    </Routes>
+  );
+}
+
+// Rute live (perubahan legacy #7). Task 14/15 menambah beranda, anggota, undangan, dan layar pengelola.
+function LiveRoutes() {
+  return (
+    <Routes>
+      <Route path={rel("/app/masuk")} element={<Login />} />
+      <Route path="*" element={<Navigate to="/app/masuk" replace />} />
+    </Routes>
+  );
+}
+
 export default function PrototypeApp({ hostname = window.location.hostname }) {
-  const allowed = isPrototypeHost(hostname);
+  const prototypeHost = isPrototypeHost(hostname);
   const { pathname } = useLocation();
+  const { config, mode, error, retry } = useAppMode();
+  // Demo hanya di host prototipe DAN bila server mengizinkan; selain itu live saja.
+  const demoAllowed = Boolean(prototypeHost && config && config.demoAllowed);
+  const view = config ? (demoAllowed ? mode : "live") : null;
+  const demo = view === "demo";
   // Pindah layar → mulai dari atas.
   useEffect(() => { scrollToTop(); }, [pathname]);
   // Manifest PWA & warna tema prototipe selama terpasang (dikembalikan saat dilepas).
-  usePwaManifest(allowed);
-  // Tuas untuk presenter/uji; hanya dipasang bila host diizinkan.
+  usePwaManifest(prototypeHost);
+  // Tuas untuk presenter/uji; hanya dalam mode demo.
   useEffect(() => {
-    if (!allowed) return undefined;
+    if (!demo) return undefined;
     const api = { reset: resetState, setPersona, simulateBast, setLocation, sendSos, createGuestPass, acceptSos, resolveSos };
     window.__rdgDemo = Object.assign(window.__rdgDemo || {}, api);
     return () => { delete window.__rdgDemo; };
-  }, [allowed]);
-  if (!allowed) return <Navigate to="/" replace />;
+  }, [demo]);
+  let body;
+  if (!config) body = error ? <ConfigError error={error} onRetry={retry} /> : <Loading />;
+  else if (!view) body = <ModeChooser />;
+  else body = demo ? <DemoRoutes /> : <LiveRoutes />;
   return (
     <div className="rdg font-rdg">
-      <Routes>
-        {screens.map((s) => (
-          <Route key={s.id} path={rel(DYNAMIC[s.id] || s.path)} element={renderScreen(s)} />
-        ))}
-        {/* /app (indeks) -> beranda menurut persona; belum masuk -> peluncur */}
-        <Route path="/" element={<Navigate to={homePathFor(getState())} replace />} />
-        <Route path="*" element={<Navigate to="/app/demo" replace />} />
-      </Routes>
+      {demoAllowed && view && <ModeRibbon mode={view} />}
+      {body}
     </div>
   );
 }

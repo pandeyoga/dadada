@@ -4,8 +4,9 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 import "@testing-library/jest-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest, getState } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { setLatency } from "@/prototype/services/latency";
-import { setLocation } from "@/prototype/services/api/session";
+import { setLocation } from "@/prototype/services/demo/session";
 import { kapan } from "@/prototype/lib/format";
 import {
   doorStatus, unlockDoor, lockDoor, createAccessCode, revokeAccessCode,
@@ -30,6 +31,7 @@ beforeAll(() => {
 beforeEach(() => {
   clock = NOW;
   __initStoreForTest({ storage: null, now: () => clock });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
 });
 afterAll(() => setLatency(null));

@@ -2,7 +2,7 @@ import { __initStoreForTest, getState } from "@/prototype/services/store";
 import { setLatency } from "@/prototype/services/latency";
 import {
   requestOtp, verifyOtp, setPersona, logout, simulateBast, setLocation, homePathFor,
-} from "@/prototype/services/api/session";
+} from "@/prototype/services/demo/session";
 
 beforeEach(() => {
   __initStoreForTest({ storage: null, now: () => Date.parse("2026-11-25T03:00:00Z") });

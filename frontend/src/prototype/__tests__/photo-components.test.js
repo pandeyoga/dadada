@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { setLatency } from "@/prototype/services/latency";
 import { StageIllustration, PromoIllustration } from "@/prototype/components/Illustrations";
 import MarketIllustration from "@/prototype/components/MarketIllustration";
@@ -109,6 +110,7 @@ describe("CCTV", () => {
 
 test("W25 menampilkan foto fasilitas", async () => {
   __initStoreForTest({ storage: null, now: () => Date.parse("2026-11-25T03:00:00Z") });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
   const { container } = render(
     <MemoryRouter initialEntries={["/app/warga/fasilitas"]}>
@@ -125,6 +127,7 @@ afterAll(() => setLatency(null));
 
 test("W21: foto contoh tanpa chip per ubin, dengan satu keterangan", async () => {
   __initStoreForTest({ storage: null, now: () => Date.parse("2026-11-25T03:00:00Z") });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
   const { container } = render(
     <MemoryRouter initialEntries={["/app/warga/lapor"]}>

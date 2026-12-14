@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 import "@testing-library/jest-dom";
 import PrototypeApp from "@/prototype/PrototypeApp";
 import { __initStoreForTest, getState, setState } from "@/prototype/services/store";
+import { __initModeForTest } from "@/prototype/services/mode";
 import { setLatency } from "@/prototype/services/latency";
 import { startPayment, confirmPayment } from "@/prototype/services/api/payments";
 import { sendSos, acceptSos } from "@/prototype/services/api/sos";
@@ -18,6 +19,7 @@ jest.mock("@/prototype/lib/scrollTop", () => ({ scrollToTop: jest.fn() }));
 const NOW = Date.parse("2026-11-25T03:00:00Z");
 beforeEach(() => {
   __initStoreForTest({ storage: null, now: () => NOW });
+  __initModeForTest({ demo_allowed: true, estate_enabled: false, estate: null }, "demo");
   setLatency(0);
 });
 afterAll(() => setLatency(null));
