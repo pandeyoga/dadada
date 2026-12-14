@@ -378,3 +378,19 @@ async def test_concurrent_mixed_scopes_never_overlap(setup_world):
     assert all(isinstance(r, (dict, *allowed)) for r in results), results
     keys = sorted(a["cluster_key"] for a in await queries.list_scopes(w.ctx, w.eid, status="active"))
     assert keys == ["*"] or ("*" not in keys and keys == sorted({w.c1, w.c2} & set(keys)) and keys)
+
+
+async def test_active_estate_keeps_escalation_contact(setup_world):
+    w = setup_world
+    await _complete(w)
+    est = await queries.get_estate(w.ctx, w.eid)
+    await _run(lambda s: service.activate_estate(w.ctx, w.eid, est["version"], session=s))
+    with pytest.raises(errors.InvalidRequest):
+        await _patch(w, escalation_contacts=[])
+    stored = await queries.get_estate(w.ctx, w.eid)
+    assert [c["id"] for c in stored["escalation_contacts"]] == ["c1"]
+    other = EscalationContact(
+        id="c2", name="Lain", phone_e164="+628111222333", kind="estate_emergency", order=1
+    )
+    done = await _patch(w, escalation_contacts=[other])
+    assert [c["id"] for c in done["escalation_contacts"]] == ["c2"]

@@ -41,6 +41,8 @@ async def patch_estate(
     est = await _load(ctx, estate_id, session)
     if "go_live_period" in values and est["status"] != "setup":
         raise errors.InvalidRequest("Periode go-live hanya bisa diubah selama kawasan masih disiapkan.")
+    if est["status"] != "setup" and "escalation_contacts" in values and not values["escalation_contacts"]:
+        raise errors.InvalidRequest("Kawasan aktif wajib punya minimal satu kontak eskalasi.")
     try:
         return await repo.scoped(ESTATES, ctx).patch(
             estate_id, values, expected_version=version, session=session
