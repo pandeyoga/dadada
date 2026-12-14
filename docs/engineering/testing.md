@@ -126,5 +126,5 @@ Pasang sekali: `pre-commit install`. Hook:
   memberi peringatan dan lulus. CI tetap memblokir.
 - `file-size`: `scripts/validate_compliance.py`.
 - `eslint-live`: memanggil `frontend/node_modules/.bin/eslint` untuk berkas di
-  `frontend/src/prototype/services/live/`. Bila `frontend/node_modules` belum ada, hook **gagal** dengan
+  `frontend/src/prototype/services/live/`, `surfaces/live/`, dan `lib/useLive.js`. Bila `frontend/node_modules` belum ada, hook **gagal** dengan
   pesan "not found". Jalankan dulu `cd frontend && yarn install --ignore-engines`.

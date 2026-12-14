@@ -1,8 +1,13 @@
-// G15: services/live tidak boleh bergantung pada data demo atau acak (G7). Flat config ESLint 9 (CommonJS).
+// G15: kode live (klien `services/live`, layar `surfaces/live`, hook `lib/useLive.js`) tidak boleh bergantung
+// pada data demo atau acak (G7). Flat config ESLint 9 (CommonJS).
 // Awalan `**/` wajib: pola `files` dibaca relatif terhadap cwd, jadi harus cocok dari frontend/ maupun akar repo.
 module.exports = [
   {
-    files: ["**/src/prototype/services/live/**/*.js"],
+    files: [
+      "**/src/prototype/services/live/**/*.js",
+      "**/src/prototype/surfaces/live/**/*.js",
+      "**/src/prototype/lib/useLive.js",
+    ],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -22,7 +27,7 @@ module.exports = [
                 "../store",
                 "../useStore",
               ],
-              message: "services/live tidak boleh memakai data demo (G15)",
+              message: "kode live tidak boleh memakai data demo (G15)",
             },
           ],
         },

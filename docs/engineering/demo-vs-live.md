@@ -51,7 +51,9 @@ Label demo di layar §7.7 menyusul di F6.
 - Anggota, undangan, *step-up*, setup, dan rumah tangga pengelola memakai layar live baru. Model demo
   (keluarga/penyewa/ART tanpa masa berlaku dan izin) tidak cocok dengan peran R5.
 - Token akses hanya di memori. Refresh lewat cookie `rdg_refresh` (HttpOnly), *single-flight*: satu refresh
-  bersamaan, lalu permintaan diulang sekali. Refresh ditolak → sesi berakhir sekali.
+  bersamaan, lalu permintaan diulang sekali. Refresh ditolak → sesi berakhir sekali. Antartab, refresh
+  memegang kunci Web Locks `rdg-refresh` (bila peramban mendukung), jadi tab kedua mengirim refresh-nya
+  sesudah cookie hasil putaran tab pertama tersimpan, bukan cookie lama yang dianggap pakai ulang (R9).
 - `rdg_device_id` (uuid perangkat) disimpan di localStorage. Itu pengenal perangkat, bukan data live (§8.2).
 - `Idempotency-Key` dibuat per aksi pengguna dan dipakai ulang sampai respons final, termasuk saat
   "Coba lagi" dengan badan yang sama.
@@ -72,8 +74,11 @@ Label demo di layar §7.7 menyusul di F6.
 1. Data demo tidak pernah masuk jalur live.
    - `services/live/**` tidak boleh mengimpor `services/demo/**`, `store`, `useStore`, atau `fixtures/**`.
    - Ditegakkan `no-restricted-imports` di `frontend/eslint.config.js` (G15) dan pemeriksa impor di
-     `scripts/gates/g15_prototype_quarantine.py`.
-2. `Math.random` dilarang di `services/live` (G7, `no-restricted-properties`).
+     `scripts/gates/g15_prototype_quarantine.py`. ESLint (`yarn lint:live`, hook `eslint-live`) juga
+     memeriksa layar live `surfaces/live/**` dan `lib/useLive.js`; pemeriksa G15 Python masih hanya
+     `services/live`.
+2. `Math.random` dilarang di kode live (`services/live`, `surfaces/live`, `lib/useLive.js`; G7,
+   `no-restricted-properties`).
 3. Jumlah `useProto(` per berkas tidak boleh naik (ratchet G15 di `quality/ratchet-baseline.json`). Targetnya
    turun ke 0 untuk bacaan data, lewat fasad. `useProto` tetap boleh untuk state UI demo.
 4. Kebenaran bisnis (uang, status, geofence gerbang) diputuskan server di mode live, tidak di klien.

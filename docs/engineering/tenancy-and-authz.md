@@ -67,7 +67,8 @@ Login (`backend/estate/api/resident_auth_v1.py`, lewat adapter `estate/adapters/
   `Max-Age` 30 hari). Yang disimpan hanya sha256 hex di `app_devices.refresh_hash`.
   - Setiap refresh memutar rahasia lewat CAS `version`.
   - Hash tidak cocok atau kalah CAS = pakai ulang. Perangkat dicabut (`revoked_by="refresh_reuse"`) dan
-    cookie dihapus. Klien jujur yang berbalapan ikut terkena, jadi klien wajib *single-flight*.
+    cookie dihapus. Klien jujur yang berbalapan ikut terkena, jadi klien wajib *single-flight*, juga
+    antartab (klien live: kunci Web Locks `rdg-refresh`, `services/live/http.js`).
   - Perangkat tidak aktif 30 hari kedaluwarsa (`idle_expires_at`).
 - `POST /auth/logout` mencabut perangkat milik cookie. `DELETE /me/devices/{did}` mencabut perangkat sendiri
   (perangkat login lain → 404).

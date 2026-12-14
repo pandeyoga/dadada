@@ -222,3 +222,111 @@ test("newIdempotencyKey: uuid unik yang lolos pola server", () => {
   keys.forEach((k) => expect(k).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/));
   expect(new Set(keys).size).toBe(20);
 });
+
+// Refresh lintas tab (Web Locks). Jar cookie peramban dipakai bersama semua tab; server menerima hanya
+// cookie refresh terbaru (R9: cookie lama = pakai ulang -> perangkat dicabut untuk semua tab).
+describe("refresh lintas tab", () => {
+  const LOCK = "rdg-refresh";
+  let locks;
+
+  /** Web Locks tiruan: satu pemegang per nama, sisanya antre sampai callback pemegang selesai. */
+  function fakeLocks() {
+    let tail = Promise.resolve();
+    return {
+      request: jest.fn((name, cb) => {
+        const run = tail.then(() => cb({ name, mode: "exclusive" }));
+        tail = run.catch(() => {});
+        return run;
+      }),
+    };
+  }
+
+  beforeEach(() => {
+    locks = fakeLocks();
+    Object.defineProperty(window.navigator, "locks", { value: locks, configurable: true });
+  });
+  afterEach(() => {
+    delete window.navigator.locks;
+  });
+
+  test("refresh menunggu tab lain selesai memutar cookie, lalu memakai cookie barunya", async () => {
+    const server = { valid: "c1", revoked: false };
+    let jar = "c1";
+    setAccessToken(OLD);
+    const calls = [];
+    appApi.defaults.adapter = async (config) => {
+      calls.push(config.url);
+      if (config.url === "/auth/refresh") {
+        if (jar !== server.valid) {
+          server.revoked = true;
+          return fail(config, 401, { code: "unauthenticated" });
+        }
+        server.valid = `${jar}+`;
+        jar = server.valid;
+        return ok(config, { access_token: NEW, expires_in: 900, profile: {} });
+      }
+      if (config.headers.Authorization !== `Bearer ${NEW}`) return fail(config, 401, { code: "unauthenticated" });
+      return ok(config, {});
+    };
+    // Tab lain memegang kunci: refresh-nya sudah sampai server (cookie diputar), Set-Cookie belum masuk jar.
+    let deliver;
+    const other = locks.request(LOCK, () => {
+      server.valid = "c2";
+      return new Promise((resolve) => {
+        deliver = () => {
+          jar = "c2";
+          resolve();
+        };
+      });
+    });
+    const mine = appApi.get("/me");
+    await tick();
+    expect(calls).toEqual(["/me"]); // refresh tab ini menunggu kunci
+    deliver();
+    await other;
+    await mine;
+    expect(calls).toEqual(["/me", "/auth/refresh", "/me"]);
+    expect(server.revoked).toBe(false);
+    expect(ended).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe(NEW);
+    expect(locks.request).toHaveBeenCalledWith(LOCK, expect.any(Function));
+  });
+
+  test("tetap satu refresh per tab di bawah kunci; tanpa Web Locks refresh langsung", async () => {
+    setAccessToken(OLD);
+    const calls = [];
+    appApi.defaults.adapter = async (config) => {
+      calls.push(config.url);
+      if (config.url === "/auth/refresh") return ok(config, { access_token: NEW, expires_in: 900, profile: {} });
+      if (config.headers.Authorization !== `Bearer ${NEW}`) return fail(config, 401, { code: "unauthenticated" });
+      return ok(config, {});
+    };
+    await Promise.all(["/me", "/me/invitations"].map((u) => appApi.get(u)));
+    expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(1);
+    expect(locks.request).toHaveBeenCalledTimes(1);
+
+    delete window.navigator.locks; // peramban tanpa Web Locks (atau bukan konteks aman)
+    setAccessToken(OLD);
+    await appApi.get("/me");
+    expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(2);
+    expect(getAccessToken()).toBe(NEW);
+
+    const refused = { request: jest.fn(() => Promise.reject(new DOMException("opak", "SecurityError"))) };
+    Object.defineProperty(window.navigator, "locks", { value: refused, configurable: true });
+    setAccessToken(OLD);
+    await appApi.get("/me"); // kunci ditolak: refresh langsung, bukan sesi gagal
+    expect(refused.request).toHaveBeenCalledTimes(1);
+    expect(calls.filter((u) => u === "/auth/refresh")).toHaveLength(3);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  test("galat refresh di bawah kunci diteruskan apa adanya, tanpa refresh kedua", async () => {
+    setAccessToken(OLD);
+    const calls = [];
+    appApi.defaults.adapter = async (config) => { calls.push(config.url); return fail(config, 401, { code: "unauthenticated" }); };
+    const err = await appApi.get("/me").catch((e) => e);
+    expect(err.config.url).toBe("/me");
+    expect(calls).toEqual(["/me", "/auth/refresh"]);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+});

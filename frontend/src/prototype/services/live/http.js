@@ -1,6 +1,7 @@
 // Klien HTTP warga (live). Token akses hanya di memori; cookie refresh `rdg_refresh` (HttpOnly,
 // Path=/api/resident/v1/auth) dikirim peramban karena `withCredentials`. Pola perpanjangan sama
-// dengan `F/services/apiClient.js`: satu refresh bersamaan, lalu permintaan diulang sekali.
+// dengan `F/services/apiClient.js`: satu refresh bersamaan (per tab, dan antartab lewat Web Locks),
+// lalu permintaan diulang sekali.
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 
@@ -47,15 +48,39 @@ export function newIdempotencyKey() {
   return uuidv4();
 }
 
+// Nama kunci Web Locks bersama semua tab origin ini.
+const REFRESH_LOCK = "rdg-refresh";
+
 /**
- * Satu `POST /auth/refresh` pada satu waktu (single-flight). Refresh kedua yang berbarengan
- * memakai cookie yang sudah diputar, dan R9 menganggap balapan seperti itu pakai ulang.
- * Ditolak 401 -> sesi diakhiri sekali di sini, berapa pun permintaan yang menunggu.
+ * Jalankan `fn` di bawah kunci lintas tab bila peramban punya Web Locks (konteks aman); tanpa itu langsung.
+ * Tab lain menunggu sampai jawaban refresh tab ini (dan Set-Cookie cookie barunya) selesai, lalu mengirim
+ * refresh-nya sendiri dengan cookie yang sudah diputar. Token akses hanya di memori per tab, jadi tab yang
+ * menunggu tetap perlu refresh sendiri; yang dicegah hanya dua refresh dengan cookie yang sama.
+ */
+function acrossTabs(fn) {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks || typeof locks.request !== "function") return fn();
+  let ran = false;
+  const locked = () => {
+    ran = true;
+    return fn();
+  };
+  // Kunci ditolak peramban (mis. SecurityError di origin opak): perilaku lama, refresh langsung.
+  return locks.request(REFRESH_LOCK, locked).catch((e) => {
+    if (ran) throw e;
+    return fn();
+  });
+}
+
+/**
+ * Satu `POST /auth/refresh` pada satu waktu: single-flight di tab ini, kunci Web Locks antartab. Refresh
+ * kedua yang berbarengan memakai cookie yang sudah diputar, dan R9 menganggap balapan seperti itu pakai
+ * ulang (perangkat dicabut untuk semua tab). Ditolak 401 -> sesi diakhiri sekali di sini, berapa pun
+ * permintaan yang menunggu.
  */
 export function refreshAccess() {
   if (!refreshing) {
-    refreshing = appApi
-      .post("/auth/refresh")
+    refreshing = acrossTabs(() => appApi.post("/auth/refresh"))
       .then(
         (res) => {
           setAccessToken(res.data && res.data.access_token);

@@ -77,7 +77,7 @@
     "start": "craco start",
     "build": "craco build",
     "test": "craco test",
-    "lint:live": "eslint --no-error-on-unmatched-pattern src/prototype/services/live"
+    "lint:live": "eslint --no-error-on-unmatched-pattern src/prototype/services/live src/prototype/surfaces/live src/prototype/lib/useLive.js"
   },
   "browserslist": {
     "production": [
