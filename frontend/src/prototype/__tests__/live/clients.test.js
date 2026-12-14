@@ -77,6 +77,7 @@ describe("manager (apiClient staf)", () => {
     ["listHouseholds", ["e1", { status: "active", cursor: "c1", limit: 20 }], "get",
       [`${M}/estates/e1/households`, { params: { status: "active", cursor: "c1", limit: 20 } }]],
     ["listPendingLinks", ["e1"], "get", [`${M}/estates/e1/pending-links`]],
+    ["listInviteBatches", ["e1", { status: "draft" }], "get", [`${M}/estates/e1/invite-batches`, { params: { status: "draft" } }]],
     ["createInviteBatch", ["e1", BODY, KEY], "post", [`${M}/estates/e1/invite-batches`, BODY, idem]],
     ["sendInviteBatch", ["e1", "b1", KEY], "post", [`${M}/estates/e1/invite-batches/b1/send`, {}, idem]],
     ["getHousehold", ["h1"], "get", [`${M}/households/h1`]],
@@ -92,6 +93,11 @@ describe("manager (apiClient staf)", () => {
   test("listHouseholds tanpa filter tidak mengirim parameter kosong", async () => {
     await manager.listHouseholds("e1");
     expect(api.get.mock.calls[0]).toEqual([`${M}/estates/e1/households`, { params: {} }]);
+  });
+
+  test("listInviteBatches tanpa filter tidak mengirim status", async () => {
+    await manager.listInviteBatches("e1");
+    expect(api.get.mock.calls[0]).toEqual([`${M}/estates/e1/invite-batches`, { params: {} }]);
   });
 
   test("id dari pengguna di-encode", async () => {

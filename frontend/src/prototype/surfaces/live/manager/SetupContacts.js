@@ -29,7 +29,7 @@ export function GoLiveStep({ estate, done }) {
     e.preventDefault();
     if (!ready) return;
     const body = { version: estate.version, go_live_period: period };
-    await act.run({ eid: estate.id, body }, (key) => patchEstate(estate.id, body, key));
+    await act.run({ eid: estate.id, go_live_period: period }, body, (b, key) => patchEstate(estate.id, b, key));
   };
 
   return (
@@ -52,7 +52,9 @@ const blankContact = () => ({ id: uuidv4(), name: "", phone: "", kind: "on_call_
 
 /**
  * Daftar eskalasi (≥ 1 untuk aktivasi, ≤ 10): setiap tambah/hapus langsung `PATCH` seluruh daftar.
- * Id kontak baru dibuat sekali per isian, jadi percobaan ulang mengirim badan yang sama dengan kunci yang sama.
+ * Aksi dikenali dari isian (kontak baru, atau id yang dihapus), bukan dari daftar yang dimuat: badan
+ * (daftar + `version`) dipotret saat diketuk, jadi coba lagi sesudah jawaban hilang mengirim badan yang
+ * sama dengan kunci yang sama walau daftar sudah dimuat ulang dan memuat kontak itu (T15-I2).
  */
 export function ContactsStep({ estate, done }) {
   const contacts = [...(estate.escalation_contacts || [])].sort((a, b) => a.order - b.order);
@@ -66,16 +68,17 @@ export function ContactsStep({ estate, done }) {
   const ready = name && PHONE_RE.test(phone) && !full;
   const lastOfActive = estate.status === "active" && contacts.length <= 1;
 
-  const save = (act, list) => {
+  const save = (act, sig, list) => {
     const body = { version: estate.version, escalation_contacts: list };
-    return act.run({ eid: estate.id, body }, (key) => patchEstate(estate.id, body, key));
+    return act.run({ eid: estate.id, ...sig }, body, (b, key) => patchEstate(estate.id, b, key));
   };
 
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return;
     const order = Math.min(MAX_ORDER, contacts.reduce((m, c) => Math.max(m, c.order + 1), 0));
-    const out = await save(add, [...contacts, { id: draft.id, name, phone_e164: phone, kind: draft.kind, order }]);
+    const contact = { id: draft.id, name, phone_e164: phone, kind: draft.kind };
+    const out = await save(add, { add: contact }, [...contacts, { ...contact, order }]);
     if (out) setDraft(blankContact());
   };
 
@@ -95,7 +98,7 @@ export function ContactsStep({ estate, done }) {
                 className="rdg-icon-btn rdg-icon-btn--light flex-none"
                 aria-label={`Hapus ${c.name}`}
                 disabled={remove.busy || !remove.online || lastOfActive}
-                onClick={() => save(remove, contacts.filter((x) => x.id !== c.id))}
+                onClick={() => save(remove, { remove: c.id }, contacts.filter((x) => x.id !== c.id))}
               >
                 <Trash2 size={18} aria-hidden="true" />
               </button>

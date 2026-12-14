@@ -48,6 +48,9 @@ export function listHouseholds(eid, { status, cursor, limit } = {}) {
 }
 
 export const listPendingLinks = (eid) => api.get(`${estate(eid)}/pending-links`).then(body);
+/** Batch undangan kawasan, terbaru dulu; `status` opsional (`draft`, `sending`, `sent`). */
+export const listInviteBatches = (eid, { status } = {}) =>
+  api.get(`${estate(eid)}/invite-batches`, { params: status ? { status } : {} }).then(body);
 export const createInviteBatch = (eid, payload, key) =>
   api.post(`${estate(eid)}/invite-batches`, payload, idem(key)).then(body);
 export const sendInviteBatch = (eid, batchId, key) =>

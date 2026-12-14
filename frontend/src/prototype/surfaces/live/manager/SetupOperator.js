@@ -88,7 +88,7 @@ function OperatorForm({ onDone }) {
     if (v.is_pkp && v.pkp_since) tax.pkp_since = v.pkp_since;
     if (v.npwp) tax.npwp = v.npwp;
     const body = { kind: v.kind, legal_name: name, tax_profile: tax };
-    const out = await act.run({ create: "operator", edits: f.edits }, (key) => createOperator(body, key));
+    const out = await act.run({ create: "operator", edits: f.edits }, body, (b, key) => createOperator(b, key));
     if (out) {
       f.reset();
       onDone();
@@ -144,9 +144,9 @@ function BankForm({ operators }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return;
-    const out = await act.run({ bank: op.id, edits: f.edits }, (key) =>
-      addBankAccount(op.id, { bank_code: bank, number: v.number, holder_name: holder, purpose: v.purpose, version: op.version }, key)
-    );
+    // `version` operator dipotret saat diketuk; coba lagi mengirim badan yang sama walau operator dimuat ulang.
+    const body = { bank_code: bank, number: v.number, holder_name: holder, purpose: v.purpose, version: op.version };
+    const out = await act.run({ bank: op.id, edits: f.edits }, body, (b, key) => addBankAccount(op.id, b, key));
     if (out) {
       f.reset();
       setNotice("Rekening disimpan.");

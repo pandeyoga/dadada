@@ -60,6 +60,10 @@ export function useOnline() {
   return useSyncExternalStore(subscribeOnline, onlineNow, () => true);
 }
 
+/** Galat yang belum jawaban final server: aksi yang sama dicoba lagi dengan kunci yang sama. */
+export const awaitingAnswer = (err) =>
+  Boolean(err && (err.cancelled || transient(err) || isProblem(err, "request_in_progress")));
+
 /**
  * Idempotency-Key per aksi pengguna (§8.3). Percobaan ulang (otomatis atau manual) dengan isi yang sama
  * memakai kunci yang sama sampai ada respons final; isi lain atau respons final -> kunci baru.
@@ -73,8 +77,7 @@ export function useActionKey() {
     return ref.current.key;
   }, []);
   const settle = useCallback((err) => {
-    const pending = err && (err.cancelled || transient(err) || isProblem(err, "request_in_progress"));
-    if (!pending) ref.current = null;
+    if (!awaitingAnswer(err)) ref.current = null;
   }, []);
   return { keyFor, settle };
 }

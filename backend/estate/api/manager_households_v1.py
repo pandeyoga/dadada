@@ -39,6 +39,7 @@ _IDEM_SUSPEND = Depends(require_idempotency("manager.v1.households.suspend"))
 _IDEM_REINSTATE = Depends(require_idempotency("manager.v1.households.reinstate"))
 _IDEM_LOGIN_CODE = Depends(require_idempotency("manager.v1.members.login-code"))
 _NO_STORE = {"Cache-Control": "no-store"}
+_BATCH_LIST_LIMIT = 50
 
 # --- DTO keluar: hanya field publik (tanpa `_id`, `*_enc`, `*_hash`, `*_hmac`, nomor HP polos) -----------
 
@@ -51,6 +52,11 @@ class BatchOut(BaseModel):
     status: str
     sent_count: int
     version: int
+
+
+class BatchesOut(BaseModel):
+    model_config = _STRICT
+    items: list[BatchOut]
 
 
 class PendingLinkOut(BaseModel):
@@ -254,6 +260,15 @@ async def list_pending_links(eid: str, staff: EstateStaff = _EST_R) -> dict:
 
 
 # --- batch undangan ----------------------------------------------------------------------------------
+
+
+@router.get("/estates/{eid}/invite-batches", response_model=BatchesOut, openapi_extra=_ESTATE)
+async def list_invite_batches(
+    eid: str, status: Literal["draft", "sending", "sent"] | None = None, staff: EstateStaff = _EST_R
+) -> dict:
+    """Batch kawasan terbaru dulu (maks. 50). Klien memuat `draft`/`sending` untuk melanjutkan kirim."""
+    rows = await queries.list_invite_batches(ctx_of(staff.user), eid, status=status, limit=_BATCH_LIST_LIMIT)
+    return {"items": [_batch(d) for d in rows]}
 
 
 @router.post("/estates/{eid}/invite-batches", response_model=BatchOut, status_code=201, openapi_extra=_ESTATE)

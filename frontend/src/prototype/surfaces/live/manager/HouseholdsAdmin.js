@@ -7,7 +7,9 @@ import StatusChip from "../../../components/StatusChip";
 import EmptyState from "../../../components/EmptyState";
 import { tanggal } from "../../../lib/format";
 import { STALE_MS } from "../../../lib/useLive";
-import { createInviteBatch, listHouseholds, listPendingLinks, sendInviteBatch } from "../../../services/live/manager";
+import {
+  createInviteBatch, listHouseholds, listInviteBatches, listPendingLinks, sendInviteBatch,
+} from "../../../services/live/manager";
 import { HOUSEHOLD_STATUS, statusOf } from "../ui";
 import {
   EstatePicker, HINT, HOUSEHOLDS_PATH, Input, MGR, ManagerError, ManagerPage, QueryState, Step, SubmitButton,
@@ -23,6 +25,7 @@ const FILTERS = [
   ["ended", "Berakhir"],
 ];
 const BATCH_STATUS = { draft: ["warn", "Draf"], sending: ["info", "Sedang dikirim"], sent: ["ok", "Terkirim"] };
+const BATCH_OPEN = ["sending", "draft"];
 const LINK_REASONS = {
   no_scope: "Unit belum masuk cakupan kawasan",
   no_party_phone: "Nomor HP pembeli kosong",
@@ -59,12 +62,35 @@ function HouseholdRow({ estate, h, checked, onToggle }) {
   );
 }
 
-/** Batch undangan: `draft` dibuat, lalu dikirim (dapat dilanjutkan dengan kunci yang sama bila terputus). */
-function BatchCard({ estate, batch, onSent }) {
+/**
+ * Batch yang belum selesai (`sending` dulu, lalu `draft`) dibaca dari server, jadi tetap ada sesudah layar
+ * ditinggal (T15-I1).
+ */
+async function openBatches(eid) {
+  const pages = await Promise.all(BATCH_OPEN.map((status) => listInviteBatches(eid, { status })));
+  return pages.flatMap((p) => p.items);
+}
+
+/** Jawaban aksi di kunjungan ini lebih dulu, lalu batch dari server; per id, `version` tertinggi menang. */
+function mergeBatches(local, server) {
+  const byId = new Map();
+  [...local, ...server].forEach((b) => {
+    const cur = byId.get(b.id);
+    if (!cur || b.version > cur.version) byId.set(b.id, b);
+  });
+  return [...byId.values()];
+}
+
+/**
+ * Satu batch undangan. Kirim dapat dilanjutkan: server mengundang rumah tangga yang belum diundang saja
+ * (T9), jadi melanjutkan batch dari kunjungan lain memakai kunci baru. Coba lagi sesudah jawaban hilang
+ * memakai kunci yang sama (`useManagerAction`).
+ */
+function BatchCard({ estate, batch, fresh, onSent }) {
   const act = useManagerAction();
   const [tone, label] = statusOf(BATCH_STATUS, batch.status);
   const send = async () => {
-    const out = await act.run({ eid: estate.id, send: batch.id }, (key) => sendInviteBatch(estate.id, batch.id, key));
+    const out = await act.run({ eid: estate.id, send: batch.id }, {}, (_b, key) => sendInviteBatch(estate.id, batch.id, key));
     if (out) onSent(out);
   };
   return (
@@ -75,7 +101,7 @@ function BatchCard({ estate, batch, onSent }) {
       <ManagerError error={act.error} />
       {batch.status !== "sent" && (
         <SubmitButton act={act} type="button" onClick={send}>
-          <Send size={17} aria-hidden="true" /> {batch.status === "sending" ? "Lanjutkan kirim" : "Kirim undangan"}
+          <Send size={17} aria-hidden="true" /> {fresh ? "Kirim undangan" : "Lanjutkan kirim"}
         </SubmitButton>
       )}
     </Step>
@@ -110,7 +136,10 @@ function PendingLinks({ estate }) {
 function EstateHouseholds({ estate }) {
   const [status, setStatus] = useState("");
   const [selected, setSelected] = useState([]);
-  const [batch, setBatch] = useState(null);
+  const [mine, setMine] = useState([]); // jawaban buat/kirim di kunjungan ini
+  const open = useManagerQuery(["batches", estate.id], () => openBatches(estate.id));
+  const batches = mergeBatches(mine, open.data || []);
+  const remember = (b) => setMine((xs) => [b, ...xs.filter((x) => x.id !== b.id)]);
   const create = useManagerAction();
   const page = useInfiniteQuery({
     queryKey: [MGR, "households", estate.id, status],
@@ -126,9 +155,9 @@ function EstateHouseholds({ estate }) {
   const makeBatch = async () => {
     if (!chosen.length) return;
     const body = { household_ids: chosen };
-    const out = await create.run({ eid: estate.id, body }, (key) => createInviteBatch(estate.id, body, key));
+    const out = await create.run({ eid: estate.id, body }, body, (b, key) => createInviteBatch(estate.id, b, key));
     if (out) {
-      setBatch(out);
+      remember({ ...out, fresh: true });
       setSelected([]);
     }
   };
@@ -161,25 +190,54 @@ function EstateHouseholds({ estate }) {
         <SubmitButton act={create} ready={chosen.length > 0} type="button" onClick={makeBatch}>
           <Send size={17} aria-hidden="true" /> Buat batch undangan
         </SubmitButton>
+        {open.error && <QueryState query={open} />}
       </Step>
-      {batch && <BatchCard estate={estate} batch={batch} onSent={setBatch} />}
+      {batches.map((b) => (
+        <BatchCard key={b.id} estate={estate} batch={b} fresh={Boolean(b.fresh) && b.status === "draft"} onSent={remember} />
+      ))}
       <PendingLinks estate={estate} />
     </>
   );
 }
 
-function HouseholdList() {
-  const { estates, items, estate, choose } = useChosenEstate();
+/**
+ * Admin kawasan yang bukan pemilik org tidak boleh membaca daftar kawasan (403, T15-I3). Kawasan diambil
+ * dari `?kawasan=` pada tautan yang dibagikan pemilik org, atau dari ID yang ditempel di sini.
+ */
+function EstateById({ wanted, onOpen }) {
+  const [eid, setEid] = useState(wanted || "");
+  const id = eid.trim();
+  const submit = (e) => {
+    e.preventDefault();
+    if (id) onOpen(id);
+  };
   return (
-    <ManagerPage id="live-manager-households" title="Rumah tangga" estateId={estate && estate.id}>
-      {!estates.data && <QueryState query={estates} />}
+    <Step title="Buka kawasan">
+      <p className={HINT}>
+        Daftar kawasan hanya untuk pemilik organisasi. Buka tautan kawasan dari pemilik organisasi, atau tempel ID kawasan di bawah.
+      </p>
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Input label="ID kawasan" value={eid} autoComplete="off" onChange={setEid} />
+        <button type="submit" className="rdg-btn-primary w-full" disabled={!id || id === wanted}>Buka kawasan</button>
+      </form>
+    </Step>
+  );
+}
+
+function HouseholdList() {
+  const { estates, items, estate, choose, wanted, restricted } = useChosenEstate();
+  const target = estate || (restricted && wanted ? { id: wanted } : null);
+  return (
+    <ManagerPage id="live-manager-households" title="Rumah tangga" estateId={target && target.id}>
+      {!estates.data && !restricted && <QueryState query={estates} />}
+      {restricted && <EstateById key={wanted || ""} wanted={wanted} onOpen={choose} />}
       {estates.data && items.length === 0 && (
         <FrostCard>
           <EmptyState title="Belum ada kawasan" body="Buat kawasan lebih dulu di Setup kawasan." />
         </FrostCard>
       )}
       <EstatePicker items={items} estate={estate} onChoose={choose} />
-      {estate && <EstateHouseholds key={estate.id} estate={estate} />}
+      {target && <EstateHouseholds key={target.id} estate={target} />}
     </ManagerPage>
   );
 }

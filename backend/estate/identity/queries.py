@@ -11,7 +11,7 @@ from platform_data.schema import ActorRef
 
 from estate.adapters import units
 from estate.identity import roles
-from estate.identity.household_models import HOUSEHOLDS, MEMBERS, PENDING_LINKS, PERSONS
+from estate.identity.household_models import HOUSEHOLDS, INVITE_BATCHES, MEMBERS, PENDING_LINKS, PERSONS
 from estate.identity.models import BOOKS, ESTATES, OPERATORS, SCOPES, STAFF, TERMS
 
 # Butir syarat aktivasi (DD-30). Nama ini ikut ke `extra["missing"]` problem+json.
@@ -158,6 +158,17 @@ async def list_households(
     last = items[-1]["id"]
     more = await households.find({**base, "id": {"$gt": last}}, sort=[("id", 1)], limit=1)
     return {"items": items, "next_cursor": last if more else None}
+
+
+async def list_invite_batches(
+    ctx: repo.Ctx, estate_id: str, *, status: str | None = None, limit: int = 50
+) -> list[dict]:
+    """Batch undangan kawasan, terbaru dulu (indeks `(org_id, estate_id, status)`). Dipakai layar pengelola
+    untuk melanjutkan batch `draft`/`sending` sesudah halaman ditinggalkan."""
+    batches = repo.scoped(INVITE_BATCHES, _at(ctx, estate_id))
+    return await batches.find(
+        {"status": status} if status else None, sort=[("created_at", -1), ("id", -1)], limit=limit
+    )
 
 
 async def household_detail(ctx: repo.Ctx, hid: str) -> dict | None:

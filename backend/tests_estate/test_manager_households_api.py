@@ -292,6 +292,34 @@ async def test_send_batch_of_other_estate_or_unknown_is_404(client, world_bf, wo
     assert await _owner_members(bf, bf.backfill[:1]) == []
 
 
+async def test_invite_batch_list_scoped_filtered_newest_first(client, world_bf, world):
+    """T15-I1: layar pengelola memuat ulang batch `draft`/`sending` agar kirim bisa dilanjutkan."""
+    bf = world_bf
+    url = f"{BASE}/estates/{bf.estate_id}/invite-batches"
+    ro = _h(world.a.owner_token, idem=False)
+    sent = (await _create_batch(client, world, bf, bf.backfill[:1])).json()
+    assert (await _send(client, world, bf, sent["id"])).status_code == 200
+    sending = (await _create_batch(client, world, bf, bf.backfill[1:2])).json()
+    with failpoint("invite_batch.after_household"):
+        assert (await _send(client, world, bf, sending["id"])).status_code == 500
+    draft = (await _create_batch(client, world, bf, bf.backfill[2:])).json()
+
+    everything = await client.get(url, headers=ro)
+    assert everything.status_code == 200, everything.text
+    items = everything.json()["items"]
+    assert [b["id"] for b in items] == [draft["id"], sending["id"], sent["id"]]  # terbaru dulu
+    assert [b["status"] for b in items] == ["draft", "sending", "sent"]
+    assert set(items[0]) == {"id", "estate_id", "household_ids", "status", "sent_count", "version"}
+    for status, want in (("draft", draft), ("sending", sending), ("sent", sent)):
+        r = await client.get(url, params={"status": status}, headers=ro)
+        assert r.status_code == 200 and [b["id"] for b in r.json()["items"]] == [want["id"]], status
+    assert (await client.get(url, params={"status": "batal"}, headers=ro)).status_code == 400
+
+    _, _, estate2 = await _estate(bf.org)  # kawasan lain di org yang sama: batch tidak ikut
+    other = await client.get(f"{BASE}/estates/{estate2}/invite-batches", headers=ro)
+    assert other.status_code == 200 and other.json()["items"] == []
+
+
 # --- daftar dan detail ---------------------------------------------------------------------------
 
 
@@ -613,6 +641,7 @@ async def test_disabled_estate_gives_503_before_household_lookup(client, world_b
             ("POST", "/households/tidak-ada/reinstate", {"reason": LONG_REASON, "version": 1}),
             ("GET", f"/estates/{world.b.estate_id}/households", None),
             ("GET", "/estates/tidak-ada/pending-links", None),
+            ("GET", "/estates/tidak-ada/invite-batches", None),
             ("POST", "/estates/tidak-ada/invite-batches", {"household_ids": ["x"]}),
             ("POST", f"/estates/{bf.estate_id}/invite-batches/tidak-ada/send", {}),
         ):
@@ -632,6 +661,7 @@ async def test_cross_org_household_routes_are_404(client, world_bf, world):
         ("POST", f"/households/{hid}/reinstate", {"reason": LONG_REASON, "version": 1}),
         ("GET", f"/estates/{world_bf.estate_id}/households", None),
         ("GET", f"/estates/{world_bf.estate_id}/pending-links", None),
+        ("GET", f"/estates/{world_bf.estate_id}/invite-batches", None),
         ("POST", f"/estates/{world_bf.estate_id}/invite-batches", {"household_ids": [hid]}),
     ):
         r = await client.request(method, BASE + path, json=body, headers=_h(hb, idem=method == "POST"))

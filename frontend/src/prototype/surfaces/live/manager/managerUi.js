@@ -10,7 +10,8 @@ import Loading from "../../../components/Loading";
 import { rememberReturnTo } from "@/services/sessionBus";
 import { listEstates } from "../../../services/live/manager";
 import { messageFor, problemOf } from "../../../services/live/errors";
-import { STALE_MS, isProblem, useActionKey, useOnline } from "../../../lib/useLive";
+import { newIdempotencyKey } from "../../../services/live/http";
+import { STALE_MS, awaitingAnswer, isProblem, useOnline } from "../../../lib/useLive";
 import { LivePage, OfflineNote } from "../ui";
 
 export const MGR = "mgr"; // awalan kunci cache layar pengelola (cache live bersama layar warga)
@@ -18,8 +19,13 @@ export const STAFF_LOGIN = "/login";
 export const SETUP_PATH = "/app/pengelola/setup";
 export const HOUSEHOLDS_PATH = "/app/pengelola/rumah-tangga";
 
+// Jawaban final yang berarti data di layar sudah usang: tampilkan pesan lalu muat ulang (T15-I2).
+const REFETCH_ON = ["state_conflict", "idempotency_key_reused"];
+
 /** Sesi staf tidak ada atau berakhir. `apiClient` sudah mencoba memperpanjang sebelum 401 sampai sini. */
 export const staffUnauthenticated = (err) => Boolean(err && err.response && err.response.status === 401);
+/** Staf masuk tetapi tidak berhak (403): mencoba lagi tidak mengubah jawaban. */
+const staffForbidden = (err) => Boolean(err && err.response && err.response.status === 403);
 
 const STAFF_MESSAGES = {
   forbidden: "Akun staf ini tidak punya akses untuk tindakan ini.",
@@ -79,13 +85,13 @@ export function useManagerQuery(key, fn, options = {}) {
   return { data: q.data, error: q.error, loading: q.isPending, refetch: q.refetch };
 }
 
-/** Memuat, atau galat kueri dengan "Coba lagi" (401: tautan masuk staf). */
+/** Memuat, atau galat kueri dengan "Coba lagi" (401: tautan masuk staf; 403: tanpa coba lagi). */
 export function QueryState({ query }) {
   if (!query.error) return <Loading />;
   return (
     <div className="space-y-2">
       <ManagerError error={query.error} />
-      {!staffUnauthenticated(query.error) && (
+      {!staffUnauthenticated(query.error) && !staffForbidden(query.error) && (
         <button type="button" className="rdg-btn-ghost w-full" onClick={() => query.refetch()}>Coba lagi</button>
       )}
     </div>
@@ -93,34 +99,41 @@ export function QueryState({ query }) {
 }
 
 /**
- * Aksi tulis pengelola. `run(sig, fn)`: kunci idempotensi dibuat sekali per aksi pengguna (`sig` yang
- * sama) dan dipakai ulang saat dicoba lagi sampai ada jawaban final (§8.3). Berhasil -> cache pengelola
- * dimuat ulang; hasilnya badan respons, gagal -> `null` dan ringkasan galatnya di `error`.
+ * Aksi tulis pengelola (T15-c, T15-I2). `run(sig, body, send)`: `sig` = isian pengguna tanpa `version`.
+ * Aksi baru memotret `{key, body}` sekali, dengan `version` yang tampil saat diketuk. Selama belum ada
+ * jawaban final (jaringan putus, 5xx, `request_in_progress`), ketukan berikutnya dengan `sig` yang sama
+ * mengirim potret itu apa adanya: badan identik, kunci sama, walau data sudah dimuat ulang (versi baru).
+ * Jawaban final menghapus potret: berhasil -> cache pengelola dimuat ulang, hasilnya badan respons;
+ * gagal -> `null` dan ringkasan galat di `error`. `state_conflict`/`idempotency_key_reused` juga memuat
+ * ulang data; kirim berikutnya aksi baru dari data itu, tidak pernah dicoba ulang diam-diam.
  * `sig` tidak boleh memuat nilai sensitif (nomor rekening): formulir seperti itu memakai penghitung ubah.
+ * Potret badan hanya hidup di ref komponen ini sampai jawaban final (T15-b).
  * Satu permintaan pada satu waktu: ketukan ganda sebelum tombol sempat nonaktif tidak mengirim dua kali.
  */
 export function useManagerAction() {
-  const action = useActionKey();
   const online = useOnline();
   const qc = useQueryClient();
   const inflight = useRef(false);
+  const snapshot = useRef(null); // {sig, key, body} aksi yang belum dijawab final
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const run = useCallback(
-    async (sig, fn) => {
+    async (sig, body, send) => {
       if (inflight.current || !online) return null;
       inflight.current = true;
-      const key = action.keyFor(sig);
+      const s = JSON.stringify(sig);
+      if (!snapshot.current || snapshot.current.sig !== s) snapshot.current = { sig: s, key: newIdempotencyKey(), body };
+      const { key, body: frozen } = snapshot.current;
       setBusy(true);
       setError(null);
       try {
-        const out = await fn(key);
-        action.settle();
+        const out = await send(frozen, key);
+        snapshot.current = null;
         qc.invalidateQueries({ queryKey: [MGR] });
         return out;
       } catch (err) {
-        action.settle(err);
-        if (isProblem(err, "state_conflict")) qc.invalidateQueries({ queryKey: [MGR] });
+        if (!awaitingAnswer(err)) snapshot.current = null;
+        if (REFETCH_ON.some((code) => isProblem(err, code))) qc.invalidateQueries({ queryKey: [MGR] });
         setError(describeError(err));
         return null;
       } finally {
@@ -128,7 +141,7 @@ export function useManagerAction() {
         setBusy(false);
       }
     },
-    [action, online, qc]
+    [online, qc]
   );
   return { run, busy, error, online };
 }
@@ -190,7 +203,8 @@ export function ManagerPage({ id, title, back, estateId, children }) {
 
 /**
  * Kawasan dari `GET /manager/v1/estates` (T15-a): tidak ada -> `estate` null dan `items` kosong;
- * satu -> itu; beberapa -> sesuai `?kawasan=` (belum dipilih -> null).
+ * satu -> itu; beberapa -> sesuai `?kawasan=` (belum dipilih -> null). `restricted`: daftar itu ditolak
+ * (403, staf bukan pemilik org); layar yang mendukungnya memakai `wanted` (`?kawasan=`) saja (T15-I3).
  */
 export function useChosenEstate() {
   const [params, setParams] = useSearchParams();
@@ -198,6 +212,7 @@ export function useChosenEstate() {
   const items = (estates.data && estates.data.items) || [];
   const wanted = params.get("kawasan");
   const estate = items.length === 1 ? items[0] : items.find((e) => e.id === wanted) || null;
+  const restricted = staffForbidden(estates.error);
   const choose = (eid) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -205,7 +220,7 @@ export function useChosenEstate() {
       else next.delete("kawasan");
       return next;
     });
-  return { estates, items, estate, choose };
+  return { estates, items, estate, choose, wanted, restricted };
 }
 
 /** Pemilih kawasan saat org punya lebih dari satu kawasan. */

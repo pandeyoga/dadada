@@ -41,7 +41,7 @@ function StatusSheet({ household, mode, onClose, onDone }) {
     e.preventDefault();
     if (!ready) return;
     const body = { reason: text, version: household.version };
-    const out = await act.run({ hid: household.id, mode, body }, (key) => m.call(household.id, body, key));
+    const out = await act.run({ hid: household.id, mode, reason: text }, body, (b, key) => m.call(household.id, b, key));
     if (out) onDone(m.done);
   };
 

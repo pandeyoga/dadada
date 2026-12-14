@@ -40,7 +40,7 @@ function CreateEstate() {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return;
-    await act.run({ create: "estate", body }, (key) => createEstate(body, key));
+    await act.run({ create: "estate", body }, body, (b, key) => createEstate(b, key));
   };
 
   return (
@@ -121,7 +121,7 @@ function ScopeStep({ estate, done }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return;
-    const out = await act.run({ eid: estate.id, body }, (key) => createScope(estate.id, body, key));
+    const out = await act.run({ eid: estate.id, body }, body, (b, key) => createScope(estate.id, b, key));
     if (out) setCluster("");
   };
 
@@ -167,9 +167,7 @@ function ActivateStep({ estate, status }) {
 
   const activate = async () => {
     if (!can) return;
-    await act.run({ eid: estate.id, activate: estate.version }, (key) =>
-      activateEstate(estate.id, { version: estate.version }, key)
-    );
+    await act.run({ eid: estate.id, activate: true }, { version: estate.version }, (b, key) => activateEstate(estate.id, b, key));
   };
 
   return (

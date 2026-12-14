@@ -88,7 +88,7 @@ export function BookStep({ estate, done }) {
     if (!ready) return;
     const body = { operator_id: op.id, code: code.trim() };
     if (custom) body.tax_settings = { ...custom, ppn_rate_bp: Number.parseInt(custom.ppn_rate_bp, 10) };
-    const out = await act.run({ eid: estate.id, body }, (key) => createBook(estate.id, body, key));
+    const out = await act.run({ eid: estate.id, body }, body, (b, key) => createBook(estate.id, b, key));
     if (out) {
       setCode("");
       setCustom(null);
@@ -162,7 +162,7 @@ export function TermStep({ estate, done }) {
       basis_doc: { type: v.doc_type.trim(), ref: v.doc_ref.trim() },
       ...(v.valid_to ? { valid_to: v.valid_to } : {}),
     };
-    const out = await act.run({ eid: estate.id, body }, (key) => createTerm(estate.id, body, key));
+    const out = await act.run({ eid: estate.id, body }, body, (b, key) => createTerm(estate.id, b, key));
     if (out) {
       setV(BLANK_TERM);
       setNotice("Ketentuan operator disimpan.");

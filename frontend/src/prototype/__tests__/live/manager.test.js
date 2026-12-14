@@ -68,6 +68,8 @@ const DEFAULT = {
   [`GET ${M}/estates/e1/households`]: (c, call) =>
     ok(c, { items: world.households.filter((h) => !call.params.status || h.status === call.params.status), next_cursor: null }),
   [`GET ${M}/estates/e1/pending-links`]: (c) => ok(c, { items: world.links }),
+  [`GET ${M}/estates/e1/invite-batches`]: (c, call) =>
+    ok(c, { items: world.batches.filter((b) => !call.params.status || b.status === call.params.status) }),
   [`GET ${M}/households/h1`]: (c) => ok(c, { ...world.households.find((h) => h.id === "h1"), members: world.members }),
 };
 function server() {
@@ -115,7 +117,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   world = {
-    estates: [ESTATE], status: GAPS, scopes: [], operators: [OPERATOR], books: [], links: [], members: [RINA],
+    estates: [ESTATE], status: GAPS, scopes: [], operators: [OPERATOR], books: [], links: [], members: [RINA], batches: [],
     households: [hh("h1", "C-12", "active", "bast_live")],
   };
   routes = {};
@@ -202,10 +204,14 @@ test("batch: pilih 2 rumah tangga backfill -> buat -> kirim -> status terkirim",
     hh("h3", "B-1", "active", "bast_live"),
   ];
   const batch = { id: "bt1", estate_id: "e1", household_ids: ["h1", "h2"], status: "draft", sent_count: 0, version: 1 };
-  routes[`POST ${M}/estates/e1/invite-batches`] = (c) => ok(c, batch, 201);
+  routes[`POST ${M}/estates/e1/invite-batches`] = (c) => {
+    world.batches = [batch];
+    return ok(c, batch, 201);
+  };
   routes[`POST ${M}/estates/e1/invite-batches/bt1/send`] = (c) => {
     world.households = world.households.map((h) => (h.id === "h3" ? h : { ...h, onboarding: { source: "bast_backfill", invite_batch_id: "bt1" } }));
-    return ok(c, { ...batch, status: "sent", sent_count: 2, version: 3 });
+    world.batches = [{ ...batch, status: "sent", sent_count: 2, version: 3 }];
+    return ok(c, world.batches[0]);
   };
   mount("/app/pengelola/rumah-tangga");
   click(await screen.findByRole("checkbox", { name: "Pilih A-1" }));
