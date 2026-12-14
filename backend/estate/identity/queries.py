@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, TypedDict
 
 from platform_data import collections, crypto, repo
+from platform_data.schema import ActorRef
 
 from estate.adapters import units
 from estate.identity.household_models import HOUSEHOLDS, MEMBERS, PENDING_LINKS, PERSONS
@@ -28,6 +29,18 @@ async def get_estate(ctx: repo.Ctx, estate_id: str) -> dict | None:
 
 async def list_estates(ctx: repo.Ctx) -> list[dict]:
     return await repo.scoped(ESTATES, ctx).find(sort=[("code", 1)])
+
+
+async def app_config_estate(org_id: str) -> dict | None:
+    """R19: `{name, emergency_numbers}` (kontak `estate_emergency`, urut `order`) bila org punya tepat satu
+    kawasan `active`; selain itu None. Klien selalu menambah 112."""
+    ctx = repo.Ctx(org_id=org_id, actor=ActorRef(type="system", id="app-config"))
+    rows = await repo.scoped(ESTATES, ctx).find({"status": "active"}, limit=2)
+    if len(rows) != 1:
+        return None
+    contacts = [c for c in rows[0].get("escalation_contacts") or [] if c.get("kind") == "estate_emergency"]
+    contacts.sort(key=lambda c: (c.get("order", 0), c.get("id", "")))
+    return {"name": rows[0]["name"], "emergency_numbers": [c["phone_e164"] for c in contacts]}
 
 
 async def active_assignments(

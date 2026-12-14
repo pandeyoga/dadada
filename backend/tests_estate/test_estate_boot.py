@@ -258,8 +258,12 @@ def test_problem_body_never_leaks_internal_context():
 def test_handler_modules_loaded_and_failures_logged(monkeypatch, caplog):
     from estate import handler_modules
 
-    assert handler_modules.HANDLER_MODULES == ("estate.identity.household_service",)
+    assert handler_modules.HANDLER_MODULES == (
+        "estate.identity.household_service",
+        "estate.identity.auth_service",
+    )
     assert "identity.on_handover_issued" in outbox._HANDLERS["handover.issued"]
+    assert "identity.ensure_invitee_login" in outbox._HANDLERS["member.invited"]
     assert "identity.on_handover_cancelled" in outbox._HANDLERS["handover.cancelled"]
     assert "identity.relink_pending" in outbox._HANDLERS["scope.created"]
     monkeypatch.setattr(handler_modules, "HANDLER_MODULES", ("estate.modul_handler_tidak_ada",))

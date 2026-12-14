@@ -12,3 +12,7 @@
 /backend/estate_refs.py        @pandeyoga
 /backend/tenant_data.py        @pandeyoga
 /backend/estate/api/deps.py    @pandeyoga
+/backend/estate/api/deps_resident.py     @pandeyoga
+/backend/estate/adapters/identity.py     @pandeyoga
+/backend/estate/**/*models.py            @pandeyoga
+/backend/handover_engine.py              @pandeyoga

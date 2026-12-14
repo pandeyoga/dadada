@@ -7,6 +7,9 @@ Kontrak probe:
 - `org_owner`: staf org A tanpa peran owner -> 403. Untuk rute yang path-nya membawa id milik org A
   (scope `estate` atau `org`), owner org B -> 404 (bukan 403, bukan 2xx).
 - `estate_admin`: staf org A tanpa penugasan kawasan -> 403; owner org B dengan id org A -> 404.
+- `resident`: tanpa token -> 401 (`WWW-Authenticate: Bearer`). Untuk rute yang path-nya membawa id
+  (mis. `{did}` perangkat warga org A), token warga org B -> 404.
+- `device_cookie`: tanpa cookie `rdg_refresh` (klien tanpa jar cookie) -> 401.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+import httpx
 from helpers import auth, key
 from platform_data.testing.route_walker import RouteInfo, fill
 
@@ -28,6 +32,7 @@ def fill_values(world: Any) -> dict[str, str]:
         "oid": world.a.operator_id,
         "hid": world.a.household_ids[0],
         "batch_id": "batch-uji-tidak-ada",  # 403/404 jatuh sebelum rute mencari batch
+        "did": world.a.residents[0].device_doc_id,  # perangkat warga org A
     }
 
 
@@ -57,4 +62,26 @@ async def probe_estate_admin(client: Any, world: Any, r: RouteInfo) -> None:
     assert resp.status_code == 404, f"{r.method} {r.path} bocor lintas org: {resp.status_code}"
 
 
-PROBES: dict[str, Probe] = {"org_owner": probe_org_owner, "estate_admin": probe_estate_admin}
+async def probe_resident(client: Any, world: Any, r: RouteInfo) -> None:
+    path_a = fill(r.path, fill_values(world))
+    resp = await client.request(r.method, path_a, headers={"Idempotency-Key": key()})
+    assert resp.status_code == 401, f"{r.method} {r.path}: tanpa token warga harus 401"
+    assert resp.headers.get("www-authenticate") == "Bearer", f"{r.method} {r.path}: WWW-Authenticate"
+    if "{" in r.path:
+        resp = await _call(client, r, path_a, world.b.residents[0].token)
+        assert resp.status_code == 404, f"{r.method} {r.path} bocor lintas org: {resp.status_code}"
+
+
+async def probe_device_cookie(client: Any, world: Any, r: RouteInfo) -> None:
+    path_a = fill(r.path, fill_values(world))
+    async with httpx.AsyncClient(transport=client._transport, base_url=str(client.base_url)) as bare:
+        resp = await bare.request(r.method, path_a)
+    assert resp.status_code == 401, f"{r.method} {r.path}: tanpa cookie perangkat harus 401"
+
+
+PROBES: dict[str, Probe] = {
+    "org_owner": probe_org_owner,
+    "estate_admin": probe_estate_admin,
+    "resident": probe_resident,
+    "device_cookie": probe_device_cookie,
+}

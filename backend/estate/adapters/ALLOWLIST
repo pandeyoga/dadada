@@ -10,3 +10,6 @@ collection units
 collection unit_handovers
 collection customers
 collection deals
+module portal_otp
+module runtime_config
+collection portal_users

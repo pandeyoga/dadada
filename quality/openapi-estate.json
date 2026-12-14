@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "AppConfigOut": {
+        "additionalProperties": false,
+        "properties": {
+          "api_version": {
+            "const": "v1",
+            "title": "Api Version",
+            "type": "string"
+          },
+          "demo_allowed": {
+            "title": "Demo Allowed",
+            "type": "boolean"
+          },
+          "estate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppEstateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estate_enabled": {
+            "title": "Estate Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "demo_allowed",
+          "estate_enabled",
+          "api_version",
+          "estate"
+        ],
+        "title": "AppConfigOut",
+        "type": "object"
+      },
+      "AppEstateOut": {
+        "additionalProperties": false,
+        "properties": {
+          "emergency_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Emergency Numbers",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "emergency_numbers"
+        ],
+        "title": "AppEstateOut",
+        "type": "object"
+      },
       "AssignmentIn": {
         "additionalProperties": false,
         "properties": {
@@ -315,6 +373,94 @@
           "version"
         ],
         "title": "BookOut",
+        "type": "object"
+      },
+      "DeviceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "web",
+              "android",
+              "ios"
+            ],
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "platform",
+          "name"
+        ],
+        "title": "DeviceIn",
+        "type": "object"
+      },
+      "DeviceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "created_at",
+          "last_seen_at",
+          "current"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
+      },
+      "DevicesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DevicesOut",
         "type": "object"
       },
       "EmptyIn": {
@@ -1154,6 +1300,85 @@
         "title": "OperatorOut",
         "type": "object"
       },
+      "OtpRequestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "phone": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "title": "OtpRequestIn",
+        "type": "object"
+      },
+      "OtpRequestOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dev_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Code"
+          },
+          "masked": {
+            "title": "Masked",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "masked",
+          "dev_code",
+          "message"
+        ],
+        "title": "OtpRequestOut",
+        "type": "object"
+      },
+      "OtpVerifyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceIn"
+          },
+          "phone": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone",
+          "code",
+          "device"
+        ],
+        "title": "OtpVerifyIn",
+        "type": "object"
+      },
       "PendingLinkOut": {
         "additionalProperties": false,
         "properties": {
@@ -1222,6 +1447,39 @@
           "items"
         ],
         "title": "PendingLinksOut",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          }
+        },
+        "required": [
+          "name",
+          "phone_masked"
+        ],
+        "title": "ProfileOut",
         "type": "object"
       },
       "ScopeIn": {
@@ -1299,6 +1557,29 @@
           "version"
         ],
         "title": "ScopeOut",
+        "type": "object"
+      },
+      "SessionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileOut"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in",
+          "profile"
+        ],
+        "title": "SessionResponse",
         "type": "object"
       },
       "SetupStatusOut": {
@@ -1440,6 +1721,67 @@
           "version"
         ],
         "title": "StatusChangeIn",
+        "type": "object"
+      },
+      "StepUpOut": {
+        "additionalProperties": false,
+        "properties": {
+          "step_up_until": {
+            "title": "Step Up Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_up_until"
+        ],
+        "title": "StepUpOut",
+        "type": "object"
+      },
+      "StepUpRequestOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dev_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Code"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "dev_code",
+          "message"
+        ],
+        "title": "StepUpRequestOut",
+        "type": "object"
+      },
+      "StepUpVerifyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "StepUpVerifyIn",
         "type": "object"
       },
       "TaxProfileIn": {
@@ -3045,6 +3387,294 @@
         "x-authz": "org_owner",
         "x-money": false,
         "x-scope": "org"
+      }
+    },
+    "/api/resident/v1/app-config": {
+      "get": {
+        "operationId": "app_config_api_resident_v1_app_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "App Config",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "public",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/resident/v1/auth/logout": {
+      "post": {
+        "description": "Selalu 204 bila cookie ada (perangkat dicabut bila cocok); cookie dihapus.",
+        "operationId": "logout_api_resident_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "device_cookie",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/resident/v1/auth/otp/request": {
+      "post": {
+        "description": "Jawaban sama untuk nomor terdaftar dan tidak (kecuali `masked`; `dev_code` hanya mode dev).",
+        "operationId": "otp_request_api_resident_v1_auth_otp_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Otp Request",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "public",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/resident/v1/auth/otp/verify": {
+      "post": {
+        "description": "OTP atau kode staf `purpose=login`. Kunci token diperiksa sebelum kode dipakai.",
+        "operationId": "otp_verify_api_resident_v1_auth_otp_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Otp Verify",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "public",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/resident/v1/auth/refresh": {
+      "post": {
+        "description": "Cookie diputar (R9). Cookie basi atau dipakai ulang -> 401 dan cookie dihapus.",
+        "operationId": "refresh_api_resident_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "device_cookie",
+        "x-money": false,
+        "x-scope": "none"
+      }
+    },
+    "/api/resident/v1/auth/step-up/request": {
+      "post": {
+        "operationId": "step_up_request_api_resident_v1_auth_step_up_request_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Step Up Request",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/auth/step-up/verify": {
+      "post": {
+        "operationId": "step_up_verify_api_resident_v1_auth_step_up_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Step Up Verify",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/devices": {
+      "get": {
+        "operationId": "my_devices_api_resident_v1_me_devices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Devices",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/devices/{did}": {
+      "delete": {
+        "description": "Perangkat milik akun lain atau org lain -> 404 (bukan 403).",
+        "operationId": "revoke_my_device_api_resident_v1_me_devices__did__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "did",
+            "required": true,
+            "schema": {
+              "title": "Did",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke My Device",
+        "tags": [
+          "estate-resident-auth"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
       }
     }
   }

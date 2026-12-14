@@ -1,0 +1,123 @@
+"""Dependensi rute warga: sesi `resident_app` (otorisasi dibaca dari DB tiap permintaan, DD-07), gerbang
+kesiapan per org token atau org instance, step-up, dan Idempotency-Key warga."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from fastapi import Depends, Request
+from platform_data import bizdate, errors, readiness
+
+from estate.adapters import identity
+from estate.adapters.identity import LoginRef
+from estate.api.deps import IdemRequest, _request_hash
+from estate.identity import auth_service, tokens
+
+__all__ = [
+    "ResidentPrincipal",
+    "public_gate",
+    "require_resident",
+    "require_resident_idempotency",
+    "require_step_up",
+    "resident_gate",
+]
+
+
+@dataclass(frozen=True)
+class ResidentPrincipal:
+    org_id: str
+    portal_user_id: str
+    device_doc_id: str
+    login: LoginRef
+    step_up_at: datetime | None
+    step_up_method: str | None
+
+
+def _bearer(request: Request) -> str | None:
+    """Hanya header `Authorization: Bearer` (bukan cookie atau query): token akses ada di memori klien."""
+    scheme, _, value = (request.headers.get("authorization") or "").partition(" ")
+    value = value.strip()
+    return value if scheme.lower() == "bearer" and value else None
+
+
+async def require_resident(request: Request) -> ResidentPrincipal:
+    """Bearer -> `decode_access` -> perangkat `active`, `idle_expires_at > now`, milik `sub` -> login aktif.
+    Gagal apa pun -> 401 `unauthenticated` + `WWW-Authenticate: Bearer`. Kunci token tidak sah -> 503."""
+    token = _bearer(request)
+    if token is None:
+        raise errors.Unauthenticated()
+    claims = tokens.decode_access(token)
+    dev = await auth_service.session_device(claims.org_id, claims.did)
+    if (
+        dev is None
+        or dev["status"] != "active"
+        or dev["portal_user_id"] != claims.sub
+        or dev["idle_expires_at"] <= bizdate.now_utc()
+    ):
+        raise errors.Unauthenticated()
+    login = await identity.get_login(claims.org_id, claims.sub)
+    if login is None:
+        raise errors.Unauthenticated()
+    return ResidentPrincipal(
+        org_id=claims.org_id,
+        portal_user_id=claims.sub,
+        device_doc_id=claims.did,
+        login=login,
+        step_up_at=dev.get("step_up_at"),
+        step_up_method=dev.get("step_up_method"),
+    )
+
+
+def resident_gate(*, write: bool) -> Callable:
+    """Sesi warga dulu (org dibaca dari token, R3), lalu kesiapan org itu (503)."""
+
+    async def _gate(principal: ResidentPrincipal = Depends(require_resident)) -> ResidentPrincipal:
+        if write:
+            await readiness.write_gate(principal.org_id)
+        else:
+            await readiness.read_gate(principal.org_id)
+        return principal
+
+    return _gate
+
+
+def public_gate(*, write: bool) -> Callable:
+    """Kesiapan org instance (R3) untuk rute publik; mengembalikan org itu."""
+
+    async def _gate() -> str:
+        org_id = identity.instance_org_id()
+        if write:
+            await readiness.write_gate(org_id)
+        else:
+            await readiness.read_gate(org_id)
+        return org_id
+
+    return _gate
+
+
+def require_step_up(principal: ResidentPrincipal = Depends(require_resident)) -> ResidentPrincipal:
+    """`now - step_up_at <= STEP_UP_SECONDS` di perangkat ini, selain itu `StepUpRequired` (403)."""
+    at = principal.step_up_at
+    window = timedelta(seconds=auth_service.STEP_UP_SECONDS)
+    if at is None or bizdate.now_utc() - at > window:
+        raise errors.StepUpRequired()
+    return principal
+
+
+def require_resident_idempotency(route: str) -> Callable:
+    """Seperti `deps.require_idempotency`: aktor `resident:<portal_user_id>`, path ikut di hash (T9-d)."""
+
+    async def _dep(request: Request, principal: ResidentPrincipal = Depends(require_resident)) -> IdemRequest:
+        body = await request.body()
+        return IdemRequest(
+            org_id=principal.org_id,
+            actor_key=f"resident:{principal.portal_user_id}",
+            route=route,
+            key=request.headers.get("Idempotency-Key"),
+            body_hash=_request_hash(request.url.path, body),
+        )
+
+    _dep._pd_idempotency = True  # type: ignore[attr-defined]
+    return _dep

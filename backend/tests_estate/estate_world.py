@@ -1,10 +1,11 @@
-"""Dunia uji dua org (A = org seed, B = org uji): proyek, kawasan, flag menyala."""
+"""Dunia uji dua org (A = org seed, B = org uji): proyek, kawasan, flag menyala, warga berperangkat."""
 
 from __future__ import annotations
 
 import os
 import secrets
 from dataclasses import dataclass, field
+from typing import Any
 
 from helpers import STAFF
 
@@ -13,6 +14,34 @@ _B_USERS = (
     ("owner", "owner-b@uji-b.example", "Owner B"),
     ("sales", "sales-b@uji-b.example", "Sales B"),
 )
+
+
+@dataclass
+class Resident:
+    """Warga ber-login dan berperangkat (pemilik rumah tangga BAST); keanggotaan aktif menyusul Task 11."""
+
+    org_id: str
+    portal_user_id: str
+    phone_e164: str
+    household_id: str
+    person_id: str
+    device_id: str
+    device_doc_id: str
+    access_token: str  # dari login; kedaluwarsa 15 menit
+    refresh_token: str
+
+    @property
+    def token(self) -> str:
+        """Token akses segar untuk perangkat ini (sesi uji bisa lebih lama dari 15 menit)."""
+        from estate.identity import tokens
+        from platform_data.bizdate import now_utc
+
+        return tokens.mint_access(
+            org_id=self.org_id,
+            portal_user_id=self.portal_user_id,
+            device_doc_id=self.device_doc_id,
+            now=now_utc(),
+        )
 
 
 @dataclass
@@ -27,6 +56,7 @@ class OrgWorld:
     operator_id: str = ""  # operator org
     household_ids: list[str] = field(default_factory=list)  # rumah tangga BAST (kawasan aktif)
     member_ids: list[str] = field(default_factory=list)  # anggota pemilik (invited) rumah tangga itu
+    residents: list[Resident] = field(default_factory=list)  # pemilik rumah tangga di atas, ber-login
 
 
 @dataclass
@@ -187,7 +217,85 @@ async def build_world(client, login) -> World:
     tag_a, tag_b = secrets.token_hex(2).upper(), secrets.token_hex(2).upper()
     a = await _org_world("org-sipro", "owner@sipro.co.id", "sales@sipro.co.id", login, tag_a, 2)
     b = await _org_world(_ORG_B, _B_USERS[0][1], _B_USERS[1][1], login_b, tag_b, 1)
+    a.residents = [await _route_resident(client, a, hid) for hid in a.household_ids[:2]]
+    b.residents = [await _service_resident(b, b.household_ids[0])]
     return World(a=a, b=b)
+
+
+async def _owner_of(org: OrgWorld, hid: str) -> tuple[dict, Any]:
+    """(orang pemilik, `LoginRef`) rumah tangga `hid`; login-nya dibuat handler `member.invited` (P2)."""
+    from estate.adapters import identity
+    from estate.identity.household_models import MEMBERS, PERSONS
+    from platform_data import repo
+    from platform_data.schema import ActorRef
+
+    ctx = repo.Ctx(org_id=org.org_id, actor=ActorRef(type="system", id="uji"))
+    ectx = repo.Ctx(org_id=org.org_id, actor=ctx.actor, estate_id=org.estate_id)
+    member = (await repo.scoped(MEMBERS, ectx).find({"household_id": hid, "role": "owner"}, limit=1))[0]
+    person = await repo.scoped(PERSONS, ctx).get(member["person_id"])
+    assert person["portal_user_id"], "handler member.invited harus mengisi persons.portal_user_id"
+    login = await identity.ensure_login_for_invite(org.org_id, person["phone_e164"], person["full_name"])
+    assert login.portal_user_id == person["portal_user_id"]
+    return person, login
+
+
+async def _route_resident(client, org: OrgWorld, hid: str) -> Resident:
+    """Login lewat rute `otp/verify` dengan kode staf (org instance, R3); klien terpisah agar cookie
+    refresh tidak masuk jar klien sesi."""
+    import httpx
+    import rate_limit
+    from estate.adapters import identity
+    from estate.adapters.staff_auth import StaffUser
+    from estate.identity import tokens
+    from helpers import owner_user
+
+    person, login = await _owner_of(org, hid)
+    u = await owner_user(org)
+    staff = StaffUser(user_id=u["id"], org_id=u["org_id"], roles=frozenset({u["role"]}), raw=u)
+    code = await identity.issue_staff_code(org.org_id, login.portal_user_id, staff, "login", None)
+    device_id = secrets.token_hex(16)
+    body = {
+        "phone": person["phone_e164"],
+        "code": code.code,
+        "device": {"device_id": device_id, "platform": "web", "name": "Perangkat Uji"},
+    }
+    rate_limit.reset_all()
+    async with httpx.AsyncClient(transport=client._transport, base_url=str(client.base_url)) as c:
+        r = await c.post("/api/resident/v1/auth/otp/verify", json=body)
+    assert r.status_code == 200, r.text
+    access = r.json()["access_token"]
+    return Resident(
+        org_id=org.org_id,
+        portal_user_id=login.portal_user_id,
+        phone_e164=person["phone_e164"],
+        household_id=hid,
+        person_id=person["id"],
+        device_id=device_id,
+        device_doc_id=tokens.decode_access(access).did,
+        access_token=access,
+        refresh_token=r.cookies["rdg_refresh"],
+    )
+
+
+async def _service_resident(org: OrgWorld, hid: str) -> Resident:
+    """Org B bukan org instance (R3: rute login hanya untuk `db.ORG_ID`): sesi dibuat lewat `auth_service`."""
+    from estate.identity import auth_service
+
+    person, login = await _owner_of(org, hid)
+    device_id = secrets.token_hex(16)
+    device = auth_service.DeviceIn(device_id=device_id, platform="android", name="Perangkat Uji B")
+    out = await auth_service.login(org.org_id, login, device)
+    return Resident(
+        org_id=org.org_id,
+        portal_user_id=login.portal_user_id,
+        phone_e164=person["phone_e164"],
+        household_id=hid,
+        person_id=person["id"],
+        device_id=device_id,
+        device_doc_id=out.device_doc_id,
+        access_token=out.access_token,
+        refresh_token=out.refresh_token,
+    )
 
 
 async def make_bast_unit(
