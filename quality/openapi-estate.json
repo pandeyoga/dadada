@@ -1333,7 +1333,7 @@
         "description": "Undangan anggota. `permissions` kosong (`null`) = batas peran; `valid_until` wajib untuk\npenyewa/ART.",
         "properties": {
           "full_name": {
-            "maxLength": 120,
+            "maxLength": 80,
             "minLength": 1,
             "title": "Full Name",
             "type": "string"

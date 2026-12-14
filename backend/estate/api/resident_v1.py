@@ -171,10 +171,20 @@ def _mine(member: dict, household: dict, estate: dict) -> MyHouseholdOut:
     )
 
 
+def _shown_name(doc: dict) -> str | None:
+    """Undangan yang belum diterima (juga yang dicabut/kedaluwarsa sebelum diterima) menampilkan nama
+    ketikan pengundang (`invite.name`), bukan `persons.full_name`: nomor yang sudah dikenal sistem tidak
+    boleh membuka nama tersimpannya ke pengundang (T11-b). Nama orang hanya untuk anggota yang menerima."""
+    invite = doc.get("invite")
+    if doc["status"] == "invited" or (invite is not None and invite.get("status") != "accepted"):
+        return (invite or {}).get("name")
+    return doc.get("full_name")
+
+
 def _member_out(doc: dict) -> dict:
     return ResidentMemberOut(
         id=doc["id"],
-        name=doc.get("full_name"),
+        name=_shown_name(doc),
         role=doc["role"],
         status=doc["status"],
         phone_masked=doc.get("phone_masked"),

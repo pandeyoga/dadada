@@ -18,7 +18,7 @@ from platform_data.schema import ActorRef
 from pydantic import BaseModel, ConfigDict, Field
 
 from estate.adapters import identity
-from estate.identity import queries, roles
+from estate.identity import occupancy_service, queries, roles
 from estate.identity.household_models import (
     CONSENTS,
     HOUSEHOLDS,
@@ -40,6 +40,10 @@ CONSENT_TEXT_VERSION = "pdp-2026-12"
 MAX_EMERGENCY_CONTACTS = 10
 PURGE_AFTER = timedelta(days=365)
 OPEN = queries.OPEN_MEMBER
+INVITE_NAME_MAX = 80  # = `Invite.name`
+# Satu pesan untuk semua penolakan tingkat nomor/orang: tidak membocorkan bahwa nomor milik anak atau
+# orang yang sudah digabung (T11-b). Alasan sebenarnya hanya di `context` (internal, tidak ke klien).
+PHONE_REFUSED = "Nomor HP tidak valid atau tidak bisa diundang."
 SWEEPER = ActorRef(type="system", id="member_validity_sweep")
 
 _STRICT = ConfigDict(extra="forbid", strict=True)
@@ -53,7 +57,7 @@ class MemberInviteIn(BaseModel):
     penyewa/ART."""
 
     model_config = _STRICT
-    full_name: str = Field(min_length=1, max_length=120)
+    full_name: str = Field(min_length=1, max_length=INVITE_NAME_MAX)
     phone: str = Field(min_length=1, max_length=32)
     role: MemberRole
     resides: bool
@@ -183,22 +187,23 @@ def check_invite(
         )
     phone = identity.normalize_phone(data.phone)
     if phone is None:
-        raise errors.InvalidRequest("Nomor HP tidak valid.", context={"reason": "phone_invalid"})
+        raise errors.InvalidRequest(PHONE_REFUSED, context={"reason": "phone_invalid"})
     if not data.full_name.strip():
         raise errors.InvalidRequest("Nama wajib diisi.")
     return phone, perms
 
 
 async def _person_for_phone(ctx: repo.Ctx, phone: str, full_name: str, session: Any) -> dict:
-    """Satu orang per nomor E.164 (dibuat bila belum ada). Nomor milik anak atau orang tergabung ditolak."""
+    """Satu orang per nomor E.164 (dibuat dengan nama ketikan pengundang bila belum ada). Nomor milik anak
+    atau orang tergabung ditolak dengan pesan umum yang sama dengan nomor tidak sah (`PHONE_REFUSED`)."""
     persons = repo.scoped(PERSONS, replace(ctx, estate_id=None))
     found = await persons.find({"phone_e164": phone}, limit=1, session=session)
     if found:
-        if found[0].get("is_minor") or found[0].get("merged_into"):
-            raise errors.InvalidRequest(
-                "Nomor HP ini tidak bisa diundang.", context={"reason": "person_ineligible"}
-            )
-        return found[0]
+        person = found[0]
+        if person.get("is_minor") or person.get("merged_into"):
+            reason = "person_minor" if person.get("is_minor") else "person_merged"
+            raise errors.InvalidRequest(PHONE_REFUSED, context={"reason": reason})
+        return person
     return await persons.insert(Person(full_name=full_name.strip(), phone_e164=phone), session=session)
 
 
@@ -227,6 +232,7 @@ async def invite_member(
             valid_until=data.valid_until,
             invite=Invite(
                 status="pending",
+                name=data.full_name.strip(),
                 expires_at=bizdate.now_utc() + INVITE_TTL,
                 invited_by=ctx.actor,
                 invited_by_member_id=actor["id"],
@@ -237,6 +243,16 @@ async def invite_member(
     )
     await _publish_invited(ctx, hh, member, session)
     return member
+
+
+async def _owner_invite_name(ctx: repo.Ctx, household: dict, person_id: str, session: Any) -> str:
+    """`Invite.name` undangan pemilik: nama tagihan rumah tangga (`bill_to.name_snapshot`), atau nama orang
+    pemilik bila kosong; dipotong ke `INVITE_NAME_MAX`."""
+    name = ((household.get("bill_to") or {}).get("name_snapshot") or "").strip()
+    if not name:
+        person = await repo.scoped(PERSONS, replace(ctx, estate_id=None)).get(person_id, session=session)
+        name = ((person or {}).get("full_name") or "").strip()
+    return name[:INVITE_NAME_MAX].strip() or "Pemilik"
 
 
 async def invite_owner(
@@ -254,6 +270,7 @@ async def invite_owner(
     if found:
         return found[0]
     bounds = roles.role_bounds("owner", resides=True, bill_to_type=household["bill_to"]["type"])
+    name = await _owner_invite_name(ctx, household, person_id, session)
     member = await members.insert(
         HouseholdMember(
             household_id=household["id"],
@@ -262,7 +279,9 @@ async def invite_owner(
             role="owner",
             resides=True,
             permissions=sorted(bounds),
-            invite=Invite(status="pending", expires_at=bizdate.now_utc() + INVITE_TTL, invited_by=invited_by),
+            invite=Invite(
+                status="pending", name=name, expires_at=bizdate.now_utc() + INVITE_TTL, invited_by=invited_by
+            ),
             status="invited",
         ),
         session=session,
@@ -348,9 +367,7 @@ async def accept_invitation(
     )
     await repo.scoped(CONSENTS, replace(ctx, estate_id=None)).insert(consent, session=session)
     if member["role"] in roles.OWNER_ROLES and hh["status"] == "pending_activation":
-        from estate.identity import household_service  # siklus impor: household_service mengimpor modul ini
-
-        await household_service.activate_for_owner(ectx, hh, accepted, today, session=session)
+        await occupancy_service.activate_for_owner(ectx, hh, accepted, today, session=session)
     return accepted
 
 

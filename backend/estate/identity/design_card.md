@@ -394,7 +394,9 @@ Patchable: `permissions`, `valid_until`, `valid_from`, `invite`, `revoked_reason
 Anggota penyewa/ART yang dicabut atau kedaluwarsa dihapus 1 tahun kemudian lewat `purge_after` (TTL). Anggota pemilik permanen.
 
 ### PII
-Hanya `person_id`. `lease_ref` bisa memuat nomor perjanjian sewa.
+`person_id`, dan `invite.name`: nama yang diketik pengundang (pemilik: nama tagihan). `lease_ref` bisa memuat
+nomor perjanjian sewa. Selama undangan belum diterima, warga hanya melihat `invite.name`, bukan
+`persons.full_name`, agar undangan tidak menjadi pencarian nomor -> nama (T11-b).
 
 ### Uji wajib
 `tests_estate/test_identity_household_schema.py`: `test_validator_rejects_stray_field`, `test_one_open_membership_per_person`.
@@ -402,15 +404,16 @@ Hanya `person_id`. `lease_ref` bisa memuat nomor perjanjian sewa.
 ## Koleksi `occupancy_periods`
 
 ### Pemilik
-`estate.identity.household_service`. Berscope kawasan.
+`estate.identity.household_service` (field `owner` spec). Penulisnya `estate.identity.occupancy_service`
+(T11-c). Berscope kawasan.
 
 ### Penulis status
 Field `status`, lewat `platform_data.transitions`.
 
 | Dari | Ke | Pemicu |
 |---|---|---|
-| (awal) | `open` | Hunian dimulai |
-| `open` | `closed` | Hunian berakhir; mengisi `ends_on` |
+| (awal) | `open` | Pemilik yang tinggal di unit menerima undangan (hari ini, zona kawasan) |
+| `open` | `closed` | Rumah tangga berakhir (R13): `ends_on = ended_on`. Jaring pengaman: hunian rumah tangga lain yang masih terbuka ditutup saat pemilik baru menerima |
 
 ### Invarian
 Satu masa hunian terbuka per unit.

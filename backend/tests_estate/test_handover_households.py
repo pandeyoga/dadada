@@ -10,10 +10,11 @@ import handover_engine as he
 import pytest
 import pytest_asyncio
 from estate import jobs
-from estate.identity import household_service, roles, service, setup_service
+from estate.identity import auth_service, household_service, member_service, roles, service, setup_service
 from estate.identity.household_models import (
     HOUSEHOLDS,
     MEMBERS,
+    OCCUPANCY,
     OWNERSHIPS,
     PENDING_LINKS,
     PERSONS,
@@ -409,6 +410,62 @@ async def test_reissue_other_buyer_ends_old_household(hh_world):
     assert (m2["role"], m2["status"], m2["person_id"]) == ("owner", "invited", person2["id"])
     (m1,) = await _find(MEMBERS, hh.ectx, {"household_id": old["id"]})
     assert m1["status"] == "revoked" and m1["revoked_reason"] == "household_ended"
+
+
+async def _accept_owner(hh: HH, household: dict) -> None:
+    """Pemilik menerima undangannya lewat `accept_invitation` (login dibuat handler P2 `member.invited`)."""
+    (owner,) = await _find(MEMBERS, hh.ectx, {"household_id": household["id"], "role": "owner"})
+    person = await repo.scoped(PERSONS, hh.ctx).get(owner["person_id"])
+    assert person["portal_user_id"], "login pemilik dibuat handler `member.invited`"
+    ctx = auth_service.resident_ctx(hh.org, person["portal_user_id"])
+    await tx.run_in_transaction(
+        lambda s: member_service.accept_invitation(
+            ctx,
+            portal_user_id=person["portal_user_id"],
+            phone_e164=person["phone_e164"],
+            device_id="perangkat-uji",
+            member_id=owner["id"],
+            consent_text_version=member_service.CONSENT_TEXT_VERSION,
+            session=s,
+        )
+    )
+
+
+async def _open_occupancy(hh: HH, unit_id: str) -> list[dict]:
+    return await _find(OCCUPANCY, hh.ectx, {"unit_id": unit_id, "status": "open"})
+
+
+async def test_reissue_other_buyer_closes_old_occupancy(hh_world):
+    """T11-c: hunian pemilik lama ditutup saat rumah tangganya berakhir (`ends_on = ended_on`), bukan saat
+    pemilik baru menerima; setelah pemilik baru menerima, tepat satu hunian terbuka di unit: milik H2."""
+    hh = hh_world
+    unit_id, h1, old = await _bast_household(hh)
+    await _accept_owner(hh, old)
+    (occ,) = await _open_occupancy(hh, unit_id)
+    assert (occ["household_id"], occ["occupant_type"]) == (old["id"], "owner")
+    await he.cancel(hh.org, h1["id"], "uji", CANCEL_REASON)
+    await _drain(hh.org)
+    assert [o["id"] for o in await _open_occupancy(hh, unit_id)] == [occ["id"]]  # ditangguhkan: tetap
+
+    await _rebuy(hh.org, unit_id, hh.project_id)
+    h2 = await _issue(hh.org, unit_id)
+    await _drain(hh.org)
+    await _assert_done(hh.org, h2["id"])
+    ended = await repo.scoped(HOUSEHOLDS, hh.ectx).get(old["id"])
+    assert ended["status"] == "ended" and ended["ended_on"]
+    (closed,) = await _find(OCCUPANCY, hh.ectx, {"household_id": old["id"]})
+    assert (closed["status"], closed["ends_on"]) == ("closed", ended["ended_on"])
+    assert await _open_occupancy(hh, unit_id) == []  # sebelum pemilik baru menerima
+
+    (new,) = await _open_households(hh, unit_id)
+    await _accept_owner(hh, new)
+    (cur,) = await _open_occupancy(hh, unit_id)
+    want = (new["id"], "owner", he.today_str())
+    assert (cur["household_id"], cur["occupant_type"], cur["starts_on"]) == want
+    again = await repo.scoped(OCCUPANCY, hh.ectx).get(closed["id"])
+    assert (again["ends_on"], again["version"]) == (ended["ended_on"], closed["version"])  # tidak ditimpa
+    new = await repo.scoped(HOUSEHOLDS, hh.ectx).get(new["id"])
+    assert (new["status"], new["occupancy"]) == ("active", "owner_occupied")
 
 
 async def test_handler_twice_single_effect(hh_world):

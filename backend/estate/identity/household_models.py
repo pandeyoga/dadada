@@ -241,6 +241,9 @@ _Permissions = Annotated[list[Permission], AfterValidator(_no_duplicates)]
 class Invite(BaseModel):
     model_config = _STRICT
     status: Literal["pending", "accepted", "expired", "revoked"]
+    # Nama yang diketik pengundang (pemilik: nama tagihan). Ditampilkan ke warga selama undangan belum
+    # diterima, bukan `persons.full_name`, agar undangan tidak menjadi pencarian nomor -> nama (T11-b).
+    name: str = Field(min_length=1, max_length=80)
     expires_at: datetime
     invited_by: ActorRef
     invited_by_member_id: str | None = Field(None, min_length=1)

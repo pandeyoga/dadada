@@ -24,6 +24,7 @@ from estate.identity.household_models import (
     PERSONS,
     HouseholdMember,
     Invite,
+    Person,
 )
 from estate.identity.models import Estate
 from estate_world import make_bast_unit
@@ -301,6 +302,48 @@ async def test_invitation_shows_unit_only_before_accept(rc, staff):
 # --- aturan undangan -----------------------------------------------------------------------------
 
 
+async def test_invite_shows_typed_name_not_stored_person(rc, staff):
+    """T11-b: nomor yang sudah dikenal (pemilik BAST rumah tangga lain, nama tersimpan "A") diundang dengan
+    nama "B": selama belum diterima, respons POST, daftar anggota, dan respons cabut hanya memuat "B"."""
+    other = await _bast_home(rc, staff)
+    (stored,) = await _person_by_phone(other.owner_phone)
+    name_a = stored["full_name"]
+    home = await _home(rc, staff)
+    r = await _invite(rc, home, phone=other.owner_phone, full_name="Nama Ketikan B")
+    assert r.status_code == 201, r.text
+    mid = r.json()["id"]
+    assert (r.json()["status"], r.json()["name"]) == ("invited", "Nama Ketikan B")
+    assert name_a not in r.text
+    m = await _member(home, mid)
+    assert (m["person_id"], m["invite"]["name"]) == (stored["id"], "Nama Ketikan B")
+    assert (await _person_by_phone(other.owner_phone))[0]["full_name"] == name_a  # orang tidak diubah
+    lst = await rc.get(f"{BASE}/households/{home.hid}/members", headers=auth(home.token))
+    assert lst.status_code == 200, lst.text
+    assert [x["name"] for x in lst.json()["items"] if x["id"] == mid] == ["Nama Ketikan B"]
+    assert name_a not in lst.text
+    gone = await _delete(rc, home, mid, m["version"])  # dicabut sebelum diterima: tetap nama ketikan
+    assert gone.status_code == 200, gone.text
+    assert gone.json()["name"] == "Nama Ketikan B" and name_a not in gone.text
+
+
+async def test_invite_minor_phone_refused_like_invalid_phone(rc, staff):
+    """T11-b: nomor milik anak ditolak dengan galat yang sama persis dengan nomor tidak sah."""
+    home = await _home(rc, staff)
+    phone = _phone()
+    persons = repo.scoped(PERSONS, repo.Ctx(org_id=ORG, actor=SYSTEM))
+    guardian = (await _person_by_phone(home.owner_phone))[0]["id"]
+    child = Person(
+        full_name="Anak Uji Rahasia", phone_e164=phone, is_minor=True, guardian_person_ids=[guardian]
+    )
+    await tx.run_in_transaction(lambda s: persons.insert(child, session=s))
+    minor = await _invite(rc, home, phone=phone)
+    invalid = await _invite(rc, home, phone="12")
+    _problem(minor, 422, "invalid_request")
+    _problem(invalid, 422, "invalid_request")
+    assert minor.json() == invalid.json()
+    assert "anak" not in minor.text.lower() and "Rahasia" not in minor.text
+
+
 async def test_invite_requires_step_up(rc, staff):
     home = await _home(rc, staff, step_up=False)
     _problem(await _invite(rc, home), 403, "step_up_required")
@@ -545,7 +588,9 @@ async def test_sweep_expires_invites_and_tenants_at_estate_midnight(world):
                     resides=True,
                     valid_until=valid_until,
                     status="invited",
-                    invite=Invite(status="pending", expires_at=expires_at, invited_by=SYSTEM),
+                    invite=Invite(
+                        status="pending", name="Anggota Sapu", expires_at=expires_at, invited_by=SYSTEM
+                    ),
                 ),
                 session=s,
             )

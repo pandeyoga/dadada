@@ -17,19 +17,17 @@ from platform_data import bizdate, errors, failpoints, flags, outbox, repo, tran
 from platform_data.schema import ActorRef
 
 from estate.adapters import customers, handover, units
-from estate.identity import member_service, queries, roles
+from estate.identity import member_service, occupancy_service, queries, roles
 from estate.identity.household_models import (
     HOUSEHOLDS,
     INVITE_BATCHES,
     MEMBERS,
-    OCCUPANCY,
     OWNERSHIPS,
     PENDING_LINKS,
     PERSONS,
     BillTo,
     Household,
     InviteBatch,
-    OccupancyPeriod,
     Onboarding,
     OwnershipParty,
     PendingLink,
@@ -265,6 +263,7 @@ async def _end_household(ectx: repo.Ctx, household: dict, event_id: str, est: di
         set_fields={"ended_on": ended_on, "status_reason": "handover_reissued", "status_event_id": event_id},
         session=session,
     )
+    await occupancy_service.close_household_occupancy(ectx, household, ended_on, session=session)
     await member_service.revoke_open_members(ectx, household, reason="household_ended", session=session)
 
 
@@ -682,56 +681,3 @@ async def reinstate_household(ctx: repo.Ctx, hid: str, reason: str, version: int
         set_fields={"status_reason": reason},
         session=session,
     )
-
-
-# --- aktivasi oleh pemilik (dipanggil `member_service.accept_invitation`) ------------------------
-
-
-async def activate_for_owner(
-    ectx: repo.Ctx, household: dict, member: dict, today: str, *, session: Any
-) -> dict:
-    """Pemilik menerima undangan: rumah tangga `pending_activation -> active`. Bila ia tinggal di unit,
-    `occupancy = owner_occupied` dan masa hunian pemilik dibuka mulai hari ini (zona kawasan)."""
-    fields: dict[str, Any] = {"status_reason": "owner_accepted"}
-    if member["resides"]:
-        await _open_owner_occupancy(ectx, household, today, session)
-        fields["occupancy"] = "owner_occupied"
-    return await transitions.transition(
-        repo.scoped(HOUSEHOLDS, ectx),
-        household["id"],
-        field="status",
-        from_states=["pending_activation"],
-        to_state="active",
-        expected_version=household["version"],
-        reason="owner_accepted",
-        set_fields=fields,
-        session=session,
-    )
-
-
-async def _open_owner_occupancy(ectx: repo.Ctx, household: dict, today: str, session: Any) -> None:
-    """Satu hunian terbuka per unit: hunian terbuka rumah tangga lain di unit ini (rumah tangga lama yang
-    sudah berakhir, R13) ditutup dulu; hunian rumah tangga ini yang sudah terbuka dibiarkan."""
-    periods = repo.scoped(OCCUPANCY, ectx)
-    for cur in await periods.find({"unit_id": household["unit_id"], "status": "open"}, session=session):
-        if cur["household_id"] == household["id"]:
-            return
-        await transitions.transition(
-            periods,
-            cur["id"],
-            field="status",
-            from_states=["open"],
-            to_state="closed",
-            expected_version=cur["version"],
-            reason="household_replaced",
-            set_fields={"ends_on": today},
-            session=session,
-        )
-    model = OccupancyPeriod(
-        household_id=household["id"],
-        unit_id=household["unit_id"],
-        occupant_type="owner",
-        starts_on=today,
-        status="open",
-    )
-    await periods.insert(model, session=session)

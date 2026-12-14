@@ -1798,6 +1798,11 @@
               ],
               "minLength": 1
             },
+            "name": {
+              "bsonType": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
             "status": {
               "bsonType": "string",
               "enum": [
@@ -1811,6 +1816,7 @@
           "required": [
             "expires_at",
             "invited_by",
+            "name",
             "status"
           ]
         },
