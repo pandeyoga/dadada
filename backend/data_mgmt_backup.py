@@ -254,6 +254,20 @@ def _get(d: dict, path: str):
     return cur
 
 
+def _scalar_eq(v, arg) -> bool:
+    """Kesamaan skalar ala Mongo: `None` cocok dengan nilai null atau hilang; bool tidak sama dengan angka;
+    angka dibandingkan secara numerik (1 == 1.0)."""
+    if arg is None:
+        return v is _MISSING or v is None
+    if v is _MISSING or v is None:
+        return False
+    if isinstance(arg, bool) or isinstance(v, bool):
+        return isinstance(arg, bool) and isinstance(v, bool) and v == arg
+    if isinstance(arg, str):
+        return isinstance(v, str) and v == arg
+    return isinstance(v, (int, float)) and v == arg
+
+
 def _partial_match(d: dict, expr) -> bool | None:
     """partialFilterExpression -> masuk indeks atau tidak; None bila tak dimodelkan: nilai yang diperiksa
     berupa array/dokumen (Mongo mencocokkan elemen array -> kunci multikey), atau bentuk operator/argumen
@@ -266,14 +280,18 @@ def _partial_match(d: dict, expr) -> bool | None:
             if not all(parts):
                 return False
             continue
-        if field.startswith("$") or not isinstance(cond, dict):
+        if field.startswith("$"):
             return None
+        if not isinstance(cond, dict):
+            cond = {"$eq": cond}  # kesamaan implisit `{"state": "issued"}`
         v = _get(d, field)
         if v is _OPAQUE or isinstance(v, (list, dict)):
             return None
         for op, arg in cond.items():
             if op == "$exists" and isinstance(arg, bool):
                 ok = (v is not _MISSING) == arg
+            elif op == "$eq" and (arg is None or isinstance(arg, (str, int, bool))):
+                ok = _scalar_eq(v, arg)
             elif op == "$type" and isinstance(arg, str) and arg in _TYPES:
                 ok = isinstance(v, _TYPES[arg])
             else:

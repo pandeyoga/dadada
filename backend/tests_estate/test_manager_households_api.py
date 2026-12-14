@@ -642,3 +642,30 @@ async def test_cross_org_household_routes_are_404(client, world_bf, world):
 def test_service_module_exports():
     assert callable(household_service.create_invite_batch) and callable(household_service.send_invite_batch)
     assert callable(household_service.suspend_household) and callable(household_service.reinstate_household)
+
+
+async def test_reused_idempotency_key_on_other_batch_is_422(client, world_bf, world):
+    bf = world_bf
+    one = (await _create_batch(client, world, bf, bf.backfill[:1])).json()
+    two = (await _create_batch(client, world, bf, bf.backfill[1:2])).json()
+    h = _h(world.a.owner_token)
+    r1 = await client.post(
+        f"{BASE}/estates/{bf.estate_id}/invite-batches/{one['id']}/send", json={}, headers=h
+    )
+    assert r1.status_code == 200
+    r2 = await client.post(
+        f"{BASE}/estates/{bf.estate_id}/invite-batches/{two['id']}/send", json={}, headers=h
+    )
+    assert r2.status_code == 422 and r2.json()["code"] == "idempotency_key_reused"
+    assert await _owner_members(bf, bf.backfill[1:2]) == []
+    # suspend: kunci sama untuk rumah tangga lain
+    cur = (
+        await client.get(f"{BASE}/households/{bf.backfill[2]}", headers=_h(world.a.owner_token, idem=False))
+    ).json()
+    hk = _h(world.a.owner_token)
+    body = {"reason": LONG_REASON, "version": cur["version"]}
+    assert (
+        await client.post(f"{BASE}/households/{bf.backfill[2]}/suspend", json=body, headers=hk)
+    ).status_code == 200
+    other = await client.post(f"{BASE}/households/{bf.backfill[0]}/suspend", json=body, headers=hk)
+    assert other.status_code == 422 and other.json()["code"] == "idempotency_key_reused"

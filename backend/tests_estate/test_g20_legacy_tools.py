@@ -37,16 +37,9 @@ async def test_dump_and_full_list_exclude_estate(world):
 
 async def test_restore_ignores_estate_collections(world):  # Review Focus 4
     before = await collections.raw(ESTATES).find_one({"id": world.a.estate_id}, {"_id": 0})
-    meta = (await data_mgmt_backup.dump_org(world.a.org_id, "uji"))["meta"]
-    # Dunia uji punya rumah tangga dari BAST (rujukan estate): arsip penuh mode replace ditolak utuh oleh
-    # pemeriksaan rujukan (diuji di bawah). Arsip yang hanya memuat koleksi estate menguji "diabaikan".
-    payload = {
-        "meta": meta,
-        "data": {
-            "estates": [{**before, "name": "DITIMPA"}],
-            "pd_outbox_events": [{"id": "x", "org_id": world.a.org_id}],
-        },
-    }
+    payload = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
+    payload["data"]["estates"] = [{**before, "name": "DITIMPA"}]
+    payload["data"]["pd_outbox_events"] = [{"id": "x", "org_id": world.a.org_id}]
     for mode in ("merge", "replace"):
         rep = await data_mgmt_backup.restore(payload, world.a.org_id, "uji", mode, await owner_user(world.a))
         assert rep["collections"]["estates"] == {"ignored": True}
@@ -57,20 +50,19 @@ async def test_restore_ignores_estate_collections(world):  # Review Focus 4
 async def test_purge_rejected_whole_when_project_referenced(client, world):  # Review Focus 4
     org = world.a.org_id
     counts = {c: await db[c].count_documents({"org_id": org}) for c in ("projects", "units", "customers")}
-    r = await client.post(
-        "/api/data-mgmt/purge",
-        headers=auth(world.a.owner_token),
-        json={"groups": ["transaksi", "proyek"], "confirm": "HAPUS", "snapshot": False},
-    )
-    assert r.status_code == 409 and "modul kawasan" in r.json()["detail"]  # pelanggan dulu
-    assert counts == {c: await db[c].count_documents({"org_id": org}) for c in counts}
-    only = await client.post(
-        "/api/data-mgmt/purge",
-        headers=auth(world.a.owner_token),
-        json={"groups": ["proyek"], "confirm": "HAPUS", "snapshot": False},
-    )
-    assert only.status_code == 409 and world.a.project_id in only.json()["detail"]
-    assert counts == {c: await db[c].count_documents({"org_id": org}) for c in counts}
+    vendor = f"vendor-{secrets.token_hex(6)}"  # tidak dirujuk, grup `mitra` lebih dulu dari `proyek`
+    await db.vendors.insert_one({"id": vendor, "org_id": org, "name": "Vendor Uji Purge Utuh"})
+    try:
+        r = await client.post(
+            "/api/data-mgmt/purge",
+            headers=auth(world.a.owner_token),
+            json={"groups": ["mitra", "proyek"], "confirm": "HAPUS", "snapshot": False},
+        )
+        assert r.status_code == 409 and world.a.project_id in r.json()["detail"]
+        assert await db.vendors.count_documents({"id": vendor}) == 1  # ditolak utuh
+        assert counts == {c: await db[c].count_documents({"org_id": org}) for c in counts}
+    finally:
+        await db.vendors.delete_many({"id": vendor})
     prev = (await client.get("/api/data-mgmt/purge/preview", headers=auth(world.a.owner_token))).json()
     assert prev["blocked"] is True and world.a.project_id in prev["estate_refs"]["project"]
 
@@ -182,12 +174,13 @@ async def test_restore_replace_non_string_id_without_refs_inserts_like_legacy(ap
 
 @pytest.mark.parametrize(
     "shadow",
-    [lambda nik: nik, lambda nik: [nik], lambda nik: [5, nik]],
+    [(lambda nik: nik, False), (lambda nik: [nik], True), (lambda nik: [5, nik], True)],
     ids=["same_string", "array", "mixed_array"],  # array: Mongo $type cocok ke elemen -> kunci multikey
 )
 async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(world, refs, shadow):  # P7
     """Duplikat `nik` (id lain) di depan pelanggan yang dirujuk: insert_many(ordered=False) menyimpan yang
     pertama dan menolak yang dirujuk (uq_customers_nik), jadi id-nya tidak boleh dihitung selamat."""
+    shadow, fail_closed = shadow
     cid = refs.ids.customer
     payload = await data_mgmt_backup.dump_org(world.a.org_id, "uji")
     custs = payload["data"]["customers"]
@@ -199,7 +192,11 @@ async def test_restore_replace_refuses_when_unique_duplicate_shadows_referenced(
             await data_mgmt_backup.restore(
                 payload, world.a.org_id, "uji", "replace", await owner_user(world.a)
             )
-        assert set(exc.value.refs) == {"customer"} and cid in exc.value.refs["customer"]
+        if fail_closed:  # indeks tak termodelkan: tak ada pelanggan yang dianggap selamat
+            every = sorted(await public_api.referenced_ids("customer", world.a.org_id))
+            assert exc.value.refs == {"customer": every} and cid in every
+        else:  # kesamaan string dimodelkan: hanya yang kalah indeks unik
+            assert exc.value.refs == {"customer": [cid]}
         assert await db.customers.count_documents({"id": cid}) == 1
     finally:
         await db.customers.delete_many({"id": dup_id})
@@ -232,6 +229,24 @@ def test_partial_match_unmodelled_forms():
     assert pm({"nik": ["N1"]}, {"nik": {"$exists": True}}) is None
     assert pm({"nik": "N1"}, {"nik": {"$type": ["string", "null"]}}) is None  # tidak melempar
     assert pm({"nik": "N1"}, {"nik": {"$type": 2}}) is None
+
+
+def test_partial_match_scalar_equality():
+    pm = data_mgmt_backup._partial_match
+    assert pm({"state": "issued"}, {"state": "issued"}) is True
+    assert pm({"state": "draft"}, {"state": "issued"}) is False
+    assert pm({}, {"state": "issued"}) is False and pm({"state": None}, {"state": "issued"}) is False
+    assert pm({"state": "issued"}, {"state": {"$eq": "issued"}}) is True
+    assert pm({"state": "x"}, {"state": {"$eq": "issued"}}) is False
+    assert pm({"n": 1.0}, {"n": 1}) is True and pm({"n": True}, {"n": 1}) is False
+    assert pm({"b": True}, {"b": True}) is True and pm({"b": 1}, {"b": True}) is False
+    assert pm({}, {"x": None}) is True and pm({"x": None}, {"x": {"$eq": None}}) is True
+    assert pm({"x": "a"}, {"x": None}) is False
+    for v in (["issued"], {"a": 1}):  # array/dokumen: Mongo mencocokkan elemen -> tak dimodelkan
+        assert pm({"state": v}, {"state": "issued"}) is None, v
+    assert pm({"state": "issued"}, {"state": {"$eq": ["issued"]}}) is None
+    assert pm({"state": "issued"}, {"state": {"$eq": 1.5}}) is None
+    assert pm({"state": "issued"}, {"state": {"$gt": "a"}}) is None
 
 
 async def test_full_import_replace_refuses_to_drop_referenced(client, world):  # pola test_data_tenant.py:211

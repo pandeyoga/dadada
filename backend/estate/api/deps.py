@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -190,6 +191,11 @@ class IdemRequest:
     body_hash: str
 
 
+def _request_hash(path: str, body: bytes) -> str:
+    """Path ikut di hash: kunci yang sama untuk `{hid}`/`{batch_id}` lain bukan ulangan (422)."""
+    return hashlib.sha256(f"{path}\n{idempotency.body_hash(body)}".encode()).hexdigest()
+
+
 def require_idempotency(route: str) -> Callable:
     async def _dep(request: Request, user: StaffUser = Depends(current_staff)) -> IdemRequest:
         body = await request.body()
@@ -198,7 +204,7 @@ def require_idempotency(route: str) -> Callable:
             actor_key=f"staff:{user.user_id}",
             route=route,
             key=request.headers.get("Idempotency-Key"),
-            body_hash=idempotency.body_hash(body),
+            body_hash=_request_hash(request.url.path, body),
         )
 
     _dep._pd_idempotency = True  # type: ignore[attr-defined]
