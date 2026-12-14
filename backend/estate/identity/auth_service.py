@@ -105,7 +105,8 @@ async def _revoke_for_reuse(org_id: str, did: str, session: Any) -> None:
 async def login(org_id: str, login: LoginRef, device: DeviceIn) -> SessionOut:
     """Perangkat aktif `(portal_user_id, device_id)` diputar dengan `refresh_family` baru (step-up lama
     dihapus); bila tidak ada, insert. Token refresh membawa id dokumen perangkat, jadi dokumen baru
-    disisipkan dengan hash acak tak terpakai lalu di-patch dalam transaksi yang sama."""
+    disisipkan dengan hash acak tak terpakai lalu di-patch dalam transaksi yang sama. Kalah balapan sisip
+    (`Duplicate`) diulang sekali, bukan 409."""
     tokens.ensure_configured()
     devices = _devices(org_id, login.portal_user_id)
 
@@ -144,7 +145,13 @@ async def login(org_id: str, login: LoginRef, device: DeviceIn) -> SessionOut:
         await devices.patch(cur["id"], fields, expected_version=cur["version"], session=s)
         return cur["id"], token
 
-    did, token = await tx.run_in_transaction(fn)
+    try:
+        did, token = await tx.run_in_transaction(fn)
+    except errors.Duplicate:
+        # Login pertama bersamaan di perangkat yang sama: pemenang sudah commit perangkatnya sesudah snapshot
+        # transaksi ini dibaca, jadi sisipnya menabrak `uq_devices_user_device`. Ulang sekali: bacaan baru
+        # menemukan perangkat pemenang dan memutarnya (sama seperti login ulang biasa).
+        did, token = await tx.run_in_transaction(fn)
     return _session(org_id, login, did, token)
 
 

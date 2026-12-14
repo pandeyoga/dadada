@@ -42,3 +42,19 @@ async def test_enable_first_write_and_audit_fields_coexist(schema):
 async def test_enable_requires_transaction(schema):
     with pytest.raises(errors.TxRequired):
         await flags.enable("org-x", STAFF, session=None)
+
+
+async def test_enable_again_keeps_enabled_at_until_disabled(schema):
+    """`enable` ulang saat menyala tidak memindahkan `enabled_at` (klasifikasi R12 tetap). Setelah `disable`,
+    `enable` berikutnya mencatat waktu baru: BAST yang terlewat selama mati menjadi *backfill* (batch)."""
+    first = await tx.run_in_transaction(lambda s: flags.enable("org-en2", STAFF, session=s))
+    again = await tx.run_in_transaction(lambda s: flags.enable("org-en2", SYSTEM, session=s))
+    assert again["estate"]["enabled_at"] == first["estate"]["enabled_at"]
+    assert again["estate"]["enabled_by"] == first["estate"]["enabled_by"]
+    assert (await flags.get("org-en2"))["enabled_at"] == first["estate"]["enabled_at"]
+
+    await flags.disable("org-en2", SYSTEM)
+    later = await tx.run_in_transaction(lambda s: flags.enable("org-en2", SYSTEM, session=s))
+    assert later["estate"]["enabled"] is True
+    assert later["estate"]["enabled_at"] > first["estate"]["enabled_at"]
+    assert later["estate"]["enabled_by"] == SYSTEM.model_dump()

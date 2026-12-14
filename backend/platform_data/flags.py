@@ -48,6 +48,9 @@ async def _upsert(org_id: str, fields: dict[str, Any], session: Any) -> dict:
 
 
 async def enable(org_id: str, actor: ActorRef, *, session: Any) -> dict:
+    """Nyalakan estate org. Sudah menyala -> dokumen apa adanya: `enabled_at`/`enabled_by` pertama tetap,
+    karena R12 (`onboarding_source`) memisahkan BAST live dari *backfill* dengan `enabled_at`. Setelah
+    `disable`, `enable` mencatat waktu baru (BAST yang terlewat selama mati menjadi *backfill*)."""
     if session is None or not session.in_transaction:
         raise errors.TxRequired("enable wajib di dalam transaksi")
     r = await readiness.check(force=True)
@@ -55,6 +58,10 @@ async def enable(org_id: str, actor: ActorRef, *, session: Any) -> dict:
         raise errors.ReplicaSetRequired()
     if not r.ready:
         raise errors.EstateNotReady()
+    cur = await _coll().find_one({"org_id": org_id}, _NO_ID, session=session)
+    state = (cur or {}).get("estate") or {}
+    if state.get("enabled") and state.get("enabled_at"):
+        return cur
     return await _upsert(
         org_id, {"enabled": True, "enabled_by": actor.model_dump(), "enabled_at": now_utc()}, session
     )
