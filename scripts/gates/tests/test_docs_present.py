@@ -1,4 +1,4 @@
-"""Dokumen aturan (Task 19): AGENTS.md, CLAUDE.md, docs/engineering, ADR 0001–0014, dan runbook."""
+"""Dokumen aturan (Task 19): AGENTS.md, CLAUDE.md, docs/engineering, ADR 0001–0015, dan runbook."""
 
 import re
 from pathlib import Path
@@ -9,12 +9,13 @@ ADR_TITLES = {
     1: "Tenancy", 2: "Replica set", 3: "Ledger kawasan", 4: "Tanggal bisnis", 5: "Uang", 6: "Satu penulis",
     7: "Skema dulu", 8: "Batas estate", 9: "Idempotensi", 10: "Auth aplikasi penghuni", 11: "Demo vs live",
     12: "Alat data legacy", 13: "Estate opsional", 14: "CSRF estate",
+    15: "Perubahan legacy F2",
 }
 
 
 def test_adrs_complete():
     files = sorted((REPO / "docs/adr").glob("0*.md"))
-    assert len(files) == 14
+    assert len(files) == 15
     for n, f in enumerate(files, 1):
         t = f.read_text()
         assert t.startswith(f"# {n:04d}. {ADR_TITLES[n]}")

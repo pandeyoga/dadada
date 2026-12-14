@@ -6,9 +6,11 @@ import logging
 import os
 import re
 import secrets
+from typing import NamedTuple
 
 from fastapi import HTTPException
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 import rate_limit
 import runtime_config as rc
@@ -22,6 +24,25 @@ OTP_DIGITS = 6
 STAFF_CODE_DIGITS = 8
 STAFF_CODE_TTL_MIN = 10
 GENERIC_FAIL = "Kode salah atau sudah tidak berlaku."
+PURPOSES = ("login", "step_up")
+STEP_UP_REASON_MIN = 10
+STEP_UP_REASON_MSG = "Alasan wajib minimal 10 huruf untuk kode verifikasi."
+
+
+class ChallengeResult(NamedTuple):
+    method: str  # "otp" | "staff" | "master"
+    record_id: str | None
+    reason: str | None
+
+
+def _check_purpose(purpose: str) -> None:
+    if purpose not in PURPOSES:
+        raise ValueError(f"purpose tidak dikenal: {purpose!r}")
+
+
+def _purpose_filter(purpose: str):
+    """Dokumen lama tanpa `purpose` = login."""
+    return {"$in": [None, "login"]} if purpose == "login" else purpose
 
 
 def new_code(digits: int) -> str:
@@ -88,7 +109,38 @@ async def find_portal_user(ident: str, org: str = ORG_ID):
     return pu
 
 
-async def issue_otp(pu: dict):
+async def find_login(org_id: str, phone: str):
+    """Login aktif per org lewat nomor HP. Tanpa provisi dari customers/leads (beda dari `find_portal_user`)."""
+    val = normalize_phone_e164(phone)
+    if not val:
+        return None
+    return await db.portal_users.find_one({"org_id": org_id, "phone": val, "is_active": True}, {"_id": 0})
+
+
+async def ensure_portal_user_for_invite(org_id: str, phone: str, name: str) -> dict:
+    """Login untuk penerima undangan estate. Memakai portal_user yang sudah ada (mis. pembeli) bila nomornya
+    sama; bila tidak, membuat baris tanpa customer/lead (`source="estate_invite"`)."""
+    val = normalize_phone_e164(phone)
+    if not val:
+        raise ValueError("Nomor HP tidak valid.")
+    q = {"org_id": org_id, "phone": val}
+    pu = await db.portal_users.find_one(q, {"_id": 0})
+    if pu:
+        return pu
+    doc = {"id": new_id(), "org_id": org_id, "is_active": True, "customer_id": None, "lead_id": None,
+           "source": "estate_invite", "name": name, "phone": val, "email": None,
+           "created_at": now_iso(), "last_login_at": None}
+    try:
+        await db.portal_users.insert_one(dict(doc))
+    except DuplicateKeyError:
+        return await db.portal_users.find_one(q, {"_id": 0})
+    return doc
+
+
+async def issue_challenge(pu: dict, purpose: str):
+    """OTP 6 digit untuk `purpose`. Satu dokumen per portal_user: permintaan baru (purpose apa pun)
+    menggantikan yang lama. None bila terkunci."""
+    _check_purpose(purpose)
     now = now_iso()
     locked = await db.portal_otps.find_one(
         {"portal_user_id": pu["id"], "attempts": {"$gte": max_attempts()}, "expires_at": {"$gt": now}},
@@ -99,10 +151,15 @@ async def issue_otp(pu: dict):
     await db.portal_otps.update_one(
         {"portal_user_id": pu["id"]},
         {"$set": {"portal_user_id": pu["id"], "org_id": pu["org_id"], "code_hash": code_hash(pu["id"], code),
-                  "attempts": 0, "expires_at": due_in(minutes=otp_ttl_minutes()), "created_at": now},
+                  "purpose": purpose, "attempts": 0, "expires_at": due_in(minutes=otp_ttl_minutes()),
+                  "created_at": now},
          "$unset": {"code": ""}},
         upsert=True)
     return code
+
+
+async def issue_otp(pu: dict):
+    return await issue_challenge(pu, "login")
 
 
 class ContactTakenError(Exception):
@@ -142,10 +199,14 @@ async def ensure_portal_user_for_customer(customer: dict) -> dict:
     return pu
 
 
-async def issue_staff_code(pu: dict, actor: dict) -> dict:
+async def issue_staff_code(pu: dict, actor: dict, purpose: str = "login", reason: str | None = None) -> dict:
     """Kode masuk 8 digit sekali-pakai dari staf. Kode lama yang belum dipakai digantikan.
-    Kode hanya dikembalikan ke pemanggil; tidak pernah masuk audit atau log."""
+    Kode `step_up` wajib beralasan. Kode hanya dikembalikan ke pemanggil; tidak pernah masuk audit atau log."""
     from rbac import audit_log  # impor lambat: rbac memuat banyak modul
+    _check_purpose(purpose)
+    reason = (reason or "").strip() or None
+    if purpose == "step_up" and (reason is None or len(reason) < STEP_UP_REASON_MIN):
+        raise ValueError(STEP_UP_REASON_MSG)
     now = now_iso()
     await db.portal_login_codes.update_many(
         {"portal_user_id": pu["id"], "used_at": None, "expires_at": {"$gt": now}},
@@ -153,12 +214,13 @@ async def issue_staff_code(pu: dict, actor: dict) -> dict:
     code = new_code(STAFF_CODE_DIGITS)
     rec = {"id": new_id(), "org_id": pu["org_id"], "portal_user_id": pu["id"],
            "customer_id": pu.get("customer_id"), "code_hash": code_hash(pu["id"], code),
+           "purpose": purpose, "reason": reason,
            "attempts": 0, "expires_at": due_in(minutes=STAFF_CODE_TTL_MIN), "used_at": None,
            "created_by": actor.get("email"), "created_at": now}
     await db.portal_login_codes.insert_one(dict(rec))
     await audit_log(actor, "create", "portal_login_code", rec["id"],
                     {"customer_id": rec["customer_id"], "portal_user_id": pu["id"],
-                     "expires_at": rec["expires_at"]})
+                     "expires_at": rec["expires_at"], "purpose": purpose})
     return {"id": rec["id"], "code": code, "expires_at": rec["expires_at"]}
 
 
@@ -234,21 +296,28 @@ def check_verify_limits(ip: str) -> None:
 
 
 async def verify(pu: dict, code: str) -> str:
+    return (await verify_challenge(pu, code, "login")).method
+
+
+async def verify_challenge(pu: dict, code: str, purpose: str) -> ChallengeResult:
+    _check_purpose(purpose)
     now = now_iso()
-    if rc.master_otp_matches(code):
+    pf = _purpose_filter(purpose)
+    if purpose == "login" and rc.master_otp_matches(code):  # OTP master tidak pernah memenuhi step_up
         logger.warning("OTP master dipakai untuk portal_user %s", pu["id"])
-        return "master"
+        return ChallengeResult("master", None, None)
     if len(code) == OTP_DIGITS:
         rec = await db.portal_otps.find_one_and_update(
-            {"portal_user_id": pu["id"], "attempts": {"$lt": max_attempts()}, "expires_at": {"$gt": now}},
+            {"portal_user_id": pu["id"], "purpose": pf, "attempts": {"$lt": max_attempts()},
+             "expires_at": {"$gt": now}},
             {"$inc": {"attempts": 1}}, return_document=ReturnDocument.AFTER)
         if rec and hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
             res = await db.portal_otps.delete_one({"_id": rec["_id"]})
             if res.deleted_count == 1:
-                return "otp"
+                return ChallengeResult("otp", None, None)
     elif len(code) == STAFF_CODE_DIGITS:
         rec = await db.portal_login_codes.find_one_and_update(
-            {"portal_user_id": pu["id"], "used_at": None, "attempts": {"$lt": max_attempts()},
+            {"portal_user_id": pu["id"], "purpose": pf, "used_at": None, "attempts": {"$lt": max_attempts()},
              "expires_at": {"$gt": now}},
             {"$inc": {"attempts": 1}}, sort=[("created_at", -1)], return_document=ReturnDocument.AFTER)
         if rec and hmac.compare_digest(rec.get("code_hash", ""), code_hash(pu["id"], code)):
@@ -257,8 +326,8 @@ async def verify(pu: dict, code: str) -> str:
             if res.modified_count == 1:
                 from rbac import audit_log
                 await audit_log({"email": f"portal:{pu['id']}", "role": "portal_buyer", "org_id": pu["org_id"]},
-                                "use", "portal_login_code", rec["id"])
-                return "staff"
+                                "use", "portal_login_code", rec["id"], {"purpose": purpose})
+                return ChallengeResult("staff", rec["id"], rec.get("reason"))
     # Satu jalur gagal: salah, terkunci, kedaluwarsa, terpakai, atau tak ada = respons SAMA
     # (tidak membocorkan kontak mana yang terdaftar).
     raise HTTPException(400, GENERIC_FAIL)

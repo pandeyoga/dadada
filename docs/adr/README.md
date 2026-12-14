@@ -20,6 +20,7 @@ R1–R25 rencana F1 (`docs/superpowers/plans/2026-12-12-penghuni-f1-fondasi.md`)
 | 0012 | Alat data legacy (backup/restore/impor/ekspor/purge/force-delete) mengecualikan koleksi estate; `is_referenced` menolak hapus (DD-27) | `0012-alat-data-legacy.md` |
 | 0013 | Estate opsional per instance: `estate.enabled`, kesiapan terpisah dari liveness, hook BAST tanpa transaksi legacy (DD-25, DD-26) | `0013-estate-opsional.md` |
 | 0014 | CSRF estate: rute tulis menolak Origin asing, dipasang terpusat | `0014-csrf-estate.md` |
+| 0015 | Perubahan legacy F2: hook BAST (#2) dan API fungsi OTP (#4), importir baru `estate.public_api` | `0015-perubahan-legacy-f2.md` |
 
 ## Kapan ADR baru wajib
 
