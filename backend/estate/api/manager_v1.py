@@ -34,7 +34,7 @@ class EstateOut(BaseModel):
 
 @router.post(
     "/instance/estate-enable",
-    openapi_extra={"x-authz": "org_owner", "x-money": False},
+    openapi_extra={"x-authz": "org_owner", "x-money": False, "x-scope": "none"},
 )
 async def estate_enable(
     user: staff_auth.StaffUser = Depends(require_org_owner),
@@ -63,7 +63,7 @@ async def estate_enable(
 
 @router.post(
     "/instance/estate-disable",
-    openapi_extra={"x-authz": "org_owner", "x-money": False},
+    openapi_extra={"x-authz": "org_owner", "x-money": False, "x-scope": "none"},
 )
 async def estate_disable(user: staff_auth.StaffUser = Depends(require_org_owner)) -> JSONResponse:
     await flags.disable(user.org_id, ActorRef(type="staff", id=user.user_id))

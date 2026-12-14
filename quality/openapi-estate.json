@@ -131,7 +131,8 @@
           "estate"
         ],
         "x-authz": "public",
-        "x-money": false
+        "x-money": false,
+        "x-scope": "none"
       }
     },
     "/api/manager/v1/estates/{eid}": {
@@ -197,7 +198,8 @@
           "estate-manager"
         ],
         "x-authz": "org_owner",
-        "x-money": false
+        "x-money": false,
+        "x-scope": "none"
       }
     },
     "/api/manager/v1/instance/estate-enable": {
@@ -218,7 +220,8 @@
           "estate-manager"
         ],
         "x-authz": "org_owner",
-        "x-money": false
+        "x-money": false,
+        "x-scope": "none"
       }
     }
   }

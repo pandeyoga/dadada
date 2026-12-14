@@ -1,12 +1,14 @@
 """G9: rute uang wajib dependensi idempotensi dan uji concurrency."""
 
+from pathlib import Path
+
 from estate import public_api
 from fastapi import APIRouter, Depends, FastAPI
 from platform_data.testing import contracts, route_walker
 
 
-def test_money_routes_have_idempotency_and_concurrency(app, request):
-    marked = {m.args[0] for it in request.session.items for m in it.iter_markers("concurrency")}
+def test_money_routes_have_idempotency_and_concurrency(app):
+    marked = contracts.concurrency_marked_routes(Path(__file__).parent)
     assert (
         contracts.money_violations(route_walker.estate_routes(app, public_api.ROUTE_PREFIXES), marked) == []
     )
@@ -53,3 +55,33 @@ def test_money_checker_each_condition_alone():
     assert len(only_missing_idem) == 1 and "idempotensi" in only_missing_idem[0]
     assert _money_violations(idem=True, marked=True) == []
     assert len(_money_violations(idem=False, marked=False)) == 2
+
+
+def test_concurrency_marks_collected_from_ast(tmp_path):
+    (tmp_path / "test_a.py").write_text(
+        "import pytest\n"
+        "pytestmark = pytest.mark.concurrency('/p/pay')\n"
+        "@pytest.mark.concurrency('/p/other')\n"
+        "async def test_x(): ...\n"
+        "class TestK:\n"
+        "    @pytest.mark.concurrency(route='/p/kw')\n"
+        "    def test_y(self): ...\n"
+        "@pytest.mark.skip\n"
+        "def test_z(): ...\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "other.py").write_text("import pytest\n@pytest.mark.concurrency('/no')\ndef t(): ...\n")
+    assert contracts.concurrency_marked_routes(tmp_path) == {"/p/pay", "/p/other", "/p/kw"}
+
+
+def test_money_none_is_violation():
+    fake = FastAPI()
+    r = APIRouter(prefix="/api/manager/v1")
+
+    @r.get("/q", openapi_extra={"x-authz": "org_owner"})
+    async def q():
+        return {}
+
+    fake.include_router(r)
+    v = contracts.money_violations(route_walker.estate_routes(fake, ("/api/manager/v1",)), set())
+    assert len(v) == 1 and "x-money" in v[0]

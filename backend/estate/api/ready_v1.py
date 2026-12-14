@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 router = APIRouter(prefix="/api/estate", tags=["estate"])
 
 
-@router.get("/ready", openapi_extra={"x-authz": "public", "x-money": False})
+@router.get("/ready", openapi_extra={"x-authz": "public", "x-money": False, "x-scope": "none"})
 async def ready() -> JSONResponse:
     from estate import public_api  # malas: public_api memuat router ini
 
