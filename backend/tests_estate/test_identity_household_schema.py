@@ -269,3 +269,25 @@ async def test_units_get_and_list(world, legacy_docs):
     assert {r.id for r in await units.list_units(org, project)} == {u1, u2, u3}
     assert {r.id for r in await units.list_units(org, project, c1)} == {u1}
     assert await units.list_units("org-lain", project) == []
+
+
+@pytest.mark.parametrize("perms", [["admin.everything"], ["sos.send", "sos.send"]])
+def test_member_permissions_rejected_by_field_and_model(perms):
+    spec = schema.get("household_members")
+    with pytest.raises(Exception):  # noqa: B017 - galat validasi field (jalur patch)
+        schema.validate_fields(spec, {"permissions": perms})
+    with pytest.raises(ValidationError):
+        HouseholdMember(
+            household_id="h",
+            unit_id="u",
+            person_id="p",
+            role="adult_member",
+            resides=True,
+            status="invited",
+            permissions=perms,
+        )
+    schema.validate_fields(spec, {"permissions": ["sos.send", "bills.view"]})
+
+
+def test_persons_patchable_narrow():
+    assert schema.get("persons").patchable == {"portal_user_id", "customer_id"}

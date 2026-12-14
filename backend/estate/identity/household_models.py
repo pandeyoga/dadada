@@ -6,12 +6,12 @@ Kartu desain: `backend/estate/identity/design_card.md`. Penulisnya (service) men
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from platform_data.schema import ActorRef, CollectionSpec, IndexSpec, register
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from estate.identity.roles import PERMISSIONS
+from estate.identity.roles import Permission
 
 _STRICT = ConfigDict(extra="forbid", strict=True)
 _DATE = r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$"
@@ -48,20 +48,7 @@ PERSONS = register(
         name="persons",
         model=Person,
         owner="estate.identity.household_service",
-        patchable=frozenset(
-            {
-                "full_name",
-                "phone_e164",
-                "email",
-                "is_minor",
-                "birth_year",
-                "guardian_person_ids",
-                "customer_id",
-                "portal_user_id",
-                "deceased_at",
-                "merged_into",
-            }
-        ),
+        patchable=frozenset({"portal_user_id", "customer_id"}),
         indexes=(
             IndexSpec(
                 "uq_persons_phone",
@@ -241,6 +228,16 @@ INVITE_BATCHES = register(
 MemberRole = Literal["owner", "co_owner", "adult_member", "minor", "tenant_lead", "tenant_member", "helper"]
 
 
+def _no_duplicates(v: list[str]) -> list[str]:
+    if len(set(v)) != len(v):
+        raise ValueError("permissions tidak boleh ganda")
+    return v
+
+
+# Validasi tingkat field (bukan model): berlaku juga untuk `repo.patch` dan `$jsonSchema` (enum).
+_Permissions = Annotated[list[Permission], AfterValidator(_no_duplicates)]
+
+
 class Invite(BaseModel):
     model_config = _STRICT
     status: Literal["pending", "accepted", "expired", "revoked"]
@@ -257,7 +254,7 @@ class HouseholdMember(BaseModel):
     person_id: str = Field(min_length=1)
     role: MemberRole
     resides: bool
-    permissions: list[str] = Field(default_factory=list, max_length=len(PERMISSIONS))
+    permissions: _Permissions = Field(default_factory=list, max_length=5)
     valid_from: str | None = Field(None, pattern=_DATE)
     valid_until: str | None = Field(None, pattern=_DATE)
     lease_ref: str | None = Field(None, max_length=120)
@@ -267,13 +264,6 @@ class HouseholdMember(BaseModel):
     revoked_by: ActorRef | None = None
     revoked_reason: str | None = Field(None, max_length=200)
     purge_after: datetime | None = None
-
-    @field_validator("permissions")
-    @classmethod
-    def _known(cls, v: list[str]) -> list[str]:
-        if len(set(v)) != len(v) or not set(v) <= set(PERMISSIONS):
-            raise ValueError("permissions harus himpunan bagian PERMISSIONS tanpa duplikat")
-        return v
 
 
 MEMBERS = register(

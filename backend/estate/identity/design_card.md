@@ -243,6 +243,7 @@ Tidak ada field status.
 ### Invarian
 - `is_minor` mengharuskan `guardian_person_ids` tidak kosong (validator model; penulis juga memeriksa, tidak ada di `$jsonSchema`).
 - Nomor HP E.164 unik per org hanya bila bertipe string; orang tanpa nomor boleh banyak.
+- Patchable hanya `portal_user_id` dan `customer_id`; penulis yang mengubahnya wajib memeriksa ulang `is_minor` ⇒ wali tidak kosong (validator model tidak berjalan pada patch).
 - Penggabungan orang (P1) wajib mengosongkan `phone_e164` orang yang digabung (R22).
 
 ### Indeks

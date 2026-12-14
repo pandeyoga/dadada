@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-PERMISSIONS: tuple[str, ...] = ("bills.view", "bills.pay", "members.manage", "guests.invite", "sos.send")
+from typing import Literal, get_args
+
+Permission = Literal["bills.view", "bills.pay", "members.manage", "guests.invite", "sos.send"]
+PERMISSIONS: tuple[str, ...] = get_args(Permission)
 OWNER_ROLES = frozenset({"owner", "co_owner"})
 INVITABLE_ROLES = frozenset({"co_owner", "adult_member", "tenant_lead", "tenant_member", "helper"})
 TIME_BOUND_ROLES = frozenset({"tenant_lead", "tenant_member", "helper"})

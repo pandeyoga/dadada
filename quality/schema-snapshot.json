@@ -1828,7 +1828,14 @@
         "permissions": {
           "bsonType": "array",
           "items": {
-            "bsonType": "string"
+            "bsonType": "string",
+            "enum": [
+              "bills.view",
+              "bills.pay",
+              "members.manage",
+              "guests.invite",
+              "sos.send"
+            ]
           },
           "maxItems": 5
         },
