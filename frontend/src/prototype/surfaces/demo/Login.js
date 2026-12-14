@@ -1,64 +1,30 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import { ArrowLeft, KeyRound, MessageCircle } from "lucide-react";
 import Screen from "../../components/Screen";
 import MobileShell from "../../components/MobileShell";
 import Hero from "../../components/Hero";
 import BrandMark from "../../components/BrandMark";
 import { FrostCard } from "../../components/GlassCard";
+import OtpBoxes, { DevCode } from "../../components/OtpBoxes";
 import { getState } from "../../services/store";
+import { getMode } from "../../services/mode";
 import { requestOtp, verifyOtp, homePathFor } from "../../services/api/session";
 
-/** 6 kotak tampilan di atas satu input asli (tempel, isi otomatis SMS, dan pembaca layar tetap jalan). */
-function OtpBoxes({ value, onChange, onComplete, disabled }) {
-  const [focused, setFocused] = useState(true);
-  const set = (raw) => {
-    const v = raw.replace(/\D/g, "").slice(0, 6);
-    onChange(v);
-    if (v.length === 6) onComplete(v);
-  };
-  return (
-    <div className="relative flex justify-between gap-2">
-      {Array.from({ length: 6 }, (_, i) => {
-        const active = focused && i === Math.min(value.length, 5);
-        return (
-          <div
-            key={i}
-            data-testid="otp-slot"
-            aria-hidden="true"
-            className="grid h-14 w-12 place-items-center rounded-2xl bg-white text-[22px] font-extrabold"
-            style={{ border: `2px solid ${active ? "var(--rdg-teal)" : "rgba(0,103,71,0.22)"}`, color: "var(--rdg-ink900)" }}
-          >
-            {value[i] || ""}
-          </div>
-        );
-      })}
-      <input
-        type="text"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="[0-9]*"
-        maxLength={6}
-        autoFocus
-        value={value}
-        disabled={disabled}
-        aria-label="Kode OTP 6 angka"
-        onChange={(e) => set(e.target.value)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        className="absolute inset-0 h-full w-full cursor-text opacity-0"
-        style={{ caretColor: "transparent" }}
-      />
-    </div>
-  );
-}
+const OTP_DIGITS = 6;
+const STAFF_DIGITS = 8; // kode masuk dari pengelola (M-08), lewat verifikasi yang sama
 
 export default function Login() {
   const navigate = useNavigate();
+  // Mode live: store demo tidak dibaca sama sekali; tujuan dari fasad (profil `GET /me`).
+  const live = getMode() === "live";
   const [step, setStep] = useState("phone");
   const [phone, setPhone] = useState("");
-  const [sentTo, setSentTo] = useState("");
+  // `message`/`dev_code` hanya ada di respons live; demo cukup `sentTo`.
+  const [sent, setSent] = useState({ to: "", message: "", devCode: "" });
+  const [staff, setStaff] = useState(false);
   const [code, setCode] = useState("");
+  const digits = staff ? STAFF_DIGITS : OTP_DIGITS;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
@@ -75,7 +41,9 @@ export default function Login() {
     try {
       const r = await requestOtp(phone);
       if (!alive.current) return;
-      setSentTo(r.sentTo);
+      setSent({ to: r.sentTo, message: r.message || "", devCode: r.dev_code || "" });
+      setStaff(false);
+      setCode("");
       setStep("otp");
     } catch (err) {
       if (alive.current) setError(err.message);
@@ -90,7 +58,7 @@ export default function Login() {
     setError("");
     try {
       await verifyOtp(value);
-      if (alive.current) navigate(homePathFor(getState()), { replace: true });
+      if (alive.current) navigate(homePathFor(live ? undefined : getState()), { replace: true });
     } catch (err) {
       if (alive.current) { setError(err.message); setBusy(false); }
     }
@@ -129,12 +97,33 @@ export default function Login() {
               </form>
             ) : (
               <div>
-                <p className="m-0 mb-4 text-[14px]">Masukkan 6 angka yang dikirim ke <strong>{sentTo}</strong>. Kode apa pun diterima di demo ini.</p>
-                <OtpBoxes value={code} onChange={setCode} onComplete={verify} disabled={busy} />
+                {staff ? (
+                  <p className="m-0 mb-4 text-[14px]">Masukkan 8 angka kode masuk dari pengelola kawasan untuk <strong>{sent.to}</strong>.</p>
+                ) : (
+                  <p className="m-0 mb-4 text-[14px]">
+                    Masukkan 6 angka yang dikirim ke <strong>{sent.to}</strong>.{live ? "" : " Kode apa pun diterima di demo ini."}
+                  </p>
+                )}
+                {live && !staff && sent.message && <p className="m-0 mb-3 text-[13px]" style={{ color: "var(--rdg-muted)" }}>{sent.message}</p>}
+                {!staff && sent.devCode && <div className="mb-3"><DevCode code={sent.devCode} /></div>}
+                <OtpBoxes
+                  key={digits}
+                  length={digits}
+                  label={staff ? "Kode dari pengelola 8 angka" : "Kode OTP 6 angka"}
+                  value={code}
+                  onChange={setCode}
+                  onComplete={verify}
+                  disabled={busy}
+                />
                 {error && <p role="alert" className="mt-3 mb-0 text-[13px] font-semibold" style={{ color: "var(--rdg-sos-ink)" }}>{error}</p>}
-                <button type="button" disabled={busy || code.length < 6} className="rdg-btn-primary mt-4 w-full" onClick={() => verify(code)}>
+                <button type="button" disabled={busy || code.length < digits} className="rdg-btn-primary mt-4 w-full" onClick={() => verify(code)}>
                   Masuk
                 </button>
+                {live && (
+                  <button type="button" className="rdg-btn-ghost mt-2 w-full" onClick={() => { setStaff(!staff); setCode(""); setError(""); }}>
+                    <KeyRound size={17} aria-hidden="true" /> {staff ? "Pakai kode WhatsApp" : "Pakai kode dari pengelola"}
+                  </button>
+                )}
                 <button type="button" className="rdg-btn-ghost mt-2 w-full" onClick={() => { setStep("phone"); setCode(""); setError(""); }}>
                   <ArrowLeft size={17} aria-hidden="true" /> Ganti nomor
                 </button>

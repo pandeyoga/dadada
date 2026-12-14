@@ -75,6 +75,11 @@ import PartnerCatalog from "./surfaces/partner/PartnerCatalog";
 import PartnerReferrals from "./surfaces/partner/PartnerReferrals";
 import PartnerCommission from "./surfaces/partner/PartnerCommission";
 import ModeChooser from "./surfaces/ModeChooser";
+import LiveShell, { RequireSession } from "./surfaces/live/LiveShell";
+import LiveHome from "./surfaces/live/LiveHome";
+import LiveMembers from "./surfaces/live/LiveMembers";
+import LiveInvitations from "./surfaces/live/LiveInvitations";
+import LiveUnavailable from "./surfaces/live/LiveUnavailable";
 import ModeRibbon from "./components/ModeRibbon";
 import Loading from "./components/Loading";
 import { getState, resetState } from "./services/store";
@@ -174,13 +179,24 @@ function DemoRoutes() {
   );
 }
 
-// Rute live (perubahan legacy #7). Task 14/15 menambah beranda, anggota, undangan, dan layar pengelola.
-function LiveRoutes() {
+// Rute live (perubahan legacy #7). Rute lain (termasuk rute demo) -> beranda live; belum masuk ->
+// `/app/masuk` lewat penjaga sesi. `estate_enabled = false` -> semua rute warga "belum aktif" (§8.2).
+// Task 15 menambah layar pengelola.
+function LiveRoutes({ estateEnabled }) {
+  const resident = (element, { session = true } = {}) => {
+    if (!estateEnabled) return <LiveUnavailable />;
+    return session ? <RequireSession>{element}</RequireSession> : element;
+  };
   return (
-    <Routes>
-      <Route path={rel("/app/masuk")} element={<Login />} />
-      <Route path="*" element={<Navigate to="/app/masuk" replace />} />
-    </Routes>
+    <LiveShell>
+      <Routes>
+        <Route path={rel("/app/masuk")} element={resident(<Login />, { session: false })} />
+        <Route path={rel("/app/warga")} element={resident(<LiveHome />)} />
+        <Route path={rel("/app/warga/anggota")} element={resident(<LiveMembers />)} />
+        <Route path={rel("/app/undangan")} element={resident(<LiveInvitations />)} />
+        <Route path="*" element={resident(<Navigate to="/app/warga" replace />, { session: false })} />
+      </Routes>
+    </LiveShell>
   );
 }
 
@@ -206,7 +222,7 @@ export default function PrototypeApp({ hostname = window.location.hostname }) {
   let body;
   if (!config) body = error ? <ConfigError error={error} onRetry={retry} /> : <Loading />;
   else if (!view) body = <ModeChooser />;
-  else body = demo ? <DemoRoutes /> : <LiveRoutes />;
+  else body = demo ? <DemoRoutes /> : <LiveRoutes estateEnabled={config.estateEnabled} />;
   return (
     <div className="rdg font-rdg">
       {demoAllowed && view && <ModeRibbon mode={view} />}
