@@ -80,6 +80,8 @@ import LiveHome from "./surfaces/live/LiveHome";
 import LiveMembers from "./surfaces/live/LiveMembers";
 import LiveInvitations from "./surfaces/live/LiveInvitations";
 import LiveUnavailable from "./surfaces/live/LiveUnavailable";
+import EstateSetup from "./surfaces/live/manager/EstateSetup";
+import HouseholdsAdmin from "./surfaces/live/manager/HouseholdsAdmin";
 import ModeRibbon from "./components/ModeRibbon";
 import Loading from "./components/Loading";
 import { getState, resetState } from "./services/store";
@@ -181,7 +183,8 @@ function DemoRoutes() {
 
 // Rute live (perubahan legacy #7). Rute lain (termasuk rute demo) -> beranda live; belum masuk ->
 // `/app/masuk` lewat penjaga sesi. `estate_enabled = false` -> semua rute warga "belum aktif" (§8.2).
-// Task 15 menambah layar pengelola.
+// Layar pengelola (Task 15) memakai sesi staf (`apiClient`), bukan sesi warga: tanpa penjaga sesi warga
+// dan tanpa gerbang `estate_enabled` di klien (server menjawab `estate_disabled` dengan pesannya sendiri).
 function LiveRoutes({ estateEnabled }) {
   const resident = (element, { session = true } = {}) => {
     if (!estateEnabled) return <LiveUnavailable />;
@@ -194,6 +197,8 @@ function LiveRoutes({ estateEnabled }) {
         <Route path={rel("/app/warga")} element={resident(<LiveHome />)} />
         <Route path={rel("/app/warga/anggota")} element={resident(<LiveMembers />)} />
         <Route path={rel("/app/undangan")} element={resident(<LiveInvitations />)} />
+        <Route path={rel("/app/pengelola/setup")} element={<EstateSetup />} />
+        <Route path={rel("/app/pengelola/rumah-tangga")} element={<HouseholdsAdmin />} />
         <Route path="*" element={resident(<Navigate to="/app/warga" replace />, { session: false })} />
       </Routes>
     </LiveShell>
