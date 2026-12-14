@@ -86,18 +86,32 @@ async def require_org_owner(user: StaffUser = Depends(current_staff)) -> StaffUs
     return user
 
 
-async def owned_estate(eid: str, user: StaffUser = Depends(require_org_owner)) -> StaffUser:
-    """Owner org + kawasan `eid` milik org-nya; kawasan org lain atau tidak ada -> 404."""
-    if await queries.get_estate(ctx_of(user), eid) is None:
-        raise errors.NotFound("Kawasan tidak ditemukan.")
-    return user
+def owned_estate(*, write: bool) -> Callable:
+    """Gerbang kesiapan dulu (503), lalu owner org + kawasan `eid` milik org (org lain/tidak ada: 404)."""
+    _gate = gate(write=write)
+
+    async def _dep(
+        eid: str, _ready: StaffUser = Depends(_gate), user: StaffUser = Depends(require_org_owner)
+    ) -> StaffUser:
+        if await queries.get_estate(ctx_of(user), eid) is None:
+            raise errors.NotFound("Kawasan tidak ditemukan.")
+        return user
+
+    return _dep
 
 
-async def owned_operator(oid: str, user: StaffUser = Depends(require_org_owner)) -> StaffUser:
-    """Owner org + operator `oid` milik org-nya; milik org lain atau tidak ada -> 404."""
-    if await queries.get_operator(ctx_of(user), oid) is None:
-        raise errors.NotFound("Operator tidak ditemukan.")
-    return user
+def owned_operator(*, write: bool) -> Callable:
+    """Seperti `owned_estate` untuk operator `oid`."""
+    _gate = gate(write=write)
+
+    async def _dep(
+        oid: str, _ready: StaffUser = Depends(_gate), user: StaffUser = Depends(require_org_owner)
+    ) -> StaffUser:
+        if await queries.get_operator(ctx_of(user), oid) is None:
+            raise errors.NotFound("Operator tidak ditemukan.")
+        return user
+
+    return _dep
 
 
 @dataclass(frozen=True)

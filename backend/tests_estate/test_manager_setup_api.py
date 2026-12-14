@@ -355,3 +355,34 @@ async def test_require_estate_role_unit(client, world, project_a):
         await dep(eid=world.b.estate_id, user=owner)  # estate org lain
     with pytest.raises(errors.NotFound):
         await dep(eid="tidak-ada", user=owner)
+
+
+async def test_disabled_estate_gives_503_before_ownership_404(client, world):
+    from helpers import SYSTEM
+    from platform_data import flags
+
+    await flags.disable(world.a.org_id, SYSTEM)
+    try:
+        h = _h(world.a.owner_token)
+        calls = (
+            ("GET", f"/estates/{world.b.estate_id}/scopes", None),
+            ("POST", "/estates/tidak-ada/activate", {"version": 1}),
+            (
+                "POST",
+                f"/operators/{world.b.operator_id}/bank-accounts",
+                {
+                    "bank_code": "BCA",
+                    "number": NUMBER,
+                    "holder_name": "x",
+                    "purpose": "expense",
+                    "version": 1,
+                },
+            ),
+        )
+        for method, path, body in calls:
+            r = await client.request(method, BASE + path, json=body, headers=h)
+            assert r.status_code == 503, f"{method} {path}: {r.status_code}"
+            assert r.json()["code"] == "estate_disabled"
+            assert r.headers["content-type"].startswith("application/problem+json")
+    finally:
+        await enable(world.a)

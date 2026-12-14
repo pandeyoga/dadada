@@ -45,6 +45,9 @@ _NONE = {"x-authz": "org_owner", "x-money": False, "x-scope": "none"}
 _ORG = {"x-authz": "org_owner", "x-money": False, "x-scope": "org"}
 _ESTATE = {"x-authz": "org_owner", "x-money": False, "x-scope": "estate"}
 _READ = Depends(gate(write=False))
+_EST_R = Depends(owned_estate(write=False))
+_EST_W = Depends(owned_estate(write=True))
+_OP_W = Depends(owned_operator(write=True))
 _WRITE = Depends(gate(write=True))
 
 # --- DTO keluar: hanya field publik (tanpa `_id`, `*_enc`, `*_hash`, `*_hmac`) -----------------------
@@ -249,7 +252,8 @@ async def _write(
 
 @router.get("/estates", response_model=Items[EstateOut], openapi_extra=_NONE)
 async def list_estates(
-    user: staff_auth.StaffUser = Depends(require_org_owner), _g: staff_auth.StaffUser = _READ
+    user: staff_auth.StaffUser = Depends(require_org_owner),
+    _g: staff_auth.StaffUser = _READ,
 ) -> dict:
     return {"items": [_estate(d) for d in await queries.list_estates(ctx_of(user))]}
 
@@ -272,8 +276,7 @@ async def create_estate(
 async def patch_estate(
     eid: str,
     body: EstatePatchIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_ESTATES_PATCH,
 ) -> JSONResponse:
     sent = {k: getattr(body, k) for k in body.model_fields_set if k != "version"}
@@ -291,8 +294,7 @@ async def patch_estate(
 async def activate_estate(
     eid: str,
     body: VersionIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_ESTATES_ACTIVATE,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -302,9 +304,7 @@ async def activate_estate(
 
 
 @router.get("/estates/{eid}/setup-status", response_model=SetupStatusOut, openapi_extra=_ESTATE)
-async def get_setup_status(
-    eid: str, user: staff_auth.StaffUser = Depends(owned_estate), _g: staff_auth.StaffUser = _READ
-) -> dict:
+async def get_setup_status(eid: str, user: staff_auth.StaffUser = _EST_R) -> dict:
     return (await setup_service.setup_status(ctx_of(user), eid)).model_dump(mode="json")
 
 
@@ -312,9 +312,7 @@ async def get_setup_status(
 
 
 @router.get("/estates/{eid}/scopes", response_model=Items[ScopeOut], openapi_extra=_ESTATE)
-async def list_scopes(
-    eid: str, user: staff_auth.StaffUser = Depends(owned_estate), _g: staff_auth.StaffUser = _READ
-) -> dict:
+async def list_scopes(eid: str, user: staff_auth.StaffUser = _EST_R) -> dict:
     return {"items": [_scope(d) for d in await queries.list_scopes(ctx_of(user), eid)]}
 
 
@@ -322,8 +320,7 @@ async def list_scopes(
 async def create_scope(
     eid: str,
     body: ScopeIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_SCOPES_CREATE,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -338,8 +335,7 @@ async def end_scope(
     eid: str,
     sid: str,
     body: VersionIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_SCOPES_END,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -354,7 +350,8 @@ async def end_scope(
 
 @router.get("/operators", response_model=Items[OperatorOut], openapi_extra=_NONE)
 async def list_operators(
-    user: staff_auth.StaffUser = Depends(require_org_owner), _g: staff_auth.StaffUser = _READ
+    user: staff_auth.StaffUser = Depends(require_org_owner),
+    _g: staff_auth.StaffUser = _READ,
 ) -> dict:
     return {"items": [_operator(d) for d in await queries.list_operators(ctx_of(user))]}
 
@@ -376,8 +373,7 @@ async def create_operator(
 async def add_bank_account(
     oid: str,
     body: BankAccountPostIn,
-    user: staff_auth.StaffUser = Depends(owned_operator),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _OP_W,
     idem: IdemRequest = _IDEM_OPERATORS_BANK_ACCOUNTS_ADD,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -391,9 +387,7 @@ async def add_bank_account(
 
 
 @router.get("/estates/{eid}/books", response_model=Items[BookOut], openapi_extra=_ESTATE)
-async def list_books(
-    eid: str, user: staff_auth.StaffUser = Depends(owned_estate), _g: staff_auth.StaffUser = _READ
-) -> dict:
+async def list_books(eid: str, user: staff_auth.StaffUser = _EST_R) -> dict:
     return {"items": [_book(d) for d in await queries.list_books(ctx_of(user), eid)]}
 
 
@@ -401,8 +395,7 @@ async def list_books(
 async def create_book(
     eid: str,
     body: BookIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_BOOKS_CREATE,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -418,8 +411,7 @@ async def create_book(
 async def create_term(
     eid: str,
     body: TermIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_TERMS_CREATE,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
@@ -429,9 +421,7 @@ async def create_term(
 
 
 @router.get("/estates/{eid}/staff", response_model=Items[StaffOut], openapi_extra=_ESTATE)
-async def list_staff(
-    eid: str, user: staff_auth.StaffUser = Depends(owned_estate), _g: staff_auth.StaffUser = _READ
-) -> dict:
+async def list_staff(eid: str, user: staff_auth.StaffUser = _EST_R) -> dict:
     return {"items": [_staff(d) for d in await queries.list_staff(ctx_of(user), eid)]}
 
 
@@ -439,8 +429,7 @@ async def list_staff(
 async def put_staff(
     eid: str,
     body: StaffPutIn,
-    user: staff_auth.StaffUser = Depends(owned_estate),
-    _g: staff_auth.StaffUser = _WRITE,
+    user: staff_auth.StaffUser = _EST_W,
     idem: IdemRequest = _IDEM_STAFF_PUT,
 ) -> JSONResponse:
     async def fn(session: Any) -> tuple[int, dict]:
