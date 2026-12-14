@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from fastapi import HTTPException
 from platform_data import errors
+from pymongo.errors import DuplicateKeyError
 
 from estate.adapters.staff_auth import StaffUser
 
@@ -142,13 +143,24 @@ async def get_login(org_id: str, portal_user_id: str) -> LoginRef | None:
 
 async def ensure_login_for_invite(org_id: str, phone: str, name: str) -> LoginRef:
     """Login penerima undangan (R6, tulis lewat fungsi legacy; idempoten). Nomor tidak sah atau baris
-    `portal_users` nonaktif -> `InvalidRequest` (alasan di `context`; T10-a)."""
+    `portal_users` nonaktif -> `InvalidRequest` (alasan di `context`; T10-a).
+
+    T10-e: provisi legacy `find_portal_user` dulu (baris yang ada, atau baris baru tertaut `customer_id`
+    pembeli / `lead_id` pemegang reservasi), agar portal pembeli legacy tetap menampilkan datanya. Baris tanpa
+    customer/lead (`source="estate_invite"`) hanya bila nomor itu bukan pembeli. Baris nonaktif membuat
+    `find_portal_user` mengembalikan None; `ensure_portal_user_for_invite` lalu mengembalikan baris itu dan
+    ditolak di bawah."""
     norm = normalize_phone(phone)
     if norm is None:
         raise errors.InvalidRequest("Nomor HP tidak valid.", context={"reason": "phone_invalid"})
     clean = (name or "").strip()[:_NAME_MAX] or "Warga"
+    po = _po()
     try:
-        pu = await _po().ensure_portal_user_for_invite(org_id, norm, clean)
+        pu = await po.find_portal_user(norm, org_id)
+    except DuplicateKeyError:  # provisi bersamaan (uq_portal_phone): baris pemenang dibaca di bawah
+        pu = None
+    try:
+        pu = pu or await po.ensure_portal_user_for_invite(org_id, norm, clean)
     except ValueError:
         raise errors.InvalidRequest("Nomor HP tidak valid.", context={"reason": "phone_invalid"}) from None
     if not pu:

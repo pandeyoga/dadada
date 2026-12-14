@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import hmac
+import os
 import secrets
+import string
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -260,6 +264,32 @@ async def test_bast_invited_owner_logs_in_with_staff_code(rc, staff, world):
     assert ev["status"] == "done", ev.get("last_error")
     r = await _verify(rc, phone, await _code(staff, login))
     assert r.status_code == 200, r.text
+
+
+async def test_bast_owner_invite_login_keeps_buyer_portal_data(rc, staff, world):
+    """T10-e: pemilik BAST tanpa baris `portal_users` sebelumnya mendapat login tertaut `customer_id`
+    (provisi legacy), sehingga portal pembeli legacy tetap menampilkan unitnya."""
+    from portal_security import create_portal_token
+
+    org = world.a.org_id
+    _, project_id = await _fresh_estate(org)
+    phone = _phone()
+    unit_id = await make_bast_unit(org, project_id, phone=phone)
+    assert await db.portal_users.count_documents({"org_id": org, "phone": phone}) == 0
+    cust = await db.customers.find_one({"org_id": org, "phone": phone}, {"_id": 0})
+    await he.issue(org, unit_id, "uji", override=True, override_reason="uji portal pembeli tetap")
+    await _drain(org)
+    person = (await repo.scoped(PERSONS, repo.Ctx(org_id=org, actor=SYSTEM)).find({"phone_e164": phone}))[0]
+    pu = await db.portal_users.find_one({"id": person["portal_user_id"]}, {"_id": 0})
+    assert pu["customer_id"] == cust["id"] and pu.get("source") != "estate_invite"
+    assert await db.portal_users.count_documents({"org_id": org, "phone": phone}) == 1
+    unit = await db.units.find_one({"id": unit_id}, {"_id": 0})
+    r = await rc.get("/api/portal/overview", headers=auth(create_portal_token(pu)))
+    assert r.status_code == 200, r.text
+    assert [d["unit_code"] for d in r.json()["data"]] == [unit["code"]]
+    login = await identity.find_login(org, phone)
+    assert login is not None and login.portal_user_id == pu["id"]
+    assert (await _verify(rc, phone, await _code(staff, login))).status_code == 200
 
 
 async def test_inactive_login_blocks_invite_login(world):
@@ -650,6 +680,53 @@ def test_access_token_is_strict_hs256(monkeypatch):
             org_id="o", portal_user_id="u", device_doc_id="d", now=now)):
         with pytest.raises(errors.ConfigMissing):
             fn()
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _crafted_tokens(secret: str, genuine: str) -> list[str]:
+    """T10-c: header bersarang (RecursionError di Python 3.11), klaim bersarang bertanda tangan sah, header
+    non-kanonik dengan HMAC sah, dan setiap karakter akhir tanda tangan alternatif (kelenturan base64)."""
+    import jwt
+
+    def signed(head: str, body: str) -> str:
+        si = f"{head}.{body}"
+        return f"{si}.{_b64(hmac.new(secret.encode(), si.encode(), hashlib.sha256).digest())}"
+
+    head, body, sig = genuine.split(".")
+    nested = ("[" * 1400 + "]" * 1400).encode()
+    claims = jwt.decode(genuine, secret, algorithms=["HS256"])
+    out = [
+        f"{_b64(nested)}.eyJhIjoxfQ.{'A' * 43}",
+        signed(head, _b64(nested)),
+        signed(_b64(b'{"typ":"JWT","alg":"HS256"}'), body),
+        signed(_b64(b'{"alg": "HS256", "typ": "JWT"}'), body),
+        signed(head + "=", body),
+        jwt.encode(claims, secret, algorithm="HS256", headers={"kid": "k1"}),
+    ]
+    assert all(len(t) <= 4096 for t in out[:2])  # sampai ke parse JSON di implementasi lama
+    alphabet = string.ascii_letters + string.digits + "-_"
+    return out + [f"{head}.{body}.{sig[:-1]}{c}" for c in alphabet if c != sig[-1]]
+
+
+def test_crafted_tokens_rejected_without_parsing_header(monkeypatch):
+    secret = secrets.token_urlsafe(48)
+    monkeypatch.setenv("APP_TOKEN_SECRET", secret)
+    genuine = tokens.mint_access(org_id="o1", portal_user_id="u1", device_doc_id="d1", now=bizdate.now_utc())
+    assert genuine.split(".")[0] == _b64(b'{"alg":"HS256","typ":"JWT"}')
+    assert tokens.decode_access(genuine).sub == "u1"
+    for t in _crafted_tokens(secret, genuine):
+        with pytest.raises(errors.Unauthenticated):
+            tokens.decode_access(t)
+
+
+async def test_crafted_tokens_401_on_resident_route(rc, staff):
+    s = await _session(rc, staff)
+    assert (await rc.get(f"{BASE}/me/devices", headers=auth(s.access))).status_code == 200
+    for t in _crafted_tokens(os.environ["APP_TOKEN_SECRET"], s.access):
+        _unauth(await rc.get(f"{BASE}/me/devices", headers=auth(t)))
 
 
 def test_refresh_token_format():

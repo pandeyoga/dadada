@@ -1,8 +1,10 @@
 """Token warga: akses JWT `resident_app` (HS256) dan refresh opak per perangkat (R9).
 
 JWT ditulis dengan `hmac`/`hashlib` stdlib (G2: estate tidak mengimpor PyJWT), format RFC 7519 sehingga
-pustaka JWT standar bisa membacanya. Dekode ketat: header wajib `alg=HS256` (tanpa `none`, tanpa `crit`),
-tanda tangan dibandingkan waktu-konstan, `type` wajib `resident_app`, `exp` wajib.
+pustaka JWT standar bisa membacanya. Dekode ketat (T10-c): segmen header wajib sama persis dengan header
+kanonik yang kami cetak (tidak ada parse JSON header), HMAC diperiksa atas segmen mentah sebelum JSON apa pun
+diurai, tanda tangan dibandingkan sebagai segmen base64url kanonik secara waktu-konstan (menutup kelenturan
+bit sisa base64), `type` wajib `resident_app`, `exp` wajib.
 Kunci dari env `APP_TOKEN_SECRET` (>= 32 karakter, tanpa nilai bawaan; R4), dibaca tiap panggilan.
 """
 
@@ -72,6 +74,9 @@ def _sign(key: bytes, signing_input: str) -> bytes:
     return hmac.new(key, signing_input.encode("ascii"), hashlib.sha256).digest()
 
 
+_HEADER_SEG = _json_seg(_HEADER)  # `{"alg":"HS256","typ":"JWT"}`, byte-identik dengan PyJWT
+
+
 def mint_access(*, org_id: str, portal_user_id: str, device_doc_id: str, now: datetime) -> str:
     key = _key()
     if now.tzinfo is None or now.utcoffset() is None:
@@ -85,7 +90,7 @@ def mint_access(*, org_id: str, portal_user_id: str, device_doc_id: str, now: da
         "iat": iat,
         "exp": iat + ACCESS_TTL_SECONDS,
     }
-    signing_input = f"{_json_seg(_HEADER)}.{_json_seg(claims)}"
+    signing_input = f"{_HEADER_SEG}.{_json_seg(claims)}"
     return f"{signing_input}.{_b64e(_sign(key, signing_input))}"
 
 
@@ -102,19 +107,15 @@ def decode_access(token: str, *, now: datetime | None = None) -> AccessClaims:
     if len(parts) != 3:
         raise errors.Unauthenticated()
     head_seg, body_seg, sig_seg = parts
-    try:
-        header = json.loads(_b64d(head_seg))
-        sig = _b64d(sig_seg)
-        expected = _sign(key, f"{head_seg}.{body_seg}")
-    except (ValueError, binascii.Error, UnicodeError):
-        raise errors.Unauthenticated() from None
-    if not isinstance(header, dict) or header.get("alg") != "HS256" or "crit" in header:
+    # Segmen ASCII base64url saja (syarat `compare_digest` untuk str), header dipatok tanpa parse JSON.
+    if not all(_B64URL.fullmatch(seg) for seg in parts) or not hmac.compare_digest(head_seg, _HEADER_SEG):
         raise errors.Unauthenticated()
-    if not hmac.compare_digest(sig, expected):
+    expected = _b64e(_sign(key, f"{head_seg}.{body_seg}"))
+    if not hmac.compare_digest(sig_seg, expected):
         raise errors.Unauthenticated()
-    try:
+    try:  # hanya masukan bertanda tangan sah yang sampai ke sini
         claims = json.loads(_b64d(body_seg))
-    except (ValueError, binascii.Error, UnicodeError):
+    except (ValueError, binascii.Error, UnicodeError, RecursionError):
         raise errors.Unauthenticated() from None
     if not isinstance(claims, dict) or claims.get("type") != ACCESS_TYPE:
         raise errors.Unauthenticated()
