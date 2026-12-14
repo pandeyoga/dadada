@@ -52,6 +52,15 @@ Diterima — 2026-12-14
      mereka punya identitas login.
 - Bila transaksi estate batal, identitas tanpa keanggotaan tertinggal. Itu aman: login hanya melihat daftar
   kosong.
+- Urutan di adapter (`estate/adapters/identity.py`, `ensure_login_for_invite`): adapter memanggil
+  `portal_otp.find_portal_user(phone, org_id)` lebih dulu, lalu `ensure_portal_user_for_invite` hanya bila
+  hasilnya kosong. Dengan begitu nomor pembeli atau pemegang reservasi mendapat baris `portal_users` yang
+  tertaut `customer_id`/`lead_id` lewat provisi legacy sendiri, dan portal pembeli legacy tetap menampilkan
+  unitnya. Baris `source="estate_invite"` hanya untuk nomor yang bukan pembeli. Baris nonaktif tetap ditolak.
+- Akibatnya adapter membaca `leads` legacy secara tidak langsung, lewat fungsi legacy `find_portal_user`
+  (yang juga membaca `customers` dan `deals`). `leads` tidak masuk `estate/adapters/ALLOWLIST`, karena G19
+  hanya memeriksa pemakaian `db` langsung oleh adapter, bukan koleksi yang dibaca fungsi legacy yang
+  dipanggilnya.
 
 ### Perubahan #2 (hook BAST) yang dicakup ADR ini
 
@@ -65,7 +74,8 @@ Diterima — 2026-12-14
 
 - Portal pembeli tidak berubah; suite `tests_security` dan `tests_ai` tetap hijau.
 - Adapter estate `identity` (Task 10) membungkus fungsi ini; estate tidak mengimpor `portal_otp` langsung.
-- Kolom `purpose` dan `reason` di `portal_login_codes`/`portal_otps` bersifat tambahan; tidak ada migrasi.
+- Kolom `purpose` (di `portal_otps` dan `portal_login_codes`) dan `reason` (hanya di `portal_login_codes`)
+  bersifat tambahan; tidak ada migrasi.
 - Satu baris `portal_users` baru dapat muncul tanpa keanggotaan (lihat R6).
 
 ## Gerbang

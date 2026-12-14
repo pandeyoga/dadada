@@ -34,6 +34,9 @@ services:
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
       PORTAL_MASTER_OTP: ${PORTAL_MASTER_OTP:-}
       PORTAL_OTP_PEPPER: ${PORTAL_OTP_PEPPER:-}
+      # Rahasia estate F2 (R4), tanpa nilai bawaan. Kosong: rute yang memakainya 503 `config_missing`, legacy tetap jalan.
+      APP_TOKEN_SECRET: ${APP_TOKEN_SECRET:-}
+      ESTATE_FIELD_KEY: ${ESTATE_FIELD_KEY:-}
       CORS_ORIGINS: https://${DOMAIN}
       COOKIE_SECURE: "true"
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-mongo}

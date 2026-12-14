@@ -44,6 +44,36 @@ def test_scripts_wire_topology():
     assert 'mongodump --db "$2" --archive --gzip' in bk
 
 
+F2_SECRETS = ("APP_TOKEN_SECRET", "ESTATE_FIELD_KEY")
+
+
+def test_f2_secrets_generated_for_new_instances():
+    """R4: instance baru mendapat kedua rahasia acak (seperti `PORTAL_OTP_PEPPER`); nilainya tidak di repo."""
+    add = (DEPLOY / "add_instance.sh").read_text()
+    assert "APP_TOKEN_SECRET=$(openssl rand -hex 32)" in add
+    assert "ESTATE_FIELD_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" in add
+    heredoc = add[add.index("PORTAL_OTP_PEPPER=$(") : add.index("\nEOF\n")]
+    assert all(f"\n{name}=$(" in heredoc for name in F2_SECRETS)
+
+
+def test_f2_field_key_command_makes_fernet_key():
+    """Perintah pembangkit `ESTATE_FIELD_KEY` di `add_instance.sh` menghasilkan kunci Fernet sah."""
+    from cryptography.fernet import Fernet
+
+    add = (DEPLOY / "add_instance.sh").read_text()
+    line = next(ln for ln in add.splitlines() if ln.startswith("ESTATE_FIELD_KEY=$("))
+    cmd = line[len("ESTATE_FIELD_KEY=$(") : -1]
+    key = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, check=True).stdout.strip()
+    Fernet(key.encode())  # ValueError bila bukan base64url 32 byte
+
+
+def test_f2_secrets_passed_to_backend_without_default():
+    for name in ("compose.instance.yml", "docker-compose.yml"):
+        env = yaml.safe_load((DEPLOY / name).read_text())["services"]["backend"]["environment"]
+        for secret in F2_SECRETS:
+            assert env.get(secret) == f"${{{secret}:-}}", (name, secret)
+
+
 def test_bash_syntax():
     for f in ("lib.sh", "add_instance.sh", "backup.sh"):
         assert subprocess.run(["bash", "-n", str(DEPLOY / f)]).returncode == 0

@@ -1,4 +1,7 @@
-"""Dokumen aturan (Task 19): AGENTS.md, CLAUDE.md, docs/engineering, ADR 0001–0015, dan runbook."""
+"""Dokumen aturan (Task 19, F2 Task 16).
+
+AGENTS.md, CLAUDE.md, docs/engineering, ADR 0001–0015, runbook pilot F2, dan dokumen bukti F2.
+"""
 
 import re
 from pathlib import Path
@@ -41,7 +44,38 @@ def test_agents_and_claude():
 def test_engineering_docs_and_runbooks():
     for p in ("data-layer", "money", "time", "tenancy-and-authz", "outbox-and-idempotency", "testing",
               "demo-vs-live", "design-card-template", "runbooks/t0-replica-set", "runbooks/restore",
-              "runbooks/outbox-failure", "runbooks/dq-findings", "runbooks/personal-data-incident"):
+              "runbooks/outbox-failure", "runbooks/dq-findings", "runbooks/personal-data-incident",
+              "runbooks/estate-f2-pilot", "f2-follow-ups"):
         assert (REPO / f"docs/engineering/{p}.md").stat().st_size > 400, p
     assert "3×24 jam" in (REPO / "docs/engineering/runbooks/personal-data-incident.md").read_text()
     assert "t0_check" in (REPO / "docs/engineering/runbooks/t0-replica-set.md").read_text()
+
+
+F2_SECRETS = ("APP_TOKEN_SECRET", "ESTATE_FIELD_KEY")
+
+
+def test_f2_agents_map_and_adr_index():
+    a = (REPO / "AGENTS.md").read_text()
+    assert "0001–0015" in a
+    for p in ("resident_auth_v1", "resident_v1", "manager_setup_v1", "manager_households_v1", "deps_resident",
+              "crypto", "handover_engine.py", "f2-follow-ups.md", *F2_SECRETS):
+        assert p in a, p
+    assert "0015-perubahan-legacy-f2.md" in (REPO / "docs/adr/README.md").read_text()
+
+
+def test_f2_pilot_runbook_names_secrets_without_values():
+    t = (REPO / "docs/engineering/runbooks/estate-f2-pilot.md").read_text()
+    for env in F2_SECRETS:
+        assert env in t, env
+    assert 'python -c "import secrets;print(secrets.token_urlsafe(48))"' in t
+    assert 'python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"' in t
+    assert not re.search(r"(APP_TOKEN_SECRET|ESTATE_FIELD_KEY)=[A-Za-z0-9_\-]{16,}", t)
+
+
+def test_f2_evidence_points_to_existing_tests():
+    t = (REPO / "docs/superpowers/plans/2026-12-13-penghuni-f2-bukti.md").read_text()
+    refs = re.findall(r"`(backend/tests_[a-z_]+/test_[a-z0-9_]+\.py)::(test_[a-z0-9_]+)`", t)
+    assert len({name for _, name in refs}) >= 16
+    for path, name in refs:
+        src = (REPO / path).read_text()
+        assert re.search(rf"^(async )?def {name}\(", src, re.M), (path, name)

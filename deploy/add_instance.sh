@@ -65,6 +65,8 @@ JWT_SECRET=$(openssl rand -hex 48)
 SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-superadmin@estora.id}
 SUPERADMIN_PASSWORD=${SA_PASSWORD:-$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)}
 PORTAL_OTP_PEPPER=$(openssl rand -hex 32)
+APP_TOKEN_SECRET=$(openssl rand -hex 32)
+ESTATE_FIELD_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
 WHATSAPP_VERIFY_TOKEN=$(openssl rand -hex 16)
 DEMO_MODE=$DEMO_MODE
 SEED_DEMO_USERS=$DEMO_USERS

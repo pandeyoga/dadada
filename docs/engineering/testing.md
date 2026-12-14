@@ -6,8 +6,8 @@ Perintah ringkas ada di `AGENTS.md` bagian 4. Dokumen ini menjelaskan suite, har
 
 | Suite | Mongo | Isi |
 |---|---|---|
-| `backend/tests_estate/` | Replica set (wajib) | `platform_data`, `estate`, gerbang runtime G9, G10, G16, G17, G20 |
-| `backend/tests_estate_standalone/` | Standalone (wajib, tanpa replica set) | Legacy tetap jalan tanpa replica set: boot, BAST, rute estate 503, alat data; uji teks berkas deploy T0 |
+| `backend/tests_estate/` | Replica set (wajib) | `platform_data`, `estate` (identitas, rumah tangga, auth warga, notifikasi, log akses), hook BAST, gerbang runtime G9, G10, G16, G17, G20 |
+| `backend/tests_estate_standalone/` | Standalone (wajib, tanpa replica set) | Legacy tetap jalan tanpa replica set: boot, BAST tanpa event (`test_handover_hook_standalone.py`), rute estate 503, alat data; uji teks berkas deploy T0 dan rahasia F2 |
 | `backend/tests_security/` | Standalone di lokal | Suite legacy keamanan |
 | `backend/tests_ai/` | Standalone di lokal | Suite legacy AI |
 | `scripts/gates/tests/` | Tanpa Mongo | Tes gerbang statis, konfigurasi CI/pre-commit, dokumen ini |
@@ -30,21 +30,38 @@ Replica set dev: `scripts/dev/mongo_rs_init.py --host HOST:PORT [--timeout 60]` 
 
 ## Harness
 
-- Fixture `tests_estate/conftest.py`: `app`, `client`, `login`, `world`, dan `schema`.
-- `world`: org A dan B lengkap (owner, staf, token, kawasan), dibangun `estate_world.build_world`. Harness
-  ini butuh `security` legacy untuk membuat staf, jadi letaknya di `tests_estate`, bukan di
-  `platform_data` (R8).
+- Fixture `tests_estate/conftest.py`: `app`, `client`, `login`, `world`, `schema`, `legacy_docs`, `refs`.
+- Conftest kedua suite estate menyetel `APP_TOKEN_SECRET` (`secrets.token_urlsafe(48)`) dan
+  `ESTATE_FIELD_KEY` (`Fernet.generate_key()`) acak per proses. Tidak ada nilai tetap di repo.
+- `world`: org A dan B lengkap, dibangun `estate_world.build_world` sekali per sesi. Harness ini butuh
+  `security` legacy untuk membuat staf, jadi letaknya di `tests_estate`, bukan di `platform_data` (R8).
+  - Per org (`OrgWorld`): owner, staf, token, proyek, kawasan `active` (cakupan proyek utuh, operator,
+    buku, ketentuan, periode go-live, kontak eskalasi), flag menyala, dan rumah tangga hasil BAST
+    (`household_ids`, `member_ids`). Org A punya dua rumah tangga, org B satu.
+  - Warga (`world.a.residents`, `world.b.residents`, tipe `Resident`): pemilik rumah tangga yang sudah
+    menerima undangannya, berlogin dan berperangkat (`access_token`, `refresh_token`, `device_doc_id`,
+    `notification_id`). Warga org A login lewat rute `otp/verify` dengan kode staf. Org B bukan org instance
+    (R3), jadi sesinya dibuat lewat `auth_service.login`.
+  - `estate_world.make_bast_unit(org, project_id, ...)` menyiapkan unit siap BAST (unit, deal, lead,
+    pelanggan bernomor HP) untuk uji yang butuh BAST baru.
 - Helper biasa (bukan fixture) di `tests_estate/helpers.py`, diimpor `from helpers import ...`:
   `auth`, `key`, `enable`, `insert_outbox`, `insert_finding`, `owner_user`, `insert_dead_event`,
   `was_processed`.
 - `platform_data/testing/`:
   - `failpoint.failpoint(name)` (failpoint kode, aktif karena conftest menyetel `PD_TEST_FAILPOINTS=1`)
     dan `fail_command(...)` (failpoint server `configureFailPoint failCommand`);
-  - `route_walker.estate_routes(app, prefixes)` dan `fill(path, values)`;
-  - `contracts.authz_violations` (G10) dan `contracts.money_violations` (G9);
+  - `route_walker.estate_routes(app, prefixes)`, `under_prefix`, `foreign_routes`, dan `fill(path, values)`;
+  - `contracts.authz_violations` dan `contracts.marker_violations` (G10), `contracts.money_violations` dan
+    `contracts.concurrency_marked_routes` (G9);
   - `specs.probe_spec`, `specs.temp_spec(spec)`, `specs.installed_spec(spec)`;
   - `openapi_diff.estate_subset` dan `openapi_diff.breaking_changes` (G17).
-- Penanda `@pytest.mark.concurrency(route)` mendaftarkan uji konkurensi rute uang (G9).
+- Penanda `@pytest.mark.concurrency(route)` mendaftarkan uji konkurensi rute uang (G9). Penanda dibaca dari
+  AST modul uji, bukan dari sesi pytest, jadi menjalankan satu berkas atau `-k` tidak memberi pelanggaran
+  palsu.
+- Probe G10 (`tests_estate/g10_probes.py`): satu fungsi per label `x-authz` di `PROBES`, menerima
+  `(client, world, route)`. Param path diisi `fill_values(world)` dari org A; param baru tanpa nilai →
+  `KeyError` berpesan. Label baru tanpa probe membuat `test_every_authz_label_has_probe` gagal. Kontraknya
+  ada di docstring modul dan di `tenancy-and-authz.md`.
 
 ## Snapshot
 
@@ -74,6 +91,13 @@ Contoh di F1: `test_pd_install.py` (koleksi), `test_pd_transitions.py::test_conc
 (transisi), `test_pd_idempotency.py` (idempotensi), `test_pd_outbox.py` (handler), `test_pd_bizdate.py`
 (tanggal), `test_estate_manager.py` dan `test_g10_cross_tenant.py` (endpoint).
 
+Contoh di F2: `test_identity_household_schema.py` (koleksi B), `test_handover_hook.py` dan
+`tests_estate_standalone/test_handover_hook_standalone.py` (perubahan legacy #2),
+`tests_security/test_portal_otp_purpose.py` (perubahan legacy #4), `test_handover_households.py` (handler
+outbox dan rekonsiliasi), `test_resident_auth.py` (token, refresh, perangkat), `test_resident_members.py`
+(BOLA per `hid`, izin per peran, *step-up*), `test_notifications_audit.py` (notifikasi dan log akses).
+Peta bukti F2 ke uji: `docs/superpowers/plans/2026-12-13-penghuni-f2-bukti.md`.
+
 Uji gerbang wajib membuktikan gerbang **gagal** pada masukan buruk, bukan hanya lulus pada kode sekarang.
 
 ## CI (`.github/workflows/ci.yml`)
@@ -89,7 +113,8 @@ Uji gerbang wajib membuktikan gerbang **gagal** pada masukan buruk, bukan hanya 
 
 Deviasi dari spec §10.6:
 - G9, G10, G16, G20 berjalan di job `backend-tests` sebagai bagian dari `tests_estate`.
-- Pemeriksaan tipe klien live terhadap OpenAPI belum ada, karena klien live belum ada (F2, R19).
+- Pemeriksaan tipe klien live terhadap OpenAPI belum ada. Klien live F2 (`services/live/`) ditulis JS tanpa
+  tipe; kontraknya dijaga jest (`__tests__/live/`) dan snapshot G17 di sisi server.
 - G13 frontend memakai `yarn audit` (yarn 1 tanpa lockfile ter-commit, R18), bukan `npm audit`.
 
 ## Pre-commit (`.pre-commit-config.yaml`)

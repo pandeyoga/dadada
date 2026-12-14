@@ -6,11 +6,6 @@ Format tiap butir: **apa**, lalu di mana, kenapa, dan saran.
 Nomor baris mengacu ke kode saat daftar ini dibuat. Cek ulang sebelum mengerjakan.
 Hapus butirnya di PR yang menyelesaikannya.
 
-## Sebelum F2
-
-- **Penanda `x-money`/`x-scope` gagal-terbuka.** `backend/platform_data/testing/route_walker.py:46-47`. Rute tanpa `x-money` dianggap bukan rute uang, jadi G9 tidak memeriksanya. Rute tanpa `x-scope: estate` tidak diuji bocor lintas org oleh G10. Saran: wajibkan kedua penanda secara eksplisit di setiap rute estate; penanda hilang = pelanggaran.
-- **G1 tidak menangkap alias dan impor dinamis.** `scripts/gates/g01_router_no_db.py:25-37`. Lolos: `from db import db as _db`, `import platform_data` lalu atributnya, `importlib`/`__import__`. Belum ada tes untuk `db["x"]` dan impor pymongo/motor. Saran: perkuat pencocok dan tambah tesnya sebelum router F2.
-
 ## Sebelum F3
 
 - **Uji properti alokasi tidak menangkap alokasi kurang.** `backend/tests_estate/test_pd_money.py:65-74`. Uji hanya memeriksa jumlah baris + sisa = amount, dan oracle urutan memakai kunci yang sama dengan implementasi. Saran: tambah `jumlah baris == min(amount, total outstanding positif)` dan `sisa == 0` atau semua item terisi; strategi boleh memuat outstanding ≤ 0; tulis oracle urutan sendiri. Sebelum kode uang F3.
@@ -93,8 +88,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 - **Tes rate dan idempotensi rapuh atau kurang.** `backend/tests_estate/test_pd_rate.py:7`, `backend/tests_estate/test_pd_idempotency.py`. Tes rate bisa gagal di batas jendela waktu. Belum ada asersi hitungan lewat batas, `window_start`, `expires_at`, 409 bagi pemegang yang kalah ambil alih, pemegang lama selesai lebih dulu, dan panjang kunci 8/128/7. Saran: bekukan `rate.now_utc` dan tambah asersi.
 - **Tes invarian kurang.** `backend/tests_estate/test_pd_invariants.py`. Ulang `DuplicateKey`, buka ulang lewat `$nin`, dan jalur gagal `tx_probe`/CLI belum dites. Saran: tambah, sebagian di suite standalone.
 - **Celah tes rute manager.** `backend/tests_estate/test_estate_manager.py`. Jalur kode ganda dan pesan `NotFound` persis belum dites. Belum ada tes staf tanpa kunci idempotensi yang harus 403 lebih dulu. Pemulihan dunia uji tidak di `try/finally`. Saran: tambah tes dan `try/finally`.
-- **Koleksi penanda G9 lewat `session.items`.** `backend/tests_estate/test_g09_money_idempotency.py:9`. Menjalankan satu berkas atau `-k` memberi pelanggaran palsu; tes skip/xfail ikut terhitung. Saran: kumpulkan penanda dari modul, bukan dari sesi.
-- **Pencocok awalan rute tanpa batas `/`.** `backend/platform_data/testing/route_walker.py:36`. `/api/estatex` ikut cocok dengan `/api/estate`. Rute bukan `APIRoute` dilewati diam-diam. Saran: cocokkan `p` atau `p + "/"`, dan laporkan rute asing.
 - **Tes standalone dangkal.** `backend/tests_estate_standalone/test_standalone_boot.py:66` (flag tidak dibaca ulang setelah `estate-disable` 200), `:78` (tidak ada asersi setelah job), `backend/tests_estate_standalone/conftest.py:90` (`except Exception: pass`). Saran: tambah asersi dan log galat teardown.
 - **Tes dokumen belum mematok butir penting.** `scripts/gates/tests/test_docs_present.py:40-47`. Belum dipatok: `restore.md` (`--oplogReplay`, "Hasil gladi terakhir", jebakan 3 `--drop`, `MONGO_TOPOLOGY`), tujuh subjudul kartu desain, ADR 0013 (R3/R6/R7/R14), catatan `node_modules`. `docs/engineering/testing.md:37` tidak menyebut `drop_property`, `add_optional_property`, `_ok_schemas`. Langkah 4 runbook T0 (mongo sementara) belum pernah dites. Saran: patok teksnya, lengkapi daftar helper, uji langkah 4 sekali.
 

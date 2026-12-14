@@ -154,7 +154,8 @@ curl -fsS -X POST https://<domain>/api/manager/v1/instance/estate-enable \
 - Wajib header `Idempotency-Key` (8–128 karakter `A-Z a-z 0-9 _ -`). Tanpa header → 428.
 - Ditolak 503 (`replica_set_required` / `estate_not_ready`) bila `/api/estate/ready` merah.
 - Bukan owner → 403. Berhasil → `{"estate_enabled": true, "enabled_at": ...}` dan entri `audit_logs`.
-- F1 belum punya `handover_reconcile`. Pengisian rumah tangga dari BAST lama (DD-28) menyusul di F2.
+- Setelah *enable*, `estate_handover_reconcile` dibangunkan dan mengisi rumah tangga dari BAST lama (DD-28).
+  Rahasia F2, setup kawasan, dan undangan warga: `estate-f2-pilot.md`.
 
 ### 10. Rollback
 

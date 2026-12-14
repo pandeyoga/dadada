@@ -1,17 +1,21 @@
 # Lapisan data (`backend/platform_data`)
 
-Kontrak primitif spec §5.3 seperti yang dibangun di F1. Bila kode dan dokumen ini berbeda, kode yang
-berlaku. ADR terkait: 0001, 0002, 0006, 0007, 0009.
+Kontrak primitif spec §5.3 seperti yang dibangun di F1, dengan pengerasan F2. Bila kode dan dokumen ini
+berbeda, kode yang berlaku. ADR terkait: 0001, 0002, 0006, 0007, 0009.
 
 ## Batas impor (G2)
 
 - `platform_data` hanya mengimpor stdlib, `pydantic`/`pydantic_core`, `pymongo`/`bson`/`motor`,
-  `fastapi`/`starlette`, `apscheduler`, dan `platform_data.*`. Tidak pernah `estate` atau legacy.
+  `fastapi`/`starlette`, `apscheduler`, `cryptography` (dipakai `crypto.py`), dan `platform_data.*`. Tidak
+  pernah `estate` atau legacy. Dependensi `cryptography` dipatok di `backend/requirements.txt`; daftar izin
+  gerbangnya `THIRD_PARTY_PLATFORM` di `scripts/gates/common.py`.
 - `db` hanya diimpor di `platform_data/collections.py`, dan secara malas di dalam fungsi. Registry dan
   gerbang jadi bisa diimpor tanpa env Mongo.
 - `estate` di luar `adapters/` hanya mengimpor stdlib, `fastapi`/`starlette`/`pydantic`/`pydantic_core`/
   `apscheduler`, `platform_data.*`, dan `estate.*`.
-- `estate/*/models.py` hanya mengimpor `pydantic`, `typing`, dan `platform_data.schema`/`platform_data.money`.
+- `estate/**/*models.py` hanya mengimpor stdlib (`typing`, `datetime`), `pydantic`, dan
+  `platform_data.schema`/`platform_data.money`. Pengecualian: `identity/household_models.py` mengimpor tipe
+  `Permission` dari modul murni `estate.identity.roles`. Aturan ini konvensi; G2 hanya memeriksa batas di atas.
 
 ## Pintu Mongo: `collections.py`
 
@@ -29,6 +33,9 @@ berlaku. ADR terkait: 0001, 0002, 0006, 0007, 0009.
 - `name`, `model` (pydantic, wajib `ConfigDict(extra="forbid", strict=True)`), `owner` (modul penulis),
   `indexes`, `design_card` (path kartu).
 - `status_field` dan `transitions` (`{dari: frozenset(ke)}`), `patchable` (field yang boleh di-`patch`).
+- `initial_states`: status yang boleh dipakai saat `insert`. Wajib tidak kosong bila ada `status_field`, dan
+  harus subset nilai `Literal`-nya. `repo.insert` menolak status lain, jadi transisi tidak bisa dilompati
+  saat dokumen dibuat.
 - `estate_scoped` (repo menambah `estate_id`), `base_fields` (repo mengisi field dasar), `money`,
   `retention`, `legacy_refs` (`{kind: field}`, kind ∈ `unit`/`customer`/`project`/`handover`; R11).
 
@@ -37,6 +44,9 @@ berlaku. ADR terkait: 0001, 0002, 0006, 0007, 0009.
 - model tidak ketat;
 - tidak ada indeks `unique=True, business_key=True`;
 - indeks tidak diawali `("org_id", 1)`, kecuali TTL satu field atau `global_scope=True`;
+- `global_scope=True` pada indeks di luar daftar izin `schema.GLOBAL_SCOPE_INDEXES` (`uq_outbox_dedup`,
+  `ix_outbox_claim`, `uq_devices_refresh`);
+- `initial_states` kosong untuk spec berstatus, atau memuat nilai di luar `Literal` status;
 - `status_field` bukan `Literal` string, atau transisi di luar nilainya;
 - `patchable` memuat field asing atau `status_field`;
 - `legacy_refs` dengan kind asing atau field asing;
@@ -62,7 +72,9 @@ Registry (R10):
   (`index_mismatch`), bukan *drop* otomatis.
 - `readiness.check()` (cache 5 detik) menghasilkan `ready`, `tx_available`, `problems`, `warnings`.
   Tambahan kode masalah: `replica_set_required`, `check_failed`.
-- Peringatan (tidak memblokir): `outbox_lag_seconds` (> 60 detik), `outbox_dead`, `dq_open`.
+- Peringatan (tidak memblokir): `outbox_lag_seconds` (> 60 detik), `outbox_dead`, `dq_open`, dan
+  `config_missing` (jumlah dari {`APP_TOKEN_SECRET` < 32 karakter, `ESTATE_FIELD_KEY` tidak sah}, hanya bila
+  > 0; R4).
 - `write_gate(org_id, require_enabled=True)`: `replica_set_required` → `estate_not_ready` →
   `estate_disabled` (R7). `read_gate(org_id)`: hanya `estate_disabled`.
 
@@ -78,7 +90,7 @@ Registry (R10):
 
 ```python
 ctx = repo.Ctx(org_id=..., actor=ActorRef(type="staff", id=...), estate_id=None)
-r = repo.scoped(ESTATES, ctx)          # ScopeError bila org kosong, atau estate_id hilang untuk estate_scoped
+r = repo.scoped(ESTATES, ctx)          # ScopeError: lihat daftar di bawah
 await r.get(id)                        # None bila bukan milik scope → router menjawab 404
 await r.find(filter, sort=..., limit=100)   # limit 1..100
 await r.count(filter)
@@ -86,6 +98,10 @@ await r.insert(model, session=s)       # wajib sesi bertransaksi; model harus ti
 await r.patch(id, fields, expected_version=v, session=s)   # hanya `patchable`; CAS menurut versi
 ```
 
+- `scoped()` menolak (`ScopeError`): `org_id` kosong atau bukan string, `actor` bukan `ActorRef`, `estate_id`
+  bukan string tidak kosong, spec tanpa field dasar (`base_fields=False`), dan `estate_id` hilang untuk spec
+  `estate_scoped`.
+- Filter pemanggil yang memuat `$where`, `$function`, atau `$accumulator` ditolak.
 - `insert` mengisi `id` (uuid4), `org_id`, `version=1`, `created_at`, `updated_at`, `created_by`, `estate_id`
   (bila berscope kawasan), dan `history=[]` (bila ada status). Duplikat kunci → `Duplicate` (409).
 - `patch` gagal → baca ulang: tidak ada → `NotFound` (404), ada → `StateConflict` (409).
@@ -102,7 +118,7 @@ set_fields=None, session)`. Aktor diambil dari `repo.ctx` (R21).
 | Modul | Fungsi utama | Catatan |
 |---|---|---|
 | `flags.py` | `get`, `is_enabled`, `enabled_orgs`, `enable(org_id, actor, *, session)`, `disable(org_id, actor)` | `pd_instance_flags.id = org_id` (R3). `enable` dalam transaksi; `disable` tanpa transaksi |
-| `idempotency.py`, `outbox.py` | Lihat `outbox-and-idempotency.md` | |
+| `idempotency.py`, `outbox.py` | Lihat `outbox-and-idempotency.md` | `outbox.publish_standalone(...)`: seperti `publish`, tanpa transaksi (satu upsert atomik per `dedup_key`). Hanya untuk pemanggil legacy, yaitu hook BAST (`public_api.record_handover_event`) |
 | `numbering.py` | `next_number(session, *, org_id, scope, doc_type, business_date)` | `pd_doc_counters`, di dalam transaksi. Format `TGH-IPL/{scope}/{YYYY}/{000001}`; awalan lain `KWT-IPL`, `NK-IPL`, `KAS`, `RF` |
 | `money.py`, `bizdate.py` | Lihat `money.md`, `time.md` | |
 | `invariants.py` | `@register_check(code)`, `run(org_id, codes=None)` | Temuan ke `pd_dq_findings`. F1 punya `PD-01` (event outbox `dead`) |
@@ -110,6 +126,7 @@ set_fields=None, session)`. Aktor diambil dari `repo.ctx` (R21).
 | `t0_check.py` | `cd backend && python -m platform_data.t0_check` | Satu baris JSON `{"replica_set": .., "tx_probe": ..}`; exit 0 bila keduanya benar |
 | `rate.py` | `hit(org_id, bucket, *, limit, window_seconds)` | Jendela tetap di `pd_rate_counters`; lewat batas → 429 `rate_limited` |
 | `failpoints.py` | `hit(name)` | Aktif hanya bila env `PD_TEST_FAILPOINTS=1` |
+| `crypto.py` | `encrypt`, `decrypt`, `key_configured`, `mask_tail`, `mask_phone` | Fernet dari env `ESTATE_FIELD_KEY`, dibaca tiap panggilan (tanpa nilai bawaan, tanpa cache). Kunci tidak sah atau token tidak bisa didekripsi → `ConfigMissing` (503). Field terenkripsi bernama `*_enc` dan tidak pernah keluar di DTO. Rotasi kunci belum didukung (lihat `runbooks/estate-f2-pilot.md`) |
 | `errors.py` | `PDError` dan turunannya | Lihat tabel di bawah |
 
 ## Kode galat (`errors.py`)
@@ -128,6 +145,14 @@ set_fields=None, session)`. Aktor diambil dari `repo.ctx` (R21).
 | `EstateNotReady` | 503 | `estate_not_ready` |
 | `EstateDisabled` | 503 | `estate_disabled` |
 | `RateLimited` | 429 | `rate_limited` |
+| `CrossOriginRejected` | 403 | `cross_origin_rejected` |
+| `Unauthenticated` | 401 | `unauthenticated` (dengan `WWW-Authenticate: Bearer`) |
+| `InvalidCode` | 400 | `invalid_code` |
+| `StepUpRequired` | 403 | `step_up_required` |
+| `InvalidRequest` | 422 | `invalid_request` |
+| `ScopeConflict` | 422 | `scope_conflict` (turunan `InvalidRequest`) |
+| `LimitReached` | 409 | `limit_reached` |
+| `ConfigMissing` | 503 | `config_missing` |
 | `ScopeError`, `TxRequired`, `UnknownCollection`, `FailpointError` | 500 | kode internal |
 
 `estate/api/errors.py` mengubah `PDError` menjadi `application/problem+json`:
@@ -139,3 +164,7 @@ pesan bawaan supaya teks pengembang tidak bocor.
 `pd_idempotency_keys`, `pd_outbox_events`, `pd_event_consumptions`, `pd_state_transitions`,
 `pd_doc_counters`, `pd_dq_findings`, `pd_migration_runs`, `pd_rate_counters`, `pd_instance_flags`.
 Kartu desainnya: `backend/platform_data/design_card.md`.
+
+Koleksi estate F2 (daftar lengkap di `AGENTS.md` bagian 1) didaftarkan lewat `backend/estate/spec_modules.py`.
+Kartu desainnya ada di `design_card.md` tiap paket (`estate/identity/`, `estate/communication/`,
+`estate/compliance/`).
