@@ -1303,6 +1303,84 @@
         "title": "Items[StaffOut]",
         "type": "object"
       },
+      "LoginCodeIn": {
+        "additionalProperties": false,
+        "description": "Alasan `step_up` (>= 10 karakter) diperiksa service (422 `invalid_request`), bukan skema (400).",
+        "properties": {
+          "purpose": {
+            "enum": [
+              "login",
+              "step_up"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "purpose"
+        ],
+        "title": "LoginCodeIn",
+        "type": "object"
+      },
+      "LoginCodeOut": {
+        "additionalProperties": false,
+        "description": "Respons pertama memuat `code` dan `login_with` (nomor login bermasker). Putar ulang (R16) hanya\n`{replayed: true, expires_at, ttl_minutes}`: kode tidak pernah disimpan.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "login_with": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login With"
+          },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "ttl_minutes": {
+            "title": "Ttl Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expires_at",
+          "ttl_minutes"
+        ],
+        "title": "LoginCodeOut",
+        "type": "object"
+      },
       "MeOut": {
         "additionalProperties": false,
         "properties": {
@@ -1587,6 +1665,105 @@
           "status"
         ],
         "title": "MyHouseholdOut",
+        "type": "object"
+      },
+      "NotificationOut": {
+        "additionalProperties": false,
+        "description": "Tanpa `portal_user_id`, `household_id`, `dedup_key`, dan `purge_after`: tujuan navigasi lewat `ref`.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/NotificationRefOut"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "ref",
+          "read_at",
+          "created_at"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
+      "NotificationRefOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "NotificationRefOut",
+        "type": "object"
+      },
+      "NotificationsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "NotificationsOut",
         "type": "object"
       },
       "OnboardingOut": {
@@ -1876,6 +2053,20 @@
           "phone_masked"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ReadAllOut": {
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "ReadAllOut",
         "type": "object"
       },
       "ResidentMemberOut": {
@@ -3600,6 +3791,71 @@
         "x-scope": "estate"
       }
     },
+    "/api/manager/v1/households/{hid}/members/{mid}/login-code": {
+      "post": {
+        "description": "Kode diterbitkan lewat adapter SEBELUM transaksi. Transaksi mencatat `access_audit_logs` dan\nmenyelesaikan catatan idempotensi tanpa `code`; putar ulang menjawab tanpa kode. Bila transaksi gagal,\nkode itu tidak pernah tampil dan digantikan kode dari permintaan berikutnya.",
+        "operationId": "issue_login_code_api_manager_v1_households__hid__members__mid__login_code_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hid",
+            "required": true,
+            "schema": {
+              "title": "Hid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginCodeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Login Code",
+        "tags": [
+          "estate-manager-households"
+        ],
+        "x-authz": "estate_admin",
+        "x-money": false,
+        "x-scope": "estate"
+      }
+    },
     "/api/manager/v1/households/{hid}/reinstate": {
       "post": {
         "operationId": "reinstate_household_api_manager_v1_households__hid__reinstate_post",
@@ -4581,6 +4837,141 @@
           }
         },
         "summary": "My Invitations",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/notifications": {
+      "get": {
+        "operationId": "my_notifications_api_resident_v1_me_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Notifications",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/notifications/read-all": {
+      "post": {
+        "operationId": "read_all_notifications_api_resident_v1_me_notifications_read_all_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAllOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read All Notifications",
+        "tags": [
+          "estate-resident"
+        ],
+        "x-authz": "resident",
+        "x-money": false,
+        "x-scope": "account"
+      }
+    },
+    "/api/resident/v1/me/notifications/{nid}/read": {
+      "post": {
+        "operationId": "read_notification_api_resident_v1_me_notifications__nid__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nid",
+            "required": true,
+            "schema": {
+              "title": "Nid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Notification",
         "tags": [
           "estate-resident"
         ],

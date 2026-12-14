@@ -1,4 +1,210 @@
 {
+  "access_audit_logs": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "action": {
+          "bsonType": "string",
+          "enum": [
+            "reveal_phone",
+            "export",
+            "view_receipt_other",
+            "staff_login_code"
+          ]
+        },
+        "actor": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "at": {
+          "bsonType": "date"
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "ip_hash": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "purge_after": {
+          "bsonType": "date"
+        },
+        "reason": {
+          "bsonType": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "target": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "pattern": "^[a-z][a-z_]{1,39}$"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "action",
+        "actor",
+        "at",
+        "created_at",
+        "created_by",
+        "id",
+        "org_id",
+        "purge_after",
+        "reason",
+        "target",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "actor.id",
+            1
+          ],
+          [
+            "action",
+            1
+          ],
+          [
+            "at",
+            1
+          ]
+        ],
+        "name": "uq_access_audit",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "target.id",
+            1
+          ],
+          [
+            "at",
+            1
+          ]
+        ],
+        "name": "ix_access_target",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "purge_after",
+            1
+          ]
+        ],
+        "name": "ttl_access_purge",
+        "partial": null,
+        "ttl_seconds": 0,
+        "unique": false
+      }
+    ],
+    "owner": "estate.compliance.service",
+    "status_field": null,
+    "transitions": {}
+  },
   "app_devices": {
     "$jsonSchema": {
       "additionalProperties": false,
@@ -4374,6 +4580,201 @@
       }
     ],
     "owner": "estate.identity.household_service",
+    "status_field": null,
+    "transitions": {}
+  },
+  "resident_notifications": {
+    "$jsonSchema": {
+      "additionalProperties": false,
+      "bsonType": "object",
+      "properties": {
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "body": {
+          "bsonType": "string",
+          "maxLength": 1000,
+          "minLength": 1
+        },
+        "created_at": {
+          "bsonType": "date"
+        },
+        "created_by": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "enum": [
+                "staff",
+                "resident",
+                "system",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "dedup_key": {
+          "bsonType": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "household_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "bsonType": "string",
+          "enum": [
+            "step_up_notice",
+            "member_invited",
+            "household_status"
+          ]
+        },
+        "org_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "portal_user_id": {
+          "bsonType": "string",
+          "minLength": 1
+        },
+        "purge_after": {
+          "bsonType": "date"
+        },
+        "read_at": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "ref": {
+          "additionalProperties": false,
+          "bsonType": "object",
+          "properties": {
+            "id": {
+              "bsonType": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": {
+              "bsonType": "string",
+              "pattern": "^[a-z][a-z_]{1,39}$"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ]
+        },
+        "title": {
+          "bsonType": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "updated_at": {
+          "bsonType": "date"
+        },
+        "version": {
+          "bsonType": [
+            "int",
+            "long"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "body",
+        "created_at",
+        "created_by",
+        "dedup_key",
+        "id",
+        "kind",
+        "org_id",
+        "portal_user_id",
+        "purge_after",
+        "ref",
+        "title",
+        "updated_at",
+        "version"
+      ]
+    },
+    "indexes": [
+      {
+        "business_key": true,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "dedup_key",
+            1
+          ]
+        ],
+        "name": "uq_notif_dedup",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": true
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "org_id",
+            1
+          ],
+          [
+            "portal_user_id",
+            1
+          ],
+          [
+            "read_at",
+            1
+          ],
+          [
+            "created_at",
+            1
+          ]
+        ],
+        "name": "ix_notif_user",
+        "partial": null,
+        "ttl_seconds": null,
+        "unique": false
+      },
+      {
+        "business_key": false,
+        "global_scope": false,
+        "keys": [
+          [
+            "purge_after",
+            1
+          ]
+        ],
+        "name": "ttl_notif_purge",
+        "partial": null,
+        "ttl_seconds": 0,
+        "unique": false
+      }
+    ],
+    "owner": "estate.communication.service",
     "status_field": null,
     "transitions": {}
   },

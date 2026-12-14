@@ -1,4 +1,5 @@
-"""Rute rumah tangga pengelola: batch undangan backfill, daftar/detail, tangguhkan, tautan tertunda."""
+"""Rute rumah tangga pengelola: batch undangan backfill, daftar/detail, tangguhkan, tautan tertunda, kode
+masuk anggota (R16, dicatat di `access_audit_logs`)."""
 
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ from estate.api.deps import (
     require_household_staff,
     require_idempotency,
 )
-from estate.identity import household_service, queries
+from estate.compliance import service as compliance
+from estate.identity import auth_service, household_service, queries
 
 router = APIRouter(prefix="/api/manager/v1", tags=["estate-manager-households"])
 
@@ -35,6 +37,8 @@ _IDEM_BATCH_CREATE = Depends(require_idempotency("manager.v1.invite-batches.crea
 _IDEM_BATCH_SEND = Depends(require_idempotency("manager.v1.invite-batches.send"))
 _IDEM_SUSPEND = Depends(require_idempotency("manager.v1.households.suspend"))
 _IDEM_REINSTATE = Depends(require_idempotency("manager.v1.households.reinstate"))
+_IDEM_LOGIN_CODE = Depends(require_idempotency("manager.v1.members.login-code"))
+_NO_STORE = {"Cache-Control": "no-store"}
 
 # --- DTO keluar: hanya field publik (tanpa `_id`, `*_enc`, `*_hash`, `*_hmac`, nomor HP polos) -----------
 
@@ -112,6 +116,18 @@ class HouseholdDetailOut(HouseholdOut):
     members: list[MemberOut]
 
 
+class LoginCodeOut(BaseModel):
+    """Respons pertama memuat `code` dan `login_with` (nomor login bermasker). Putar ulang (R16) hanya
+    `{replayed: true, expires_at, ttl_minutes}`: kode tidak pernah disimpan."""
+
+    model_config = _STRICT
+    code: str | None = None
+    expires_at: str
+    ttl_minutes: int
+    login_with: str | None = None
+    replayed: bool = False
+
+
 def _pick(model: type[BaseModel], doc: dict[str, Any]) -> dict[str, Any]:
     return {k: doc[k] for k in model.model_fields if k in doc}
 
@@ -159,6 +175,14 @@ class StatusChangeIn(BaseModel):
     model_config = _STRICT
     reason: str = Field(min_length=household_service.REASON_MIN, max_length=household_service.REASON_MAX)
     version: int = Field(ge=1)
+
+
+class LoginCodeIn(BaseModel):
+    """Alasan `step_up` (>= 10 karakter) diperiksa service (422 `invalid_request`), bukan skema (400)."""
+
+    model_config = _STRICT
+    purpose: Literal["login", "step_up"]
+    reason: str | None = Field(None, max_length=household_service.REASON_MAX)
 
 
 # --- pembantu tulis ----------------------------------------------------------------------------------
@@ -308,3 +332,49 @@ async def reinstate_household(
         return 200, _household(doc)
 
     return await _write(idem, staff.user, fn, action="estate_household_reinstate", resource="household")
+
+
+# --- kode masuk anggota (R16, T12-a) -----------------------------------------------------------------
+
+
+@router.post("/households/{hid}/members/{mid}/login-code", response_model=LoginCodeOut, openapi_extra=_ESTATE)
+async def issue_login_code(
+    hid: str, mid: str, body: LoginCodeIn, staff: EstateStaff = _HH_W, idem: IdemRequest = _IDEM_LOGIN_CODE
+) -> JSONResponse:
+    """Kode diterbitkan lewat adapter SEBELUM transaksi. Transaksi mencatat `access_audit_logs` dan
+    menyelesaikan catatan idempotensi tanpa `code`; putar ulang menjawab tanpa kode. Bila transaksi gagal,
+    kode itu tidak pernah tampil dan digantikan kode dari permintaan berikutnya."""
+    begun = await idempotency.begin(
+        org_id=idem.org_id, actor_key=idem.actor_key, route=idem.route, key=idem.key, body_hash=idem.body_hash
+    )
+    if begun.replay is not None:
+        return JSONResponse(status_code=begun.replay[0], content=begun.replay[1], headers=_NO_STORE)
+    ctx = _ctx_at(staff)
+    reason = (body.reason or "").strip() or None
+    ttl = auth_service.STAFF_CODE_TTL_MINUTES
+    try:
+        issued, login_with = await auth_service.staff_login_code(
+            ctx, staff.user, hid=hid, mid=mid, purpose=body.purpose, reason=reason
+        )
+        expires_at = issued.expires_at.isoformat()
+        stored = {"replayed": True, "expires_at": expires_at, "ttl_minutes": ttl}
+
+        async def fn(session: Any) -> None:
+            await compliance.record_access(
+                ctx,
+                action="staff_login_code",
+                target={"type": "household_member", "id": mid},
+                reason=reason or "login",
+                ip_hash=None,
+                session=session,
+            )
+            await idempotency.complete(session, begun, 200, stored)
+
+        await tx.run_in_transaction(fn)
+    except BaseException:
+        await idempotency.abandon(begun)
+        raise
+    out = LoginCodeOut(
+        code=issued.code, expires_at=expires_at, ttl_minutes=ttl, login_with=login_with, replayed=False
+    )
+    return JSONResponse(status_code=200, content=out.model_dump(), headers=_NO_STORE)

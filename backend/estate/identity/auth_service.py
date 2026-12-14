@@ -2,7 +2,8 @@
 
 Penulis tunggal `app_devices`; status hanya lewat `platform_data.transitions` (G4). Semua tulis di
 `tx.run_in_transaction`. Token akses tidak pernah disimpan; refresh disimpan sebagai sha256 hex.
-Juga handler `member.invited` yang memastikan login penerima undangan (P2).
+Juga handler `member.invited` yang memastikan login penerima undangan (P2), dan penerbitan kode masuk staf
+untuk anggota (T12-a; kode hanya dikembalikan ke pemanggil, tidak pernah disimpan polos).
 Kartu desain: `design_card.md` (koleksi `app_devices`).
 """
 
@@ -16,12 +17,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from platform_data import bizdate, errors, flags, outbox, repo, transitions, tx
+from platform_data import bizdate, crypto, errors, flags, outbox, repo, transitions, tx
 from platform_data.schema import ActorRef
 from pydantic import BaseModel, ConfigDict, Field
 
 from estate.adapters import identity
-from estate.adapters.identity import LoginRef
+from estate.adapters.identity import LoginRef, StaffCode
+from estate.adapters.staff_auth import StaffUser
 from estate.identity import queries, tokens
 from estate.identity.household_models import DEVICES, MEMBERS, PERSONS, AppDevice
 
@@ -29,6 +31,8 @@ log = logging.getLogger("estate.identity.auth_service")
 
 IDLE_DAYS = 30
 STEP_UP_SECONDS = 300
+STAFF_CODE_TTL_MINUTES = 10  # = kode staf P0 (`portal_otp.STAFF_CODE_TTL_MIN`)
+STEP_UP_REASON_MIN = 10  # = `portal_otp.STEP_UP_REASON_MIN` (DD-31)
 IDLE = timedelta(days=IDLE_DAYS)
 SYSTEM = ActorRef(type="system", id="identity")
 RevokedBy = Literal["self", "owner", "manager", "refresh_reuse", "logout"]
@@ -279,6 +283,52 @@ async def verify_step_up(org_id: str, *, portal_user_id: str, device_doc_id: str
     if at is None:
         raise errors.Unauthenticated()
     return at
+
+
+# --- kode masuk dari pengelola (T12-a, R16) ------------------------------------------------------
+
+
+async def staff_login_code(
+    ctx: repo.Ctx, staff: StaffUser, *, hid: str, mid: str, purpose: str, reason: str | None
+) -> tuple[StaffCode, str]:
+    """Kode masuk 8 digit untuk anggota `mid` rumah tangga `hid` di kawasan `ctx.estate_id`:
+    `(kode, nomor login bermasker)`. Kode `step_up` wajib alasan >= `STEP_UP_REASON_MIN`.
+
+    Anggota di luar `hid` (atau tidak ada) -> 404. Anggota bukan `invited`/`active`, rumah tangga bukan
+    `pending_activation`/`active`, anak (I-04: tanpa akun selama belum ada persetujuan wali), atau tanpa
+    nomor -> 422 dengan alasan singkat di `extra`. Login penerima dibuat lewat fungsi legacy (R6) bila
+    orangnya belum tertaut. Kedua tulis legacy itu terjadi di sini, sebelum transaksi pencatatan pemanggil."""
+    reason = (reason or "").strip() or None
+    if purpose == "step_up" and len(reason or "") < STEP_UP_REASON_MIN:
+        raise errors.InvalidRequest(
+            f"Alasan wajib minimal {STEP_UP_REASON_MIN} karakter untuk kode verifikasi.",
+            reason="reason_required",
+        )
+    if ctx.estate_id is None:
+        raise errors.ScopeError("estate_id wajib untuk kode masuk anggota")
+    found = await queries.member_with_context(ctx.org_id, ctx.estate_id, mid)
+    if found is None or found[0]["household_id"] != hid:
+        raise errors.NotFound("Anggota tidak ditemukan.")
+    member, household, _estate, person = found
+    if member["status"] not in _OPEN_MEMBER:
+        raise errors.InvalidRequest("Anggota ini sudah tidak aktif.", reason="member_not_open")
+    if household["status"] not in queries.ACCEPTING:
+        raise errors.InvalidRequest("Rumah tangga ini sedang tidak aktif.", reason="household_not_open")
+    if person.get("is_minor"):
+        raise errors.InvalidRequest(
+            "Anak di bawah umur tidak punya akun tanpa persetujuan wali.", reason="minor"
+        )
+    phone = person.get("phone_e164")
+    if not phone:
+        raise errors.InvalidRequest("Anggota ini belum punya nomor HP.", reason="no_phone")
+    if person.get("portal_user_id"):
+        login = await identity.get_login(ctx.org_id, person["portal_user_id"])
+        if login is None:
+            raise errors.InvalidRequest("Login anggota ini nonaktif.", reason="login_inactive")
+    else:
+        login = await identity.ensure_login_for_invite(ctx.org_id, phone, person["full_name"])
+    code = await identity.issue_staff_code(ctx.org_id, login.portal_user_id, staff, purpose, reason)
+    return code, crypto.mask_phone(login.phone_e164 or phone)
 
 
 # --- konfigurasi aplikasi ------------------------------------------------------------------------

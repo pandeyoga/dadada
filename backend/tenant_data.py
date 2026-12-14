@@ -39,6 +39,8 @@ _ESTATE_FALLBACK = frozenset(
         "occupancy_periods",
         "consent_records",
         "app_devices",
+        "resident_notifications",
+        "access_audit_logs",
     }
 )
 

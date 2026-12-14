@@ -37,6 +37,7 @@ def fill_values(world: Any) -> dict[str, str]:
         "did": world.a.residents[0].device_doc_id,  # perangkat warga org A
         "mid": world.a.residents[0].member_id,  # anggota pemilik rumah tangga 1 org A
         "iid": world.a.residents[0].member_id,  # undangan (sudah diterima) pemilik rumah tangga 1 org A
+        "nid": world.a.residents[0].notification_id,  # notifikasi warga org A (undangan pemilik BAST)
     }
 
 

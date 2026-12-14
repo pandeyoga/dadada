@@ -10,6 +10,7 @@ from platform_data import bizdate, collections, crypto, repo
 from platform_data.schema import ActorRef
 
 from estate.adapters import units
+from estate.identity import roles
 from estate.identity.household_models import HOUSEHOLDS, MEMBERS, PENDING_LINKS, PERSONS
 from estate.identity.models import BOOKS, ESTATES, OPERATORS, SCOPES, STAFF, TERMS
 
@@ -318,6 +319,74 @@ async def invitations_for_login(org_id: str, portal_user_id: str, phone: str | N
 
 async def get_household(ctx: repo.Ctx, estate_id: str, hid: str, *, session: Any = None) -> dict | None:
     return await repo.scoped(HOUSEHOLDS, _at(ctx, estate_id)).get(hid, session=session)
+
+
+async def member_with_context(
+    org_id: str, estate_id: str, mid: str, *, session: Any = None
+) -> tuple[dict, dict, dict, dict] | None:
+    """`(anggota, rumah tangga, kawasan, orang)` untuk anggota `mid` di kawasan `estate_id` org ini (status
+    apa pun). Salah satunya tidak ada -> None."""
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    ectx = _at(ctx, estate_id)
+    member = await repo.scoped(MEMBERS, ectx).get(mid, session=session)
+    if member is None:
+        return None
+    household = await repo.scoped(HOUSEHOLDS, ectx).get(member["household_id"], session=session)
+    estate = await repo.scoped(ESTATES, ctx).get(estate_id, session=session)
+    person = await repo.scoped(PERSONS, ctx).get(member["person_id"], session=session)
+    if household is None or estate is None or person is None:
+        return None
+    return member, household, estate, person
+
+
+async def step_up_households(
+    org_id: str, portal_user_id: str, phone: str | None, *, session: Any = None
+) -> list[dict]:
+    """Rumah tangga yang belum `ended` tempat orang login ini anggota `active`, jendela berlaku apa pun
+    (T12-b: pemberitahuan keamanan lebih baik berlebih): `[{person, household, estate}]`, satu baris per
+    rumah tangga, urut kawasan lalu waktu bergabung."""
+    people = {p["id"]: p for p in await persons_for_login(org_id, portal_user_id, phone, session=session)}
+    if not people:
+        return []
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    out: list[dict] = []
+    for est in await repo.scoped(ESTATES, ctx).find(sort=[("code", 1)], session=session):
+        ectx = _at(ctx, est["id"])
+        flt = {"person_id": {"$in": sorted(people)}, "status": "active"}
+        rows = await repo.scoped(MEMBERS, ectx).find(flt, sort=_JOINED, session=session)
+        hids = sorted({m["household_id"] for m in rows})
+        if not hids:
+            continue
+        homes = await repo.scoped(HOUSEHOLDS, ectx).find({"id": {"$in": hids}}, session=session)
+        open_homes = {h["id"]: h for h in homes if h["status"] in NOT_ENDED}
+        for m in rows:
+            h = open_homes.pop(m["household_id"], None)
+            if h is not None:
+                out.append({"person": people[m["person_id"]], "household": h, "estate": est})
+    return out
+
+
+async def owner_logins(org_id: str, estate: dict, hid: str, *, session: Any = None) -> list[str]:
+    """`portal_user_id` anggota `owner`/`co_owner` rumah tangga `hid` yang `active` dan jendela berlakunya
+    memuat hari ini (zona kawasan), orangnya bukan anak, tidak tergabung, dan sudah tertaut login. Urut
+    waktu bergabung, tanpa duplikat. Login nonaktif disaring pemanggil (adapter)."""
+    ctx = repo.Ctx(org_id=org_id, actor=_READER)
+    flt = {"household_id": hid, "role": {"$in": sorted(roles.OWNER_ROLES)}, "status": "active"}
+    rows = await repo.scoped(MEMBERS, _at(ctx, estate["id"])).find(flt, sort=_JOINED, session=session)
+    today = bizdate.estate_today(estate)
+    rows = [m for m in rows if in_window(m, today)]
+    if not rows:
+        return []
+    ids = sorted({m["person_id"] for m in rows})
+    found = await repo.scoped(PERSONS, ctx).find({"id": {"$in": ids}}, session=session)
+    persons = {p["id"]: p for p in found}
+    out: list[str] = []
+    for m in rows:
+        p = persons.get(m["person_id"]) or {}
+        pu = p.get("portal_user_id")
+        if pu and not p.get("is_minor") and p.get("merged_into") is None and pu not in out:
+            out.append(pu)
+    return out
 
 
 async def household_members(ctx: repo.Ctx, estate_id: str, hid: str, *, session: Any = None) -> list[dict]:

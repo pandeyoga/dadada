@@ -31,6 +31,7 @@ class Resident:
     device_doc_id: str
     access_token: str  # dari login; kedaluwarsa 15 menit
     refresh_token: str
+    notification_id: str = ""  # notifikasi in-app undangan pemilik (`member.invited`, Task 12)
 
     @property
     def token(self) -> str:
@@ -224,7 +225,21 @@ async def build_world(client, login) -> World:
     b.residents = [await _service_resident(b, b.household_ids[0])]
     for res in (*a.residents, *b.residents):
         await _accept_owner(res)
+        res.notification_id = await _invite_notification(res)
     return World(a=a, b=b)
+
+
+async def _invite_notification(res: Resident) -> str:
+    """Id notifikasi in-app undangan pemilik BAST (`member.invited`, Task 12): satu per pemilik."""
+    from estate.communication.models import NOTIFICATIONS
+    from platform_data import repo
+    from platform_data.schema import ActorRef
+
+    ctx = repo.Ctx(org_id=res.org_id, actor=ActorRef(type="system", id="uji"))
+    flt = {"portal_user_id": res.portal_user_id, "kind": "member_invited"}
+    rows = await repo.scoped(NOTIFICATIONS, ctx).find(flt)
+    assert len(rows) == 1, "undangan pemilik BAST harus menjadi satu notifikasi in-app"
+    return rows[0]["id"]
 
 
 async def _accept_owner(res: Resident) -> None:

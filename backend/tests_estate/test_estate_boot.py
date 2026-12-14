@@ -263,9 +263,15 @@ def test_handler_modules_loaded_and_failures_logged(monkeypatch, caplog):
     assert handler_modules.HANDLER_MODULES == (
         "estate.identity.household_service",
         "estate.identity.auth_service",
+        "estate.communication.service",
     )
     assert "identity.on_handover_issued" in outbox._HANDLERS["handover.issued"]
-    assert "identity.ensure_invitee_login" in outbox._HANDLERS["member.invited"]
+    # Notifikasi undangan in-app melihat login yang baru dibuat handler P2: urutan ini disengaja (R21).
+    assert list(outbox._HANDLERS["member.invited"]) == [
+        "identity.ensure_invitee_login",
+        "communication.member_invited_inapp",
+    ]
+    assert list(outbox._HANDLERS["step_up.staff_code_used"]) == ["communication.step_up_notice"]
     assert "identity.on_handover_cancelled" in outbox._HANDLERS["handover.cancelled"]
     assert "identity.relink_pending" in outbox._HANDLERS["scope.created"]
     monkeypatch.setattr(handler_modules, "HANDLER_MODULES", ("estate.modul_handler_tidak_ada",))

@@ -1,5 +1,5 @@
 """Rute warga: profil dan rumah tangga sendiri, undangan (R11), anggota rumah tangga (step-up), kontak
-darurat.
+darurat, notifikasi in-app sendiri.
 
 Otorisasi dibaca dari DB tiap permintaan (`require_member`): rumah tangga lain atau org lain -> 404, anggota
 tanpa izin -> 403. Nomor HP warga keluar hanya bermasker. Login penerima undangan dibuat lewat fungsi legacy
@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from platform_data import bizdate, crypto, errors, idempotency
+from platform_data import bizdate, crypto, errors, idempotency, tx
 from pydantic import BaseModel, ConfigDict, Field
 
 from estate.adapters import identity
@@ -26,6 +26,8 @@ from estate.api.deps_resident import (
     resident_gate,
 )
 from estate.api.resident_auth_v1 import ProfileOut
+from estate.communication import queries as notification_queries
+from estate.communication import service as notifications
 from estate.identity import auth_service, member_service, queries
 from estate.identity.member_service import EmergencyContactIn, MemberInviteIn
 
@@ -126,6 +128,36 @@ class EmergencyContactsOut(BaseModel):
     version: int
 
 
+class NotificationRefOut(BaseModel):
+    model_config = _STRICT
+    type: str
+    id: str
+
+
+class NotificationOut(BaseModel):
+    """Tanpa `portal_user_id`, `household_id`, `dedup_key`, dan `purge_after`: tujuan navigasi lewat `ref`."""
+
+    model_config = _STRICT
+    id: str
+    kind: str
+    title: str
+    body: str
+    ref: NotificationRefOut
+    read_at: str | None
+    created_at: str
+
+
+class NotificationsOut(BaseModel):
+    model_config = _STRICT
+    items: list[NotificationOut]
+    next_cursor: str | None
+
+
+class ReadAllOut(BaseModel):
+    model_config = _STRICT
+    updated: int
+
+
 # --- DTO masuk ---------------------------------------------------------------------------------------
 
 
@@ -196,6 +228,19 @@ def _member_out(doc: dict) -> dict:
 
 async def _view(ctx: Any, doc: dict, session: Any) -> dict:
     return _member_out((await queries.with_people(ctx, [doc], session=session))[0])
+
+
+def _notification(doc: dict) -> dict:
+    read_at = doc.get("read_at")
+    return NotificationOut(
+        id=doc["id"],
+        kind=doc["kind"],
+        title=doc["title"],
+        body=doc["body"],
+        ref=NotificationRefOut(**doc["ref"]),
+        read_at=read_at.isoformat() if read_at else None,
+        created_at=doc["created_at"].isoformat(),
+    ).model_dump()
 
 
 def _contacts(household: dict) -> dict:
@@ -284,6 +329,39 @@ async def accept_invitation(
         return 200, AcceptOut(member_id=m["id"], household=_mine(m, household, estate)).model_dump()
 
     return await _write(idem, fn)
+
+
+# --- notifikasi (milik login sendiri; milik warga lain -> 404) ---------------------------------------
+
+
+@router.get("/me/notifications", response_model=NotificationsOut, openapi_extra=_ACCOUNT)
+async def my_notifications(
+    cursor: str | None = Query(None, min_length=1, max_length=64),
+    limit: int = Query(20, ge=1, le=100),
+    principal: ResidentPrincipal = _RES_R,
+) -> dict:
+    page = await notification_queries.list_notifications(
+        principal.org_id, principal.portal_user_id, cursor=cursor, limit=limit
+    )
+    return {"items": [_notification(d) for d in page["items"]], "next_cursor": page["next_cursor"]}
+
+
+@router.post("/me/notifications/read-all", response_model=ReadAllOut, openapi_extra=_ACCOUNT)
+async def read_all_notifications(principal: ResidentPrincipal = _RES_W) -> dict:
+    ctx = _ctx(principal)
+    n = await tx.run_in_transaction(
+        lambda s: notifications.mark_all_read(ctx, principal.portal_user_id, session=s)
+    )
+    return {"updated": n}
+
+
+@router.post("/me/notifications/{nid}/read", response_model=NotificationOut, openapi_extra=_ACCOUNT)
+async def read_notification(nid: str, principal: ResidentPrincipal = _RES_W) -> dict:
+    ctx = _ctx(principal)
+    doc = await tx.run_in_transaction(
+        lambda s: notifications.mark_read(ctx, principal.portal_user_id, nid, session=s)
+    )
+    return _notification(doc)
 
 
 # --- anggota rumah tangga ----------------------------------------------------------------------------
