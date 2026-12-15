@@ -1,6 +1,16 @@
 # Video Launch Estora — Alur dan Naskah (Developer dan Penghuni)
 
-Status: **revisi 3** (15 Des 2026). Naskah disetujui. Arah visual Video 1 diperbarui, dan draf gaya 0:00–0:42 sudah dirender untuk diulas.
+Status: **revisi 4** (15 Des 2026). Naskah disetujui. Draf gaya Video 1 (0:00–0:42) dirender ulang sesuai masukan pemilik.
+
+Perubahan dari revisi 3:
+- Lantai grid dihapus dari semua adegan. Ruang biru kini memakai berkas cahaya lembut, kabut, dan partikel.
+- Perkenalan menampilkan ilustrasi kawasan: rumah, pohon, developer, sales, dan keluarga penghuni.
+- Kartu judul bab 01 ditemani karakter sales. Notifikasi lead muncul dari ponselnya.
+- Transisi dibuat lebih halus:
+  - kilau putih lembut menggantikan lingkaran biru es;
+  - chip bab membesar dan menjadi jendela ke bab 01, tanpa jeda layar biru datar;
+  - perpindahan antar layar dipercepat dan diperlambat secara lembut;
+  - blur gerak dari 4 sub-frame per frame di bagian yang bergerak cepat.
 
 Perubahan dari revisi 2:
 - Video 1 (Developer) memakai palet biru sistem dan ruang 3D yang lebih imersif. Lihat bagian 2, "Arah visual".
@@ -14,7 +24,7 @@ Perubahan dari draf 1:
 Gaya mengikuti klip uji 15 detik yang sudah disetujui, dengan acuan video Numtera:
 - animasi antarmuka dengan teks besar dan fokus kabur;
 - kartu UI terangkat keluar dari layar;
-- layar asli Estora, tanpa 3D rumah.
+- layar asli Estora. Rumah dan orang tampil sebagai ilustrasi datar, bukan model 3D.
 
 ## 1. Ringkasan
 
@@ -56,16 +66,19 @@ Istilah di tabel:
   - Navy `#030E1C`–`#0A2E52` untuk ruang gelap.
   - Tinta `#0B2540` untuk teks di latar terang.
   - Hijau `#209F59` hanya ada di logo.
-- **Ruang imersif.** Bab fitur berlangsung di ruang biru gelap, dengan lantai grid cetak biru, partikel berkedalaman, dan cahaya yang bergeser pelan.
-  - Kamera terbang menembus judul bab, lalu berpindah antar layar dengan *whip-pan* dan blur gerak.
+- **Ruang imersif.** Bab fitur berlangsung di ruang biru gelap, dengan berkas cahaya lembut, kabut, dan partikel berkedalaman. Tanpa grid.
+  - Kamera terbang menembus judul bab, lalu berpindah antar layar dengan gerak yang dipercepat dan diperlambat halus, ditambah blur gerak.
   - Layar sistem tampil sebagai **jendela aplikasi melayang** yang miring dalam 3D.
   - Bagian UI **terangkat berlapis**: kartu angka, tab tahap, dan baris lead naik ke arah kamera, lalu kembali ke tempatnya.
-  - Perkenalan memakai latar biru es yang terang, lalu kamera menyelam ke chip bab yang terpilih.
+  - Perkenalan memakai latar biru es yang terang. Chip bab yang terpilih membesar dan menjadi jendela ke bab itu.
+- **Ilustrasi.** Rumah isometrik, pohon, dan orang tanpa wajah digambar datar (SVG) dengan palet yang sama.
+  - Tokoh: developer berhelm, sales berlanyard dengan tablet atau ponsel, dan keluarga penghuni.
+  - Dipakai untuk mengisi adegan yang tidak menampilkan layar sistem.
 - **Kontras teks.** Setiap teks di layar minimal **4,5:1** terhadap latar di belakangnya (WCAG AA).
   - Teks putih hanya di atas navy, ditambah lapisan gelap di sisi kiri tempat teks.
   - Teks tinta hanya di atas biru es.
   - Gradasi "Kenalkan" dibatasi ke biru tua. Ujung biru langit dibuang karena hanya mencapai 2,4:1 di latar es.
-  - Diperiksa dengan skrip yang mengukur piksel teks terhadap latar pada frame hasil render. Hasil draf 0:00–0:42: terendah 5,1:1.
+  - Diperiksa dengan skrip yang mengukur piksel teks terhadap latar pada frame hasil render. Hasil draf 0:00–0:42 revisi 4: terendah 6,0:1.
 
 ### 2.0 Pembuka: kacau (00:00–00:10)
 
@@ -74,19 +87,19 @@ Istilah di tabel:
 | 00:00–00:08 | Kartu muncul bertumpuk dan bergerak:<br>• badge "48 lead belum di-follow up";<br>• grup WA "Mandor Blok A — 37 foto";<br>• `data_lead_pameran_FINAL_v3.xlsx`;<br>• `RAB_struktur_rev5.xlsx` dengan sel `#REF!`;<br>• chat "Pak, berkas KPR saya kurang apa?";<br>• chat "Rumah saya sudah sampai mana?";<br>• tagihan subkon jatuh tempo;<br>• "12 panggilan tak terjawab". | Bergantian: **"Lead di lima kanal."** → **"Progres di grup WhatsApp."** → **"Anggaran di file Excel ke-7."** |
 | 00:08–00:10 | Semua kartu tersedot ke tengah | **"Semuanya terpisah."** |
 
-### 2.1 Perkenalan (00:10–00:18)
+### 2.1 Perkenalan (00:10–00:16)
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:10–00:18 | Lingkaran biru es membuka adegan. "Kenalkan" muncul huruf demi huruf, lalu logo, lalu chip bab berderet (Penjualan · Stok · KPR · Pembangunan · AI · Purnajual) | **"Kenalkan"** → logo → **"Satu sistem untuk developer perumahan. Dari lead pertama sampai serah terima kunci."** |
+| 00:10–00:16 | Kilau putih lembut membuka adegan biru es. Rumah digambar dengan garis cahaya, lalu terisi warna dan lampu jendelanya menyala. Dua rumah tetangga dan pohon muncul, lalu developer, sales, dan keluarga penghuni. "Kenalkan" muncul huruf demi huruf, lalu logo, lalu chip bab berderet (Penjualan · Stok · KPR · Pembangunan · AI · Purnajual). Chip 01 menyala, lalu membesar menjadi jendela ke bab Penjualan | **"Kenalkan"** → logo → **"Satu sistem untuk developer perumahan. Dari lead pertama sampai serah terima kunci."** |
 
-### 2.2 Bab Penjualan (00:18–00:42, 24 detik)
+### 2.2 Bab Penjualan (00:16–00:42, 26 detik)
 
 Layar: H04, H07, I03, H06, H13.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:18–00:21 | Kartu judul | Kicker **"Penjualan"** · Judul **"Tidak ada lead yang terlewat."** |
+| 00:16–00:21 | Kamera masuk lewat chip 01. Kartu judul di kiri. Di kanan, sales memegang ponsel, dan tiga notifikasi lead (Meta Ads, Walk-in, WhatsApp) muncul dari ponselnya | Kicker **"Penjualan"** · Judul **"Tidak ada lead yang terlewat."** |
 | 00:21–00:28 | Jendela pipeline lead terbang masuk dan melayang di ruang biru. Chip sumber (Meta Ads, Google Ads, Walk-in, Pameran, WhatsApp, Website) melayang masuk ke pipeline, dan Total Lead naik dari 42 ke 48. Kartu angka, tab tahap, dan satu baris lead terangkat berlapis. Tahap baris itu berganti dari *Nurturing* ke *Booking*, dan angka tab Booking bertambah | **"Lead dari iklan, pameran, dan walk-in masuk ke satu pipeline."** |
 | 00:28–00:35 | Pindah ke inbox WhatsApp. Pesan masuk: "Halo, saya tertarik unit Tipe 45…". Kartu "Draf balasan AI" terangkat ke arah kamera, tombol "Kirim" ditekan, gelembung terkirim | **"AI menyiapkan draf balasan. Tim Anda yang menekan kirim."** |
 | 00:35–00:40 | Kartu agenda "Survei lokasi · Sabtu 10.00" jatuh ke tanggal 19 Desember. Kartu atribusi menumbuhkan batang booking per sumber iklan | **"Dari chat pertama sampai survei, semuanya tercatat."** · Sub **"Termasuk iklan mana yang menghasilkan booking."** |
@@ -290,11 +303,14 @@ Layar: W14, W15, W17, W16, W25.
 - logo dan chip;
 - mockup ponsel 3D;
 - kartu terangkat dan angka bertambah;
-- transisi lingkaran dan zoom-through.
+- zoom-through.
 
 **Komponen baru:**
 - jendela aplikasi melayang 3D dengan lapisan UI terangkat;
-- ruang biru dengan lantai grid cetak biru;
+- ruang biru dengan berkas cahaya dan kabut, tanpa grid;
+- ilustrasi rumah isometrik, pohon, dan tokoh (developer, sales, penghuni);
+- transisi kilau putih dan chip yang membuka menjadi jendela;
+- blur gerak dari sub-frame;
 - layar terbagi warga dan satpam;
 - kartu lead berpindah kolom;
 - kurva-S tergambar;
@@ -318,5 +334,5 @@ Layar: W14, W15, W17, W16, W25.
 - keputusan waktu rilis Video 2 (lihat bagian 4).
 
 Batas mutu: hasilnya setara motion design yang rapi, tetapi belum setara studio animasi.
-- Blur gerak hanya ada pada perpindahan kamera yang cepat, belum per objek.
-- Tidak ada karakter atau tokoh animasi; "jari" yang menekan tombol digambarkan sebagai lingkaran sentuh.
+- Blur gerak dihitung dari 4 sub-frame, hanya pada bagian yang bergerak cepat.
+- Tokoh berupa ilustrasi datar tanpa wajah dengan gerak lengan sederhana, bukan animasi karakter penuh. "Jari" yang menekan tombol digambarkan sebagai lingkaran sentuh.
