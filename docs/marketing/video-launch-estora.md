@@ -1,6 +1,14 @@
 # Video Launch Estora — Alur dan Naskah (Developer dan Penghuni)
 
-Status: **revisi 4** (15 Des 2026). Naskah disetujui. Draf gaya Video 1 (0:00–0:42) dirender ulang sesuai masukan pemilik.
+Status: **revisi 5** (15 Des 2026). Video 1 (Developer) selesai dirender utuh: 2 menit 25 detik, satu berkas MP4 (1920×1080, 30 fps).
+
+Perubahan dari revisi 4:
+- Bab 02–06 dan penutup dibangun dengan gaya yang sama dengan bab 01.
+- Bab 06 diberi kartu judul baru: kicker **"Purnajual"**, judul **"Serah terima, bukan akhir."** Developer menyerahkan kunci kepada keluarga pembeli.
+- Isi bab 06 dan layar yang dipakai disesuaikan. Lihat bagian 2.7.
+- Kamera di kartu judul berhenti sedikit lebih jauh, agar judul tidak terpotong di tepi kiri.
+- Jendela lama memudar sebelum teks bab berikutnya muncul. Teks putih tidak pernah berada di atas layar putih.
+- Semua teks di layar diperiksa kontrasnya. Rasio terendah 4,9:1 (batas 4,5:1).
 
 Perubahan dari revisi 3:
 - Lantai grid dihapus dari semua adegan. Ruang biru kini memakai berkas cahaya lembut, kabut, dan partikel.
@@ -109,40 +117,40 @@ Layar: H04, H07, I03, H06, H13.
 
 ### 2.3 Bab Stok unit dan jaringan agen (00:42–01:02, 20 detik)
 
-Layar: H19, P03, M03, M04.
+Layar: H19, P03, M03.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
 | 00:42–00:45 | Kartu judul | Kicker **"Stok unit"** · Judul **"Unit ready, terlihat saat itu juga."** |
-| 00:45–00:52 | Site plan diperbesar perlahan. Kavling "Tersedia" menyala satu per satu dan penghitung naik ke **14 tersedia**. Satu kavling berubah warna menjadi "Dipesan" | **"Satu site plan untuk tim marketing, pembeli, dan agen."** |
+| 00:45–00:52 | Site plan diperbesar perlahan. Kavling "Tersedia" menyala satu per satu dan penghitung naik ke 15. Kavling A-04 berubah warna menjadi "Dipesan", dan penghitung turun ke **14 tersedia** | **"Satu site plan untuk tim marketing, pembeli, dan agen."** |
 | 00:52–00:57 | Ponsel pembeli masuk dari kanan dengan peta kavling yang sama dan tanda "Milik Anda" | **"Pembeli melihat unitnya sendiri."** |
-| 00:57–01:02 | Ponsel agen: katalog unit tersedia. Tautan beratribusi dan simulasi KPR dibagikan ke WhatsApp. Kartu rujukan bergerak dari "Lead" ke "Booking" | **"Agen membagikan unit ready dengan tautan yang tercatat atas namanya."** |
+| 00:57–01:02 | Ponsel agen: katalog unit tersedia. Tautan beratribusi dan simulasi KPR dibagikan ke WhatsApp. Di papan "Rujukan saya", kartu pembeli bergerak dari "Calon" ke "Booking" | **"Agen membagikan unit ready dengan tautan yang tercatat atas namanya."** |
 
 ### 2.4 Bab KPR dan pembayaran (01:02–01:20, 18 detik)
 
-Layar: I12, P06, P04, H23.
+Layar: I12, P04, H23. P06 tidak dipakai karena menampilkan nama bank.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
 | 01:02–01:05 | Kartu judul | Kicker **"KPR"** · Judul **"Berkas KPR lengkap sebelum ke bank."** |
 | 01:05–01:12 | Jendela "Cek berkas KPR": daftar dokumen dicentang satu per satu (KTP ✓, KK ✓), lalu "NPWP · kurang" dan "Slip gaji · kurang" menyala merah | **"AI membaca foto dokumen dan menandai yang masih kurang."** |
-| 01:12–01:20 | Layar terbagi dua. Kiri: ponsel pembeli dengan status KPR dan jadwal cicilan uang muka. Kanan: layar keuangan developer dengan piutang di baris yang sama | **"Pembeli dan tim keuangan melihat jadwal cicilan yang sama."** |
+| 01:12–01:20 | Ponsel pembeli (jadwal cicilan uang muka) dan kartu piutang tim keuangan berdampingan. Pembeli menekan "Bayar" untuk uang muka 3. Seberkas cahaya membawa pembayaran ke kartu keuangan, dan baris yang sama berubah menjadi **Lunas** di kedua sisi | **"Pembeli dan tim keuangan melihat jadwal cicilan yang sama."** · Sub **"Satu pembayaran, tercatat di kedua sisi."** |
 
 ### 2.5 Bab Pembangunan (01:20–01:44, 24 detik)
 
-Layar: H16, H17, I13, I11, P02.
+Layar: H16, I13, I11, P02.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
 | 01:20–01:23 | Kartu judul | Kicker **"Pembangunan"** · Judul **"Progres dan anggaran, tanpa menunggu laporan akhir bulan."** |
-| 01:23–01:29 | Papan unit: baris unit A-01 menyala dengan deviasi "−33 %". Garis kurva-S rencana dan realisasi tergambar | **"Deviasi jadwal terlihat per unit."** |
-| 01:29–01:34 | Kartu foto lapangan terangkat dengan label analisis "Perkiraan progres 45–55 %" | **"AI membaca foto lapangan dan memperkirakan progres."** |
-| 01:34–01:38 | Kartu peringatan anggaran meluncur masuk: "Struktur: realisasi 114,8 % dari RAB" | **"Anggaran meleset? Anda tahu lebih dulu."** |
-| 01:38–01:44 | Adegan dari klip uji: ponsel pembeli, kartu "Tahap Bangun 72 %" dan foto terangkat | **"Pembeli melihat progresnya sendiri. Telepon 'sudah sampai mana?' berkurang."** |
+| 01:23–01:30 | Papan unit: baris unit A-01 menyala dengan deviasi "−33 %". Garis kurva-S rencana dan realisasi tergambar | **"Deviasi jadwal terlihat per unit."** |
+| 01:30–01:35 | Kartu foto lapangan terangkat dengan label analisis "Perkiraan progres 45–55 %" | **"AI membaca foto lapangan dan memperkirakan progres."** |
+| 01:35–01:40 | Kartu peringatan anggaran meluncur masuk: "Struktur: realisasi 114,8 % dari RAB" | **"Anggaran meleset? Anda tahu lebih dulu."** |
+| 01:40–01:44 | Ponsel pembeli (P02): kartu "Tahap Bangun 72 %" dan foto terangkat | **"Pembeli melihat progresnya sendiri. Telepon 'sudah sampai mana?' berkurang."** |
 
 ### 2.6 Bab Estora AI (01:44–02:02, 18 detik)
 
-Layar: I10, I01, I02, H14.
+Layar: I10. Kartu briefing, laporan, dan persetujuan dibuat ulang di depan jendela Copilot.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
@@ -151,18 +159,23 @@ Layar: I10, I01, I02, H14.
 | 01:53–01:58 | Copilot: pertanyaan "Buat laporan funnel penjualan bulan ini" diketik, panel laporan dengan grafik bergeser masuk, tombol "Unduh PDF" berdenyut | **"Tanya dengan bahasa sehari-hari. Laporan langsung jadi."** |
 | 01:58–02:02 | Kartu persetujuan: AI mengusulkan tindakan dan menunggu tombol "Setujui" | **"AI tidak bertindak tanpa persetujuan Anda."** |
 
-### 2.7 Bab Setelah serah terima (02:02–02:16, 14 detik)
+### 2.7 Bab Purnajual (02:02–02:16, 14 detik)
 
-Layar: T01, I05, H27, K01, W01, M02, H01.
+Layar: T01, W01, H27, H01, K01, M02.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 02:02–02:07 | Ponsel menampilkan "Selamat datang di rumah baru". Lalu "Tanya Estora" menjawab pertanyaan pembeli, dan keluhan masuk ke antrean CS | **"Setelah kunci diserahkan, hubungan Anda dengan pembeli tidak berhenti."** |
-| 02:07–02:16 | Kamera mundur. Empat layar (developer, penghuni, pengelola, mitra) tersusun dan tersambung garis cahaya ke titik tengah Estora | **"Satu ekosistem: developer, penghuni, pengelola, dan mitra."** |
+| 02:02–02:05 | Kartu judul. Developer menyerahkan kunci kepada ayah, lalu sang ayah mengangkat kunci bersama ibu dan anak | Kicker **"06 · Purnajual"** · Judul **"Serah terima, bukan akhir."** |
+| 02:05–02:10 | Ponsel penghuni: "Selamat datang di rumah baru", lalu beranda. Jari menekan "Lapor rusak". Kartu laporan "Keran dapur bocor · Rina Ayu · C-12" terbang ke antrean Komplain & CS. Baris baru masuk di urutan teratas, Total Komplain naik dari 3 ke 4, Terbuka dari 1 ke 2 | **"Setelah kunci diserahkan, hubungan Anda dengan pembeli tidak berhenti."** |
+| 02:10–02:16 | Kamera mundur. Empat layar (Developer, Penghuni, Pengelola, Mitra) tersusun mengelilingi logo Estora dan tersambung garis cahaya | **"Satu ekosistem: developer, penghuni, pengelola, dan mitra."** |
 
-### 2.8 Penutup (02:16–02:24)
+"Tanya Estora" (I05) tidak dipakai, supaya bab 14 detik ini tetap fokus pada satu alur.
 
-Logo, lalu **"a better way to live"**, lalu **"Jadwalkan demo Estora"** dan [situs atau WhatsApp].
+### 2.8 Penutup (02:16–02:25)
+
+Kilau putih membuka adegan biru es. Kawasan ilustrasi muncul bersama tim developer dan keluarga penghuni; sang ayah mengangkat kunci. Lalu logo, **"a better way to live"**, dan tombol **"Jadwalkan demo Estora"**. Video berakhir dengan pudar ke putih.
+
+Kontak (situs atau WhatsApp) belum dicantumkan karena masih menunggu pemilik. Baris kontak bisa ditambahkan di bawah tombol tanpa mengubah adegan lain.
 
 ---
 
@@ -271,7 +284,11 @@ Layar: W14, W15, W17, W16, W25.
 
 - **Sistem developer dan Estora AI** (layar H dan I) sudah berjalan, dengan data demo.
   - Label demo pada tangkapan layar ditutup: "DATA DEMO", "SIMULASI", "Data simulasi", "Kanal: simulation", dan tombol "Simulasi Lead Masuk".
-  - Alamat email PIC di pipeline diganti "Tim Sales A/B".
+  - Alamat email PIC di pipeline diganti "Tim Sales A/B". Alamat email PIC di papan unit (H16) dan log lapangan (I13) diganti "Tim Lapangan". Alamat email di Control Tower (H01) ditutup.
+  - Label "Mode simulasi" di jendela Cek berkas KPR (I12), Copilot (I10), dan peringatan anggaran (I11) ditutup.
+  - **Isi kartu AI di bab 03–05 adalah contoh ilustrasi** dengan angka data contoh: hasil cek berkas KPR, analisis foto lapangan ("45–55 %"), peringatan anggaran ("114,8 %"), briefing pagi, laporan funnel, dan kartu persetujuan. Fiturnya ada di sistem (Estora AI tahap 2b–2e); kartunya dibuat ulang dalam HTML agar tajam saat diperbesar.
+  - Pembayaran uang muka 3 di bab 03 dan tiket "Keran dapur bocor" di bab 06 adalah data contoh yang ditambahkan ke tangkapan layar.
+  - Tidak ada nama bank di video.
   - **Teks draf balasan AI di video adalah contoh ilustrasi.** Mode demo menghasilkan teks pengganti. Alurnya sama dengan sistem: AI menyusun draf, dan staf menekan Kirim.
   - Angka pada kartu atribusi dan agenda survei adalah data contoh.
 - **Aplikasi penghuni** sebagian besar masih prototipe: keamanan, tagihan, pasar, jasa, komunitas, dan pembayaran di aplikasi. Yang sudah berjalan sungguhan baru login warga, rumah tangga, dan undangan anggota (F2).
@@ -331,7 +348,7 @@ Layar: W14, W15, W17, W16, W25.
 4. Potongan per bab (20–30 detik) dan versi 9:16 untuk media sosial.
 
 **Yang dibutuhkan dari pemilik:**
-- kontak untuk ajakan Video 1;
+- kontak untuk ajakan Video 1 (situs atau nomor WhatsApp), untuk ditambahkan di bawah tombol "Jadwalkan demo Estora";
 - lagu berlisensi bila ingin potongan adegan mengikuti ketukan;
 - keputusan waktu rilis Video 2 (lihat bagian 4).
 
