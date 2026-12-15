@@ -1,6 +1,11 @@
 # Video Launch Estora — Alur dan Naskah (Developer dan Penghuni)
 
-Status: **draf revisi 2 untuk disetujui** (15 Des 2026).
+Status: **revisi 3** (15 Des 2026). Naskah disetujui. Arah visual Video 1 diperbarui, dan draf gaya 0:00–0:42 sudah dirender untuk diulas.
+
+Perubahan dari revisi 2:
+- Video 1 (Developer) memakai palet biru sistem dan ruang 3D yang lebih imersif. Lihat bagian 2, "Arah visual".
+- Layar sistem tampil sebagai jendela aplikasi melayang, bukan mockup laptop.
+- Bagian 4 mencatat teks contoh dan label demo yang ditutup.
 
 Perubahan dari draf 1:
 - Setiap bagian dibuat lebih panjang, 18–30 detik per bab. Draf 1 hanya 6–12 detik.
@@ -44,6 +49,24 @@ Istilah di tabel:
 
 ## 2. Video 1 — Estora untuk Developer (± 2:25)
 
+**Arah visual.** Video ini mengikuti warna sistem developer yang biru, bukan hijau mint klip uji.
+- **Palet:**
+  - Biru sistem `#066784`, sama dengan warna utama aplikasi.
+  - Biru langit `#18A9EB` dan biru es `#7DD3FC` untuk cahaya dan garis.
+  - Navy `#030E1C`–`#0A2E52` untuk ruang gelap.
+  - Tinta `#0B2540` untuk teks di latar terang.
+  - Hijau `#209F59` hanya ada di logo.
+- **Ruang imersif.** Bab fitur berlangsung di ruang biru gelap, dengan lantai grid cetak biru, partikel berkedalaman, dan cahaya yang bergeser pelan.
+  - Kamera terbang menembus judul bab, lalu berpindah antar layar dengan *whip-pan* dan blur gerak.
+  - Layar sistem tampil sebagai **jendela aplikasi melayang** yang miring dalam 3D.
+  - Bagian UI **terangkat berlapis**: kartu angka, tab tahap, dan baris lead naik ke arah kamera, lalu kembali ke tempatnya.
+  - Perkenalan memakai latar biru es yang terang, lalu kamera menyelam ke chip bab yang terpilih.
+- **Kontras teks.** Setiap teks di layar minimal **4,5:1** terhadap latar di belakangnya (WCAG AA).
+  - Teks putih hanya di atas navy, ditambah lapisan gelap di sisi kiri tempat teks.
+  - Teks tinta hanya di atas biru es.
+  - Gradasi "Kenalkan" dibatasi ke biru tua. Ujung biru langit dibuang karena hanya mencapai 2,4:1 di latar es.
+  - Diperiksa dengan skrip yang mengukur piksel teks terhadap latar pada frame hasil render. Hasil draf 0:00–0:42: terendah 5,1:1.
+
 ### 2.0 Pembuka: kacau (00:00–00:10)
 
 | Waktu | Gerak di layar | Teks di layar |
@@ -55,7 +78,7 @@ Istilah di tabel:
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:10–00:18 | Lingkaran mint membuka adegan. "Kenalkan" muncul huruf demi huruf, lalu logo, lalu chip bab berderet (Penjualan · Stok · KPR · Pembangunan · AI · Purnajual) | **"Kenalkan"** → logo → **"Satu sistem untuk developer perumahan. Dari lead pertama sampai serah terima kunci."** |
+| 00:10–00:18 | Lingkaran biru es membuka adegan. "Kenalkan" muncul huruf demi huruf, lalu logo, lalu chip bab berderet (Penjualan · Stok · KPR · Pembangunan · AI · Purnajual) | **"Kenalkan"** → logo → **"Satu sistem untuk developer perumahan. Dari lead pertama sampai serah terima kunci."** |
 
 ### 2.2 Bab Penjualan (00:18–00:42, 24 detik)
 
@@ -64,9 +87,10 @@ Layar: H04, H07, I03, H06, H13.
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
 | 00:18–00:21 | Kartu judul | Kicker **"Penjualan"** · Judul **"Tidak ada lead yang terlewat."** |
-| 00:21–00:28 | Laptop melayang menampilkan pipeline lead. Label sumber (Meta Ads, Google Ads, Walk-in, pameran) menyala bergantian. Satu kartu lead terangkat dan berpindah dari *Nurturing* ke *Booking*, dan angka Booking bertambah | **"Lead dari iklan, pameran, dan walk-in masuk ke satu pipeline."** |
+| 00:21–00:28 | Jendela pipeline lead terbang masuk dan melayang di ruang biru. Chip sumber (Meta Ads, Google Ads, Walk-in, Pameran, WhatsApp, Website) melayang masuk ke pipeline, dan Total Lead naik dari 42 ke 48. Kartu angka, tab tahap, dan satu baris lead terangkat berlapis. Tahap baris itu berganti dari *Nurturing* ke *Booking*, dan angka tab Booking bertambah | **"Lead dari iklan, pameran, dan walk-in masuk ke satu pipeline."** |
 | 00:28–00:35 | Pindah ke inbox WhatsApp. Pesan masuk: "Halo, saya tertarik unit Tipe 45…". Kartu "Draf balasan AI" terangkat ke arah kamera, tombol "Kirim" ditekan, gelembung terkirim | **"AI menyiapkan draf balasan. Tim Anda yang menekan kirim."** |
-| 00:35–00:42 | Kartu agenda "Survey lokasi · Sabtu 10.00" masuk ke kalender. Kartu atribusi menunjukkan kampanye mana yang menghasilkan booking | **"Dari chat pertama sampai survey, semuanya tercatat. Termasuk iklan mana yang menghasilkan booking."** |
+| 00:35–00:40 | Kartu agenda "Survei lokasi · Sabtu 10.00" jatuh ke tanggal 19 Desember. Kartu atribusi menumbuhkan batang booking per sumber iklan | **"Dari chat pertama sampai survei, semuanya tercatat."** · Sub **"Termasuk iklan mana yang menghasilkan booking."** |
+| 00:40–00:42 | Kamera mundur. Pipeline, inbox, dan kartu survei tersambung garis cahaya | **"Satu alur penjualan, dari iklan sampai survei."** |
 
 ### 2.3 Bab Stok unit dan jaringan agen (00:42–01:02, 20 detik)
 
@@ -231,7 +255,10 @@ Layar: W14, W15, W17, W16, W25.
 ## 4. Catatan kejujuran isi
 
 - **Sistem developer dan Estora AI** (layar H dan I) sudah berjalan, dengan data demo.
-  - Banner "Mode simulasi" pada tangkapan layar AI tidak ikut ditampilkan. Isi kartu tetap sama dengan yang dihasilkan sistem.
+  - Label demo pada tangkapan layar ditutup: "DATA DEMO", "SIMULASI", "Data simulasi", "Kanal: simulation", dan tombol "Simulasi Lead Masuk".
+  - Alamat email PIC di pipeline diganti "Tim Sales A/B".
+  - **Teks draf balasan AI di video adalah contoh ilustrasi.** Mode demo menghasilkan teks pengganti. Alurnya sama dengan sistem: AI menyusun draf, dan staf menekan Kirim.
+  - Angka pada kartu atribusi dan agenda survei adalah data contoh.
 - **Aplikasi penghuni** sebagian besar masih prototipe: keamanan, tagihan, pasar, jasa, komunitas, dan pembayaran di aplikasi. Yang sudah berjalan sungguhan baru login warga, rumah tangga, dan undangan anggota (F2).
   - Saran: **rilis Video 2 bersamaan dengan peluncuran aplikasi ke kawasan pertama**.
   - Bila tayang lebih awal, tambahkan teks kecil **"Fitur hadir bertahap"** di penutup.
@@ -266,7 +293,8 @@ Layar: W14, W15, W17, W16, W25.
 - transisi lingkaran dan zoom-through.
 
 **Komponen baru:**
-- mockup laptop;
+- jendela aplikasi melayang 3D dengan lapisan UI terangkat;
+- ruang biru dengan lantai grid cetak biru;
 - layar terbagi warga dan satpam;
 - kartu lead berpindah kolom;
 - kurva-S tergambar;
@@ -290,6 +318,5 @@ Layar: W14, W15, W17, W16, W25.
 - keputusan waktu rilis Video 2 (lihat bagian 4).
 
 Batas mutu: hasilnya setara motion design yang rapi, tetapi belum setara studio animasi.
-- Belum ada motion blur sungguhan.
-- Gerak kamera masih sederhana.
+- Blur gerak hanya ada pada perpindahan kamera yang cepat, belum per objek.
 - Tidak ada karakter atau tokoh animasi; "jari" yang menekan tombol digambarkan sebagai lingkaran sentuh.
