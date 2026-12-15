@@ -71,8 +71,10 @@ Istilah di tabel:
   - Layar sistem tampil sebagai **jendela aplikasi melayang** yang miring dalam 3D.
   - Bagian UI **terangkat berlapis**: kartu angka, tab tahap, dan baris lead naik ke arah kamera, lalu kembali ke tempatnya.
   - Perkenalan memakai latar biru es yang terang. Chip bab yang terpilih membesar dan menjadi jendela ke bab itu.
-- **Ilustrasi.** Rumah isometrik, pohon, dan orang tanpa wajah digambar datar (SVG) dengan palet yang sama.
-  - Tokoh: developer berhelm, sales berlanyard dengan tablet atau ponsel, dan keluarga penghuni.
+- **Ilustrasi.** Rumah isometrik, pohon, dan orang digambar datar (SVG) dengan palet yang sama.
+  - Rumah: genteng bergaris, kusen jendela dengan pantulan kaca, panel kayu, teras dengan kanopi, lampu dinding, semak, pagar rendah, dan jalan setapak.
+  - Pohon ketapang kencana bertingkat yang khas perumahan, ditambah pohon bulat.
+  - Tokoh berwajah sederhana: developer dengan helm dan rompi proyek, sales berblazer dan berlanyard dengan tablet atau ponsel, serta keluarga penghuni (ayah, anak, ibu berhijab).
   - Dipakai untuk mengisi adegan yang tidak menampilkan layar sistem.
 - **Kontras teks.** Setiap teks di layar minimal **4,5:1** terhadap latar di belakangnya (WCAG AA).
   - Teks putih hanya di atas navy, ditambah lapisan gelap di sisi kiri tempat teks.
@@ -335,4 +337,4 @@ Layar: W14, W15, W17, W16, W25.
 
 Batas mutu: hasilnya setara motion design yang rapi, tetapi belum setara studio animasi.
 - Blur gerak dihitung dari 4 sub-frame, hanya pada bagian yang bergerak cepat.
-- Tokoh berupa ilustrasi datar tanpa wajah dengan gerak lengan sederhana, bukan animasi karakter penuh. "Jari" yang menekan tombol digambarkan sebagai lingkaran sentuh.
+- Tokoh berupa ilustrasi datar berwajah sederhana dengan gerak lengan sederhana, bukan animasi karakter penuh. "Jari" yang menekan tombol digambarkan sebagai lingkaran sentuh.
