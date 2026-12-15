@@ -1,6 +1,16 @@
 # Video Launch Estora — Alur dan Naskah (Developer dan Penghuni)
 
-Status: **revisi 5** (15 Des 2026). Video 1 (Developer) selesai dirender utuh: 2 menit 25 detik, satu berkas MP4 (1920×1080, 30 fps).
+Status: **revisi 6** (15 Des 2026). Kedua video selesai dirender utuh, masing-masing satu berkas MP4 (1920×1080, 30 fps):
+- Video 1 (Developer): 2 menit 25 detik.
+- Video 2 (Penghuni): 2 menit 44,5 detik.
+
+Perubahan dari revisi 5:
+- Video 2 dibangun dengan gaya dan komponen Video 1, tetapi memakai **palet hijau** aplikasi penghuni. Lihat bagian 3, "Arah visual".
+- Isi dan waktu bagian 3 disesuaikan dengan video jadi. Teks di layar yang berbeda dari naskah revisi 5 ditandai di tiap bab.
+- Bab 05 mendapat beat keempat, **"Mitra kawasan"**: layar pengelola "Mitra layanan dan pasar" (K07) dan lencana "Mitra dikurasi pengelola kawasan".
+- Penutup Video 2 tidak memakai tombol. Ajakannya berupa kalimat "Tanyakan Estora di perumahan pilihan Anda."
+- Bagian 4 mencatat semua yang ditutup, diganti, atau dibuat ulang di Video 2.
+- Semua teks di layar Video 2 diperiksa kontrasnya. Rasio terendah 4,7:1 (batas 4,5:1).
 
 Perubahan dari revisi 4:
 - Bab 02–06 dan penutup dibangun dengan gaya yang sama dengan bab 01.
@@ -40,7 +50,7 @@ Gaya mengikuti klip uji 15 detik yang sudah disetujui, dengan acuan video Numter
 |---|---|---|
 | Penonton | Pemilik dan direksi developer perumahan | Pembeli rumah dan warga kawasan |
 | Pesan inti | Satu sistem dari lead pertama sampai serah terima, dan hubungan dengan pembeli tidak putus setelahnya | Satu aplikasi dari booking sampai hidup sehari-hari di kawasan |
-| Durasi | ± 2 menit 25 detik | ± 2 menit 45 detik |
+| Durasi | 2 menit 25 detik | 2 menit 44,5 detik |
 | Jumlah bab | 6 bab fitur | 6 bab fitur |
 | Ajakan | Jadwalkan demo (kontak menyusul) | Tanyakan Estora di perumahan pilihan Anda |
 
@@ -179,7 +189,7 @@ Kontak (situs atau WhatsApp) belum dicantumkan karena masih menunggu pemilik. Ba
 
 ---
 
-## 3. Video 2 — Estora untuk Penghuni (± 2:45)
+## 3. Video 2 — Estora untuk Penghuni (2:44,5)
 
 Urutan bab mengikuti perjalanan warga:
 1. menunggu rumah;
@@ -191,92 +201,106 @@ Urutan bab mengikuti perjalanan warga:
 
 Video ditutup dengan bab paling hangat (komunitas) supaya mengalir ke "a better way to live".
 
+**Arah visual.** Komponen dan gerak sama dengan Video 1. Warnanya mengikuti aplikasi penghuni yang hijau.
+- **Palet:**
+  - Hijau sistem `#006E5A`, sama dengan warna utama aplikasi penghuni.
+  - Hijau muda `#2FBF8A` dan hijau es `#8EF0C4` untuk cahaya dan garis.
+  - Hijau gelap `#072D2A`–`#041E1D` untuk ruang gelap.
+  - Tinta `#00353B` untuk teks di latar terang.
+- **Ruang imersif** sama dengan Video 1: berkas cahaya lembut, kabut, dan partikel, tanpa grid. Layar aplikasi tampil di **ponsel melayang** yang miring dalam 3D. Layar pengelola (K07) tampil sebagai jendela.
+- **Ilustrasi.** Rumah, pohon, dan tokoh sama dengan Video 1, ditambah:
+  - satpam kawasan berseragam dengan ponsel;
+  - tetangga berhijab hijau;
+  - lapak pasar warga isometrik dengan tenda bergaris, papan "Pasar warga", nasi kuning, kotak brownies, kopi botol, dan keranjang cabai.
+- **Kontras teks.** Sama dengan Video 1: minimal 4,5:1. Judul bab diberi bayangan gelap tipis agar tetap terbaca di atas cahaya figur. Hasil ukur Video 2: terendah 4,7:1.
+- **Label "Visi Estora · segera hadir"** tampil setiap kali fitur perangkat diangkat ke depan: langkah kunci pintu dan kamera (bab 02), kartu "Rumah aman" yang memuat status pintu dan kamera (bab 02), kunci pintu (bab 03), dan kamera kawasan (bab 03).
+
 ### 3.0 Pembuka: kacau (00:00–00:10)
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:00–00:08 | Kartu muncul dengan nuansa personal:<br>• chat ke marketing "Rumah saya sudah sampai mana?" (centang dua, belum dibalas);<br>• "Uang muka 3 dari 5: transfer ke rekening mana?";<br>• grup warga "Air mati lagi?";<br>• kurir "Bu, paketnya dititip di mana?";<br>• "Atap bocor, sudah lapor 2 minggu";<br>• kwitansi IPL kertas;<br>• "Ada yang tahu tukang AC dekat sini?" | **"Menunggu kabar rumah."** → **"Bingung bayar ke mana."** → **"Lapor, lalu menunggu lagi."** |
-| 00:08–00:10 | Kartu tersedot ke tengah | **"Seharusnya punya rumah tidak serepot ini."** |
+| 00:00–00:08 | Kamera terbang menembus ruang penuh kartu:<br>• chat ke Marketing Estora "Rumah saya sudah sampai mana?" (belum dibalas, 3 hari);<br>• ke Admin Keuangan "Uang muka 3 dari 5: transfer ke rekening mana?";<br>• grup warga "Air mati lagi?", "Ada yang tahu tukang AC dekat sini?", "Siapa yang jual nasi kuning pagi-pagi?";<br>• kurir "Bu, paketnya dititip di mana?";<br>• ke pengelola "Atap bocor, sudah lapor 2 minggu.";<br>• satpam "Pak, ada tamu di depan. Atas nama siapa?";<br>• kwitansi IPL tulisan tangan, tagihan IPL "Bayar tunai di kantor pengelola";<br>• badge "128 pesan di Grup Warga Blok C", "4 panggilan tak terjawab", "12 foto progres tanpa keterangan", "5 pengumuman, mana yang terbaru?". | **"Menunggu kabar rumah."** → **"Bingung bayar ke mana."** → **"Lapor, lalu menunggu lagi."** |
+| 00:08–00:10 | Kartu tersedot ke pusaran, lalu kilau putih | **"Seharusnya punya rumah tidak serepot ini."** |
 
-### 3.1 Perkenalan (00:10–00:18)
-
-**"Kenalkan"** → logo → **"Satu aplikasi untuk rumah Anda. Dari booking sampai tinggal di dalamnya."**
-
-Setelah itu chip bab berderet: Progres · Serah terima · Keamanan · Urusan rumah · Pasar & jasa · Komunitas.
-
-### 3.2 Bab Menunggu rumah jadi (00:18–00:40, 22 detik)
-
-Layar: P01, P02, P04, P05, P06.
+### 3.1 Perkenalan (00:10–00:16)
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:18–00:21 | Kartu judul | Kicker **"Saat rumah dibangun"** · Judul **"Lihat rumah Anda tumbuh, setiap minggu."** |
-| 00:21–00:27 | Kartu "Perjalanan rumah Anda": Booking ✓ dan Cek kredit ✓ menyala, lalu titik "Bangun" berdenyut | **"Setiap tahap terlihat, dari booking sampai serah terima."** |
-| 00:27–00:33 | Adegan klip uji: kartu progres 72 % dan foto "Pintu, jendela, dan listrik" terangkat | **"Foto lapangan dan persentase bangun langsung di ponsel."** |
-| 00:33–00:40 | "Uang muka 3 dari 5" dibayar lewat virtual account. Status berubah menjadi **Lunas** dan kuitansi muncul. Kartu simulasi KPR "Rp1.062.500 / bulan" menyusul | **"Cicilan uang muka dan status KPR, jelas tanpa bertanya."** |
+| 00:10–00:16 | Kilau membuka adegan hijau es. Rumah digambar dengan garis cahaya lalu terisi warna. Dua rumah tetangga, pohon, dan warga muncul. "Kenalkan" muncul huruf demi huruf, lalu logo. Chip bab berderet: Progres · Serah terima · Keamanan · Urusan rumah · Pasar & jasa · Komunitas. Chip 01 menyala, lalu membesar menjadi jendela ke bab 01 | **"Kenalkan"** → logo → **"Satu aplikasi untuk rumah Anda."** · **"Dari booking sampai tinggal di dalamnya."** |
 
-### 3.3 Bab Serah terima (00:40–00:54, 14 detik)
+### 3.2 Bab 01 · Saat rumah dibangun (00:16–00:40, 24 detik)
 
-Layar: T01, ConnectStep, PeopleStep, W01.
+Layar: P01, P02, P04, P05, kartu simulasi KPR.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 00:40–00:44 | Layar "Selamat datang di rumah baru" disertai kilau cahaya | **"Kunci diserahkan. Aplikasinya ikut pindah rumah."** |
-| 00:44–00:50 | Tiga langkah berurutan, masing-masing dicentang:<br>1. "Menghubungkan kunci pintu…" → "Kunci pintu terhubung", lalu kamera;<br>2. undang keluarga (Dimas, suami; Alya, anak);<br>3. kontak darurat. | **"Hubungkan rumah, undang keluarga, isi kontak darurat. Sekali jalan."** · label kecil **"Visi Estora · segera hadir"** pada langkah perangkat |
-| 00:50–00:54 | Tampilan berubah dari beranda pembeli ke beranda warga dengan status **"Rumah aman"** | — |
+| 00:16–00:20 | Kartu judul. Ibu pembeli dan anaknya berdiri di samping rumah yang menggambar dirinya sendiri. Pil "Tahap Bangun" naik sampai 72 % | Kicker **"01 · Saat rumah dibangun"** · Judul **"Lihat rumah Anda tumbuh, setiap minggu."** |
+| 00:20–00:25 | Kartu "Perjalanan rumah Anda" terangkat. Booking ✓ dan Cek kredit ✓ menyala, titik "Bangun" berdenyut | Kicker **"Perjalanan rumah"** · **"Setiap tahap terlihat, dari booking sampai serah terima."** |
+| 00:26–00:31 | Kartu progres 72 % dan foto terbaru "Pintu, jendela, dan listrik" terangkat | Kicker **"Foto progres"** · **"Foto lapangan dan persentase bangun langsung di ponsel."** |
+| 00:32–00:40 | Jadwal cicilan: "Uang muka 3 dari 5" dibayar lewat virtual account. Baris berubah **Lunas**, kuitansi "Pembayaran berhasil · Rp1.000.000" muncul. Kartu "Simulasi KPR · C-12 · Rp1.062.500/bulan × 20 tahun" dengan status "Menunggu rumah siap" menyusul | Kicker **"Cicilan dan KPR"** · **"Cicilan uang muka dan status KPR, jelas tanpa bertanya."** |
 
-### 3.4 Bab Keamanan (00:54–01:24, 30 detik)
+### 3.3 Bab 02 · Serah terima (00:40–00:54, 14 detik)
 
-Layar: W02, W03, W07, S03, W27, W08, S02, W05.
-
-| Waktu | Gerak di layar | Teks di layar |
-|---|---|---|
-| 00:54–00:57 | Kartu judul | Kicker **"Keamanan"** · Judul **"Rumah dan kawasan, terjaga dari genggaman."** |
-| 00:57–01:03 | **Pintu.** Tombol "Geser untuk buka" bergerak, status "Terkunci" berubah menjadi "Terbuka". Lalu kartu kode akses sementara terangkat: "Bu Siti · ART · PIN 4821 · sampai 25 Des", dengan tombol WhatsApp dan Cabut | **"Kode sementara untuk ART atau tukang. Bisa dicabut kapan saja."** · label **"Visi Estora · segera hadir"** |
-| 01:03–01:11 | **Tamu.** Warga membuat undangan, dan QR tamu terangkat lalu dikirim lewat WhatsApp. Layar terbagi: ponsel satpam memindai QR → **"Tamu valid"** → dicatat masuk. Di ponsel warga muncul notifikasi "Tamu tiba di gerbang" | **"Tamu cukup tunjukkan QR. Satpam memeriksa, Anda langsung diberi tahu."** |
-| 01:11–01:20 | **SOS.** Jari menahan tombol SOS, dan cincin hitung mundur 3 detik terisi. Pilih "Kemalingan". Layar terbagi: ponsel satpam berubah merah ("DARURAT · Kemalingan · Blok C-12") dan tombol "Terima & menuju" ditekan. Ponsel warga: langkah Terkirim → Diterima menyala, "Pak Joko menuju rumah Anda" | **"Tahan 3 detik. Satpam dan keluarga langsung tahu."** |
-| 01:20–01:24 | **Kawasan.** Grid CCTV kawasan "LIVE" dengan kartu "6 kamera aktif · 2 satpam bertugas" | **"Kamera kawasan dan satpam bertugas, terlihat dari rumah."** · label **"Visi Estora · segera hadir"** |
-
-### 3.5 Bab Urusan rumah (01:24–01:46, 22 detik)
-
-Layar: W10, W12, W21, W22, W25.
+Layar: T01, langkah hubungkan perangkat, keluarga, kontak darurat, W01.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 01:24–01:27 | Kartu judul | Kicker **"Urusan rumah"** · Judul **"Iuran, laporan, dan garansi tanpa antre ke kantor pengelola."** |
-| 01:27–01:33 | Kartu "IPL Desember · Rp150.000" terangkat, "Bayar sekarang" ditekan, status berubah menjadi **Lunas**. Grafik kas kawasan tumbuh: "Masuk Rp3.600.000 · Keluar Rp2.500.000" | **"Iuran jelas. Kas kawasan terbuka untuk semua warga."** |
-| 01:33–01:40 | Lapor kerusakan "Atap dapur merembes saat hujan deras" dengan foto. Langkah Dibuat → Diverifikasi → Dikerjakan → Selesai menyala satu per satu | **"Lapor kerusakan dengan foto, pantau sampai selesai."** |
-| 01:40–01:46 | Kartu garansi "Struktur dan pondasi · sisa 9 tahun 5 bulan" | **"Garansi rumah tercatat, klaim dari aplikasi."** |
+| 00:40–00:44 | Kartu judul. Keluarga menerima kunci di depan rumah yang lampunya menyala; sang ayah mengangkat kunci | Kicker **"02 · Serah terima"** · Judul **"Kunci diserahkan. Aplikasinya ikut pindah rumah."** |
+| 00:44–00:51 | "Selamat datang di rumah baru", lalu tiga langkah:<br>1. "Menghubungkan…" → kunci pintu dan kamera terhubung (berlabel **"Visi Estora · segera hadir"**);<br>2. undang keluarga (Dimas Pratama, suami; Alya Pratama, anak);<br>3. kontak darurat. | Kicker **"Siap huni"** · **"Hubungkan rumah, undang keluarga, isi kontak darurat. Sekali jalan."** |
+| 00:52–00:54 | Beranda pembeli tersapu menjadi beranda warga. Kartu **"Rumah aman"** terangkat, dengan label **"Visi Estora · segera hadir"** | Kicker **"Beranda warga"** · **"Beranda pembeli berganti menjadi beranda warga."** (baru; naskah revisi 5 tanpa teks) |
 
-### 3.6 Bab Pasar warga dan jasa rumah (01:46–02:14, 28 detik)
+### 3.4 Bab 03 · Keamanan (00:54–01:24, 30 detik)
+
+Layar: W03, W07, S03, W27, W08, S02, W05.
+
+| Waktu | Gerak di layar | Teks di layar |
+|---|---|---|
+| 00:54–00:58 | Kartu judul. Warga dan satpam kawasan di depan rumah; pil "Rumah aman" | Kicker **"03 · Keamanan"** · Judul **"Rumah dan kawasan, terjaga dari genggaman."** |
+| 00:58–01:04 | **Pintu.** "Geser untuk buka", status "Terkunci" menjadi "Terbuka". Kartu kode sementara "Bu Siti · ART · PIN 4821 · sampai 25 Des 2026" terangkat, dengan tombol WhatsApp dan Cabut | Kicker **"Kunci pintu"** · **"Kode sementara untuk ART atau tukang. Bisa dicabut kapan saja."** · label **"Visi Estora · segera hadir"** |
+| 01:05–01:11 | **Tamu.** QR undangan tamu terangkat. Ponsel satpam masuk di sebelahnya: garis pindai menyapu, lalu **"Tamu valid"**. Di ponsel warga muncul notifikasi "Tamu Sari Lestari sudah masuk" | Kicker **"Tamu"** · **"Tamu cukup tunjukkan QR. Satpam memeriksa, Anda langsung diberi tahu."** |
+| 01:12–01:20 | **SOS.** Tombol SOS ditahan, cincin 3 detik terisi. Pilih "Kemalingan", kirim. Ponsel satpam berubah merah ("DARURAT · Kemalingan · Blok C-12"), "Terima & menuju" ditekan. Ponsel warga: "Pak Joko menuju rumah Anda" | Kicker **"Tombol darurat"** · **"Tahan 3 detik. Satpam dan keluarga langsung tahu."** |
+| 01:20–01:24 | **Kawasan.** "Keamanan kawasan · 6 kamera aktif". Grid kamera berlabel LIVE dan "Simulasi" terangkat, lalu daftar satpam bertugas | Kicker **"Kamera kawasan"** · **"Kamera kawasan dan satpam bertugas, terlihat dari rumah."** · label **"Visi Estora · segera hadir"** |
+
+### 3.5 Bab 04 · Urusan rumah (01:24–01:46, 22 detik)
+
+Layar: W10, W12, W21, W22.
+
+| Waktu | Gerak di layar | Teks di layar |
+|---|---|---|
+| 01:24–01:28 | Kartu judul. Ayah dengan ponsel dan anaknya; pil "IPL Desember · Lunas" | Kicker **"04 · Urusan rumah"** · Judul **"Iuran, laporan, dan garansi tanpa antre ke kantor pengelola."** |
+| 01:28–01:35 | "IPL Desember · Rp150.000" → bayar lewat virtual account → kuitansi **Lunas**. Laporan kas kawasan November terangkat: saldo Rp23.600.000, masuk Rp3.600.000, keluar Rp2.500.000 | Kicker **"Iuran dan kas"** · **"Iuran jelas. Kas kawasan terbuka untuk semua warga."** |
+| 01:35–01:41 | Formulir lapor kerusakan dengan foto dan teks "Atap dapur merembes saat hujan deras", dikirim. Status "Dibuat", dan laporan sebelumnya sudah "Dikerjakan" | Kicker **"Lapor kerusakan"** · **"Lapor kerusakan dengan foto, pantau sampai selesai."** |
+| 01:41–01:46 | Daftar garansi rumah. Kartu "Struktur dan pondasi" terangkat, tombol "Klaim" berdenyut | Kicker **"Garansi"** · **"Garansi rumah tercatat, klaim dari aplikasi."** |
+
+### 3.6 Bab 05 · Pasar & jasa (01:46–02:14, 28 detik)
 
 Layar: W18 (dengan keranjang dan bayar), W19 (dengan pesan jadwal), K07.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 01:46–01:49 | Kartu judul | Kicker **"Pasar warga"** · Judul **"Belanja dari tetangga."** |
-| 01:49–01:57 | Kartu produk melayang masuk berlapis: Nasi kuning komplit (Bu Ratna · D-10 · Rp15.000), Kue brownies kukus, Es kopi susu botol, Bibit cabai rawit, Beras premium 5 kg (Minimarket Estora · Ruko R-01). Filter "Warga / Tenant" berpindah | **"Dagangan warga dan tenant ruko kawasan, dalam satu pasar."** |
-| 01:57–02:03 | "Tambah" ditekan dua kali, badge keranjang naik 1 → 3. Keranjang naik dari bawah: 2 × Nasi kuning, 1 × Es kopi, total **Rp42.000**. "Bayar sekarang" ditekan, lalu kuitansi "Pesanan terbayar" | **"Pesan, bayar, selesai. Penjual cukup di ujung gang."** |
-| 02:03–02:11 | Pindah ke jasa rumah. Daftar jasa dengan rating bergulir: Servis AC ★4,8, Laundry kiloan, Katering harian, Les privat SD, Isi ulang galon. Pilih "Servis AC · Pak Hendra · B-05". Lembar "Pesan jadwal" terisi: tanggal, jam kedatangan, catatan "AC kamar utama kurang dingin". Status **"Dijadwalkan"** | **"Servis AC, laundry, katering, sampai les privat. Pesan jadwal dalam beberapa ketukan."** |
-| 02:11–02:14 | Lencana kecil "Mitra dikurasi pengelola kawasan" | **"Warga berjualan, tetangga berbelanja, ekonomi kawasan tumbuh."** |
+| 01:46–01:50 | Kartu judul. Lapak pasar warga: penjual tetangga di balik meja melambai, ibu membeli lewat ponsel, anak menunjuk dagangan; pil "Pesanan terbayar" | Kicker **"05 · Pasar & jasa"** · Judul **"Belanja dari tetangga."** |
+| 01:50–01:56 | Kartu produk terangkat berlapis (nasi kuning, brownies, kopi botol, dan lainnya). Filter berpindah ke "Tenant": produk ruko seperti beras premium dari Minimarket Estora | Kicker **"Pasar warga"** · **"Dagangan warga dan tenant ruko kawasan, dalam satu pasar."** |
+| 01:57–02:04 | "Tambah" ditekan, badge keranjang 1 → 3. Keranjang naik dari bawah, total **Rp42.000**. Bayar lewat virtual account, lalu kuitansi "Pembayaran berhasil" | Kicker **"Pesan dan bayar"** · **"Pesan, bayar, selesai. Penjual cukup di ujung gang."** |
+| 02:04–02:11 | Daftar jasa rumah bergulir. "Pesan" pada Servis AC (Pak Hendra · B-05). Lembar pesan jadwal: tanggal, jam kedatangan, catatan "AC kamar utama kurang dingin". Status **"Dijadwalkan"** | Kicker **"Jasa rumah"** · **"Servis AC, laundry, katering, sampai les privat. Pesan jadwal dalam beberapa ketukan."** |
+| 02:11–02:14 | Ponsel mundur. Jendela pengelola "Mitra layanan dan pasar" (K07) masuk, baris Pak Hendra menyala. Lencana **"Mitra dikurasi pengelola kawasan"** | Kicker **"Mitra kawasan"** (baru) · **"Warga berjualan, tetangga berbelanja, ekonomi kawasan tumbuh."** |
 
-### 3.7 Bab Komunitas (02:14–02:34, 20 detik)
+### 3.7 Bab 06 · Komunitas (02:14–02:34, 20 detik)
 
 Layar: W14, W15, W17, W16, W25.
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 02:14–02:17 | Kartu judul | Kicker **"Komunitas"** · Judul **"Kenal tetangga, bukan hanya alamatnya."** |
-| 02:17–02:22 | Pengumuman tersemat "Penyemprotan nyamuk (fogging)" turun dari atas. Acara "Kerja bakti Minggu, 6 Des": "Saya ikut" ditekan, angka hadir 14 → 15 | **"Pengumuman dan acara warga, langsung dari pengelola."** |
-| 02:22–02:27 | Polling "Jam ronda malam sebaiknya mulai pukul berapa?": pilih 22.00, lalu batang hasil tumbuh (21.00: 18 · 22.00: 26 · 23.00: 7) | **"Keputusan kawasan diambil bersama."** |
-| 02:27–02:34 | Kartu grup hobi beterbangan (Ibu-ibu Estora 48, Bapak-bapak Ronda 36, Pecinta Tanaman 27, Klub Futsal Estora 22) dan "Gabung" ditekan. Lalu booking "Lapangan serbaguna · 19.00" berstatus **Dikonfirmasi** | **"Grup hobi, lapangan, dan balai warga. Tinggal pilih."** |
+| 02:14–02:18 | Kartu judul. Dua rumah bertetangga; ibu dan tetangga saling melambai, anak di antara mereka; pil "Kerja bakti · 15 warga ikut" | Kicker **"06 · Komunitas"** · Judul **"Kenal tetangga, bukan hanya alamatnya."** |
+| 02:18–02:23 | Pengumuman tersemat "Penyemprotan nyamuk (fogging)" turun dari atas. Acara "Kerja bakti Minggu, 6 Des": "Saya ikut" ditekan, angka ikut 14 → 15 | Kicker **"Pengumuman dan acara"** · **"Pengumuman dan acara warga, langsung dari pengelola."** |
+| 02:23–02:28 | Polling "Jam ronda malam sebaiknya mulai pukul berapa?": pilih 22.00, batang hasil tumbuh (21.00: 18 · 22.00: 26 · 23.00: 7) | Kicker **"Polling warga"** · **"Keputusan kawasan diambil bersama."** |
+| 02:28–02:34 | Kartu grup hobi mengipas (Ibu-ibu Estora, Bapak-bapak Ronda, Pecinta Tanaman, Klub Futsal Estora, dan lainnya). "Gabung" pada Pecinta Tanaman. Lalu booking "Lapangan serbaguna · 28 Nov 2026 · 19.00" berstatus **Dikonfirmasi** | Kicker **"Grup dan fasilitas"** · **"Grup hobi, lapangan, dan balai warga. Tinggal pilih."** |
 
-### 3.8 Penutup (02:34–02:44)
+### 3.8 Penutup (02:34–02:44,5)
 
 | Waktu | Gerak di layar | Teks di layar |
 |---|---|---|
-| 02:34–02:39 | Chip enam bab beterbangan masuk ke satu ponsel | **"Semua urusan rumah, satu aplikasi."** |
-| 02:39–02:44 | Logo dan tagline | **"a better way to live"** · **"Tanyakan Estora di perumahan pilihan Anda."** |
+| 02:34–02:39 | Kilau putih membuka adegan hijau es. Satu ponsel dengan beranda warga di tengah, enam chip bab mengelilinginya, lalu terbang masuk satu per satu ke ponsel | **"Semua urusan rumah, satu aplikasi."** |
+| 02:39–02:44,5 | Ponsel turun dan memudar. Kawasan muncul: satpam dan tetangga di kiri, keluarga di kanan; sang ayah mengangkat kunci, ibu dan anak melambai. Logo, tagline, dan kalimat ajakan. Pudar ke putih | logo → **"a better way to live"** → **"Tanyakan Estora di perumahan pilihan Anda."** |
 
 ---
 
@@ -294,10 +318,38 @@ Layar: W14, W15, W17, W16, W25.
 - **Aplikasi penghuni** sebagian besar masih prototipe: keamanan, tagihan, pasar, jasa, komunitas, dan pembayaran di aplikasi. Yang sudah berjalan sungguhan baru login warga, rumah tangga, dan undangan anggota (F2).
   - Saran: **rilis Video 2 bersamaan dengan peluncuran aplikasi ke kawasan pertama**.
   - Bila tayang lebih awal, tambahkan teks kecil **"Fitur hadir bertahap"** di penutup.
-- **Fitur yang butuh perangkat** (kunci pintu pintar, CCTV rumah dan kawasan, gerbang pintar, energi rumah) selalu berlabel **"Visi Estora · segera hadir"**.
+- **Fitur yang butuh perangkat** (kunci pintu pintar, CCTV rumah dan kawasan, gerbang pintar, energi rumah) berlabel **"Visi Estora · segera hadir"** setiap kali diangkat ke depan.
   - SOS dan QR tamu tidak butuh perangkat, sehingga mengikuti catatan rilis di atas.
+  - Beranda warga juga tampil kecil di penutup, tanpa label, karena tidak diangkat atau disorot.
 - Isi ulang token listrik dan pulsa masih simulasi dan tidak dijadikan klaim.
-- Foto lapangan, produk, dan fasilitas berlabel "Foto ilustrasi" di aplikasi. Label itu dibiarkan.
+- Foto lapangan, produk, dan fasilitas berlabel "Foto ilustrasi" di aplikasi. Label itu dibiarkan, termasuk "Foto ilustrasi — bukan foto fasilitas Estora sebenarnya" di layar booking fasilitas.
+
+**Yang ditutup, diganti, atau dibuat ulang di Video 2.** Semua layar warga diambil dari prototipe yang dijalankan dalam mode demo.
+- **Spanduk "Mode demo"** di atas setiap layar prototipe dipotong. Bilah navigasi dan tombol SOS di bawahnya dipasang kembali dari layar yang sama.
+- **Nama bank dihapus.** Prototipe menulis nama bank pada layar virtual account (uang muka, IPL, dan pasar), langkah pembayaran, dan kuitansi. Lembar pilihan metode menampilkan beberapa nama bank. Di video:
+  - lembar pilihan metode tidak ditampilkan;
+  - nama bank di layar virtual account dan kuitansi dihapus, sehingga hanya tertulis "VA";
+  - kartu simulasi KPR dibuat ulang tanpa nama bank;
+  - layar P06 tidak dipakai.
+- **Label simulasi:**
+  - label "Simulasi pemindai" di layar pindai satpam ditutup;
+  - chip "Simulasi" di grid kamera kawasan dibiarkan, ditambah label Visi.
+- **Format tanggal.** Kolom tanggal di lembar pesan jadwal jasa dan booking fasilitas tertangkap dalam format Amerika (11/27/2026, 11/28/2026), karena bahasa peramban saat tangkapan layar. Digeser menjadi 27/11/2026 dan 28/11/2026, sesuai yang tampil di peramban berbahasa Indonesia.
+- **K07** (dasbor pengelola "Mitra layanan dan pasar") tampil sebagai potongan: tabel penyewa ruko dan penyedia jasa rumah saja.
+- **Kartu yang terangkat** adalah potongan dari tangkapan layar yang sama, kecuali:
+  - kuitansi uang muka dan kartu simulasi KPR di bab 01, yang dibuat ulang dalam HTML;
+  - badge keranjang 1 → 3 di bab 05, yang digambar di atas layar.
+- **Data contoh:**
+  - semua nama warga, tamu ("Sari Lestari"), penjual, satpam, dan mitra;
+  - nomor virtual account, nomor kuitansi, dan PIN 4821;
+  - angka kas kawasan, harga produk, dan hasil polling.
+- **Beda dari naskah revisi 5:**
+  - notifikasi tamu di prototipe berbunyi "Tamu Sari Lestari sudah masuk", bukan "Tamu tiba di gerbang";
+  - di prototipe, "Kemalingan" sudah terpilih saat lembar jenis darurat terbuka;
+  - pembayaran di aplikasi melewati lembar metode, lalu "Saya sudah bayar", lalu kuitansi; video memotong lembar metode;
+  - "Bibit cabai rawit" tidak ditampilkan, karena tidak terlihat di layar pasar yang ditangkap;
+  - dari Komunitas, video langsung memotong ke detail acara tanpa menampilkan daftar agenda;
+  - daftar jasa rumah bergulir memakai tangkapan layar panjang. Bilah navigasi dipasang tetap di bawahnya.
 
 ## 5. Produksi
 
@@ -313,7 +365,9 @@ Layar: W14, W15, W17, W16, W25.
   - QR tamu yang valid;
   - langkah serah terima;
   - polling setelah memilih.
-- **Kartu yang terangkat** dibuat ulang dalam HTML dengan isi yang sama, supaya tetap tajam saat diperbesar.
+- **Kartu yang terangkat:**
+  - di Video 1, kartu AI dan beberapa kartu lain dibuat ulang dalam HTML dengan isi yang sama, supaya tetap tajam saat diperbesar;
+  - di Video 2, kartu umumnya berupa potongan layar asli beresolusi ganda. Pengecualiannya tercatat di bagian 4.
 
 **Komponen dari klip uji** (dipakai ulang):
 - kartu kacau dengan kedalaman kabur;
@@ -339,18 +393,20 @@ Layar: W14, W15, W17, W16, W25.
 - keranjang naik dari bawah;
 - tombol tahan 3 detik;
 - batang polling tumbuh;
-- graf empat peran.
+- graf empat peran;
+- chip bab yang terbang masuk ke satu ponsel;
+- lapak pasar warga isometrik.
 
 **Urutan kerja:**
-1. Naskah ini disetujui atau dikoreksi.
-2. **Video 1 (Developer)** dikerjakan lebih dulu, karena semua layarnya dari sistem yang sudah berjalan. Saya kirim draf lengkap, lalu satu atau dua putaran revisi.
-3. **Video 2 (Penghuni)** memakai ulang komponen Video 1, dengan proses yang sama.
+1. Naskah ini disetujui atau dikoreksi. *(selesai)*
+2. **Video 1 (Developer)** dikerjakan lebih dulu, karena semua layarnya dari sistem yang sudah berjalan. *(selesai, revisi 5)*
+3. **Video 2 (Penghuni)** memakai ulang komponen Video 1, dengan proses yang sama. *(selesai, revisi 6)*
 4. Potongan per bab (20–30 detik) dan versi 9:16 untuk media sosial.
 
 **Yang dibutuhkan dari pemilik:**
 - kontak untuk ajakan Video 1 (situs atau nomor WhatsApp), untuk ditambahkan di bawah tombol "Jadwalkan demo Estora";
 - lagu berlisensi bila ingin potongan adegan mengikuti ketukan;
-- keputusan waktu rilis Video 2 (lihat bagian 4).
+- keputusan waktu rilis Video 2, atau penambahan teks "Fitur hadir bertahap" (lihat bagian 4).
 
 Batas mutu: hasilnya setara motion design yang rapi, tetapi belum setara studio animasi.
 - Blur gerak dihitung dari 4 sub-frame, hanya pada bagian yang bergerak cepat.
