@@ -272,6 +272,7 @@ async def _documents(org: str, conv: dict, job: dict, lead_id, simulated: bool) 
 VOICE_DRAFT = ("Mohon maaf, asisten kami belum bisa mendengarkan pesan suara. Boleh tuliskan pertanyaannya di sini? "
                "Tim kami juga akan membantu Anda.")
 VOICE_FLAG = "pesan_suara"
+VOICE_VERIFY_DRAFT = "Demi keamanan data Anda, mohon ketik jawaban verifikasi di sini (jangan lewat pesan suara)."
 VOICE_DEBOUNCE = timedelta(minutes=30)
 
 
@@ -329,12 +330,17 @@ async def process_job(job: dict) -> dict:
     if kpr_on and await _kpr_signal(org, conv, msg):
         return await _documents(org, conv, job, lead_id, simulated)
     pending = conv.get("ai_pending_verify")
-    if pending and not from_voice and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
+    if pending and from_voice:  # jawaban verifikasi harus diketik: transkrip tidak ke pemilah/model
+        tri = {"category": pending["category"], "intent": "", "objections": [], "sentiment": "netral", "confidence": 1.0}
+        return await _finish(org, conv, tri, "draft", VOICE_VERIFY_DRAFT, basis=[accuracy.TEMPLATE_BASIS], flags=["dari_pesan_suara"],
+                             actions=[], with_notice=False, ai_conv_id=None, source_message_id=job.get("message_id"), simulated=simulated)
+    if pending and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
         await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": None}})
         if simulated:
             return await _handoff(org, conv, pending["category"], "Jawaban verifikasi masuk saat mode simulasi; verifikasi tidak dijalankan")
         if await identity.check(org, phone, text):
-            text, tri = pending["text"], {"category": pending["category"], "intent": "", "objections": [], "sentiment": "netral", "confidence": 1.0}
+            text, from_voice = pending["text"], bool(pending.get("from_voice"))
+            tri = {"category": pending["category"], "intent": "", "objections": [], "sentiment": "netral", "confidence": 1.0}
         elif await identity.is_locked(org, phone):
             return await _handoff(org, conv, "tagihan_pembayaran", "Verifikasi identitas terkunci")
         else:
@@ -380,7 +386,7 @@ async def process_job(job: dict) -> dict:
         if await identity.is_locked(org, phone):
             return await _handoff(org, conv, cat, "Verifikasi identitas terkunci")
         q = (await identity.start(org, phone))["question"]
-        await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": {"category": cat, "text": text}}})
+        await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": {"category": cat, "text": text, "from_voice": from_voice}}})
         return await _finish(org, conv, tri, mode, prefixed(f"Untuk menjaga keamanan data Anda, kami perlu verifikasi dulu. {q}"),
                              basis=[accuracy.TEMPLATE_BASIS], flags=vflags, actions=[], with_notice=bool(notice), ai_conv_id=ai_conv["id"],
                              source_message_id=job.get("message_id"), simulated=simulated)

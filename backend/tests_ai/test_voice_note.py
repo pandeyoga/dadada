@@ -207,7 +207,40 @@ async def test_spoken_digits_not_verification(monkeypatch):
         calls.append(a)
         return True
     monkeypatch.setattr(wa_agent.identity, "check", check)
-    set_override(FakeClaude([_tri("sapaan_umum"), _txt("Halo.")]))
+    fake = FakeClaude([])
+    set_override(fake)
     await wa_agent.process_job(job)
-    assert calls == []
+    assert calls == [] and fake.calls == []
     assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"] == pending
+    d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
+    assert d["text"] == wa_agent.VOICE_VERIFY_DRAFT and d["mode"] == "draft" and "dari_pesan_suara" in d["flags"]
+    assert (await db.messages.find_one({"id": job["message_id"]}))["media"]["transcript"] == "1234"
+
+
+async def test_voice_origin_survives_verification(monkeypatch):
+    await voice_live()
+    await ss.set_value("ai.category_modes", {c: ("auto" if c == "tagihan_pembayaran" else "draft") for c in MODES},
+                       actor="uji", reason="uji", org_id=ORG)
+    voice_mock(lambda r: httpx.Response(200, json={"text": "berapa tagihan saya"}))
+    conv = await _conv()
+    set_override(FakeClaude([_tri("tagihan_pembayaran")]))
+    await wa_agent.process_job(await _audio_stored(conv))
+    assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"]["from_voice"] is True
+
+    async def check(*a, **k):
+        return True
+    async def verified(*a, **k):
+        return True
+    monkeypatch.setattr(wa_agent.identity, "check", check)
+    monkeypatch.setattr(wa_agent.identity, "is_verified", verified)
+    typed = {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "direction": "in", "body": "1234", "sender": "contact",
+             "channel": "cloud", "created_at": now_iso()}
+    await db.messages.insert_one(dict(typed))
+    fake = FakeClaude([_txt("Tagihan Anda Rp 1.000.000.")])
+    set_override(fake)
+    await wa_agent.process_job({"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "message_id": typed["id"], "phone": conv["contact_phone"]})
+    d = (await db.ai_drafts.find({"conversation_id": conv["id"]}).sort("at", -1).to_list(5))[0]
+    assert d["text"].startswith("Tagihan Anda")
+    assert d["mode"] == "draft" and d["status"] == "ready" and "dari_pesan_suara" in d["flags"]
+    assert PREFIX in json.dumps(fake.calls[0]["messages"], ensure_ascii=False)
+    assert await db.messages.count_documents({"conversation_id": conv["id"], "direction": "out"}) == 0
