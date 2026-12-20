@@ -182,6 +182,10 @@ pemberitahuan, opt-in/opt-out, masking, pembatasan akses, dan jejak audit. Rekom
 | `ai.kpr_max_installment_ratio` | rasio cicilan maksimum KPR (35%) |
 | `ai.web_research_enabled` | izinkan riset web di Copilot |
 | `ai.privacy_notice` | teks pemberitahuan di balasan AI pertama |
+| `ai.voice_enabled` | saklar suara (mati). Live hanya bila mode AI Live dan kunci suara tersimpan |
+| `ai.stt_provider`, `ai.stt_model` | penyedia suara (`openai` / `groq`) dan modelnya |
+| `ai.voice_daily_limit`, `ai.voice_wa_daily_limit` | batas harian mikrofon per orang (30) dan WhatsApp per kontak (10) |
+| `ai.voice_max_seconds`, `ai.voice_wa_max_seconds` | durasi maksimum mikrofon (60) dan pesan suara WhatsApp (300) |
 
 ## 12. Menjalankan uji AI
 
@@ -325,3 +329,77 @@ Tangkapan layar (mode simulasi): `screens/09-briefing-pagi.png`, `10-peringatan-
 API Claude membatasi alat bertanda `strict` (maks 20 alat, maks 24 parameter opsional, dan ukuran grammar gabungan).
 Estora hanya menandai `strict` alat yang menulis/meneruskan (usulan aksi & serah ke CS); alat baca dan laporan dikirim
 tanpa `strict`, tetapi masukannya tetap divalidasi terhadap skema yang sama sebelum dijalankan.
+
+## 15. Suara
+
+Estora AI bisa mendengar. Teks hasil suara **tidak pernah terkirim otomatis**.
+
+### 15.1 Apa yang dilakukan
+- **Mikrofon** di Copilot (staf) dan "Tanya Estora" (pembeli). Ketuk, bicara, ketuk Selesai. Suara diubah jadi teks lalu
+  ditambahkan ke kotak ketik. Pengguna membaca dan menekan kirim sendiri.
+- **Pesan suara WhatsApp** diubah jadi teks untuk agen penjualan. Transkrip tersimpan di pesan dan tampil di Inbox dengan
+  label "Transkrip otomatis · bisa keliru".
+- **Bacakan**: tombol di bawah jawaban AI untuk membacakan jawaban dengan suara perangkat. Tombol ini tidak butuh kunci,
+  tidak berbiaya, dan hanya tampil bila perangkat punya suara Bahasa Indonesia.
+
+### 15.2 Cara memasang
+1. Buka **Pengaturan AI > kartu Suara** (izin `ai_settings: manage`).
+2. Pilih penyedia: OpenAI (model bawaan `gpt-4o-mini-transcribe`) atau Groq (`whisper-large-v3-turbo`). Mengganti penyedia
+   mengganti model ke bawaan penyedia itu.
+3. Simpan kunci API penyedia. Kunci disimpan terenkripsi per perusahaan, hanya 4 karakter terakhir yang tampil, dan tidak
+   dicatat di log atau audit.
+4. Tekan **Uji**. Uji memanggil daftar model penyedia, jadi tidak ada biaya transkripsi.
+5. Nyalakan saklar **Suara** (`ai.voice_enabled`).
+
+Suara **live** hanya bila ketiganya terpenuhi: saklar hidup, mode AI **Live**, dan kunci tersimpan untuk penyedia yang
+dipilih. Selain itu mikrofon Copilot tampil nonaktif dengan keterangan, mikrofon portal tersembunyi, dan pesan suara
+WhatsApp diperlakukan seperti sebelumnya. Tidak ada transkrip contoh di mode simulasi.
+
+Kunci terikat pada penyedianya. Bila penyedia diganti tanpa menyimpan kunci baru, suara tidak live dan kartu memberi
+peringatan. Bila penyedia menolak kunci, galat terakhir (`last_error`) tampil di kartu. Suara tidak dimatikan otomatis;
+simpan kunci baru untuk menghapus galat itu.
+
+### 15.3 Biaya dan batas
+- Tarif per transkripsi: `gpt-4o-mini-transcribe` USD 0,003 per menit. `whisper-large-v3-turbo` USD 0,04 per jam, minimum
+  tagih 10 detik. Model yang tidak dikenal memakai tarif termahal.
+- Biaya dicatat di `ai_usage` (`context.kind = "stt"`), jadi masuk **anggaran AI bulanan** yang sama. Peringatan di 80%,
+  dan transkripsi berhenti saat anggaran habis (`stop`). Rekaman hening tetap ditagih penyedia dan tetap dicatat.
+- Batas: `ai.voice_daily_limit` 30 per orang per hari (staf dan pembeli, WIB); `ai.voice_wa_daily_limit` 10 per kontak
+  WhatsApp per hari; `ai.voice_max_seconds` 60 detik untuk mikrofon (perekam berhenti sendiri);
+  `ai.voice_wa_max_seconds` 300 detik untuk pesan suara WhatsApp. Berkas maksimal 10 MB.
+- Di atas batas, pesan suara WhatsApp diperlakukan seperti sebelum fitur ini ada.
+
+### 15.4 Batasan
+- **Gateway WhatsApp tidak resmi tidak didukung.** Hanya pesan suara yang berkasnya tersimpan (Cloud API dan Coexistence
+  mode live) yang ditranskripsi.
+- **Balasan atas pesan suara selalu draf** dengan flag `dari_pesan_suara`, walau kategorinya Otomatis. Staf yang mengirim.
+- **Verifikasi identitas tetap harus diketik.** Transkrip tidak pernah dipakai sebagai jawaban verifikasi. Bila kontak
+  sedang diminta jawaban verifikasi lalu mengirim suara, draf templat meminta kontak mengetik jawabannya.
+- **Kata STOP yang diucapkan tidak dihitung.** STOP harus diketik.
+- Bila transkripsi tidak bisa atau gagal, pesan suara jatuh ke perilaku lama ("Butuh sales · pesan suara", draf meminta
+  kontak menulis). Galat dicatat di `media.transcript_error`.
+
+### 15.5 Privasi
+- Rekaman mikrofon tidak disimpan di server. Rekaman diteruskan ke penyedia suara lalu dibuang.
+- Pesan suara WhatsApp tetap tersimpan seperti sebelumnya. Transkripnya ditambahkan di pesan itu.
+- Isi transkrip tidak dicatat di log.
+- Teks pemberitahuan bawaan WhatsApp dan portal kini memuat kalimat: "Pesan suara diubah menjadi teks secara otomatis oleh
+  penyedia layanan suara." Perusahaan yang sudah mengganti teks pemberitahuannya harus menambahkan kalimat itu sendiri.
+- Kartu Privasi menyebut penyedia suara yang aktif. Tinjau juga kebijakan privasi perusahaan.
+
+### 15.6 Uji manual sekali dengan kunci sungguhan
+Dilakukan saat pemasangan, bukan di CI. Catat hasilnya di bawah ini.
+- Rekaman mikrofon dari Chrome (webm), dari Safari iPhone (mp4), dan satu pesan suara WhatsApp (ogg/opus), masing-masing
+  ke OpenAI dan ke Groq.
+- Periksa: teks masuk ke kotak ketik tanpa terkirim, istilah seperti KPR, IPL, BAST dikenali, dan biaya muncul di `ai_usage`
+  sesuai tarif di atas.
+
+| Tanggal | Penyedia | Sumber | Hasil | Biaya |
+|---|---|---|---|---|
+| (belum dicatat) | | | | |
+
+### 15.7 Risiko
+- **Format ogg WhatsApp** belum diuji dengan kunci sungguhan. Bila penyedia menolaknya, pesan suara jatuh ke perilaku lama
+  dan galat tercatat di `media.transcript_error`. Perbaikan (mis. konversi format) jadi pekerjaan lanjutan.
+- **Model dihentikan.** Satu sumber menyebut `gpt-4o-mini-transcribe` akan dihentikan Februari 2027. Ganti model lewat
+  setting tanpa ubah kode; tabel tarif di `backend/ai/budget.py` perlu entri model baru.
