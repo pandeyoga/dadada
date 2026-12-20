@@ -16,6 +16,7 @@ export function installMediaMocks() {
 
   class FakeMediaRecorder {
     constructor(stream, opts = {}) {
+      if (h.constructError) { const e = h.constructError; h.constructError = null; throw e; }
       this.stream = stream;
       this.mimeType = opts.mimeType || "";
       this.state = "inactive";
@@ -49,6 +50,9 @@ export function installMediaMocks() {
     }
     return Promise.resolve(stream);
   });
+  h.failNextConstruct = () => {
+    const e = new Error("unsupported"); e.name = "NotSupportedError"; h.constructError = e;
+  };
   h.denyNext = () => {
     const e = new Error("denied"); e.name = "NotAllowedError"; h.rejectNext = e;
   };

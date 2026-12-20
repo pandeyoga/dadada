@@ -116,6 +116,16 @@ describe("MicButton", () => {
     expect(media.recorders).toHaveLength(1);
   });
 
+  test("konstruktor MediaRecorder gagal: track dimatikan, pesan galat, kembali idle", async () => {
+    media.failNextConstruct();
+    const { p } = setup();
+    fireEvent.click(screen.getByLabelText("Rekam suara"));
+    await waitFor(() => expect(p.onError).toHaveBeenCalledWith("Mikrofon tidak bisa dipakai di perangkat ini."));
+    expect(media.tracks.length).toBeGreaterThan(0);
+    media.tracks.forEach((t) => expect(t.stop).toHaveBeenCalled());
+    expect(screen.getByLabelText("Rekam suara")).toBeTruthy();
+  });
+
   test("izin ditolak → pesan izin", async () => {
     media.denyNext();
     const { p } = setup();

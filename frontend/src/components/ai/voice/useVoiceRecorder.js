@@ -62,7 +62,13 @@ export default function useVoiceRecorder({ maxSeconds = 60, onRecorded } = {}) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!r.mounted || r.cancelled) { releaseStream(stream); return; }
       const mimeType = pickMime();
-      const rec = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream);
+      let rec;
+      try {
+        rec = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream);
+      } catch (err) {
+        releaseStream(stream);
+        throw err;
+      }
       r.stream = stream; r.recorder = rec; r.chunks = [];
       rec.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
       rec.onstop = () => {
