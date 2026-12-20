@@ -130,7 +130,7 @@ async def test_voice_note_transcribed_to_draft():
     res = await wa_agent.process_job(job)
     assert res["status"] == "draft" and len(seen) == 1
     d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
-    assert d["status"] == "ready" and "dari_pesan_suara" in d["flags"]
+    assert d["status"] == "ready" and d["mode"] == "draft" and "dari_pesan_suara" in d["flags"]  # kategori auto -> draf
     assert await db.messages.count_documents({"conversation_id": conv["id"], "direction": "out"}) == 0
     m = await db.messages.find_one({"id": job["message_id"]})
     assert m["media"]["transcript"] == "unit tipe 45 masih ada?" and m["body"] == "[audio]"
@@ -185,13 +185,40 @@ async def test_voice_note_provider_error_falls_back():
     assert (await db.messages.find_one({"id": job["message_id"]}))["media"]["transcript_error"] == "provider_error"
 
 
-async def test_voice_note_not_live_untouched():
+def _count_reads(monkeypatch, fail=False):
+    reads = []
+    orig = storage.get_file_bytes
+
+    async def get_file_bytes(*a, **k):
+        reads.append(a)
+        if fail:
+            raise OSError("berkas hilang")
+        return await orig(*a, **k)
+    monkeypatch.setattr(storage, "get_file_bytes", get_file_bytes)
+    return reads
+
+
+async def test_voice_note_not_live_untouched(monkeypatch):
     conv = await _conv()
     job = await _audio_stored(conv)
+    reads = _count_reads(monkeypatch)
     set_override(FakeClaude([]))
     res = await wa_agent.process_job(job)
-    assert res["status"] == "voice_note"
+    assert res["status"] == "voice_note" and reads == []   # suara tidak live: berkas tidak dibaca
     assert "transcript_error" not in (await db.messages.find_one({"id": job["message_id"]}))["media"]
+
+
+async def test_voice_note_unreadable_file_falls_back(monkeypatch):
+    await voice_live()
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "x"}))
+    conv = await _conv()
+    job = await _audio_stored(conv)
+    reads = _count_reads(monkeypatch, fail=True)
+    set_override(FakeClaude([]))
+    res = await wa_agent.process_job(job)
+    assert res["status"] == "voice_note" and len(reads) == 1 and seen == []
+    assert (await db.messages.find_one({"id": job["message_id"]}))["media"]["transcript_error"] == "file_unreadable"
+    assert (await db.ai_drafts.find_one({"conversation_id": conv["id"]}))["text"] == TEXT
 
 
 async def test_spoken_digits_not_verification(monkeypatch):
@@ -244,3 +271,58 @@ async def test_voice_origin_survives_verification(monkeypatch):
     assert d["mode"] == "draft" and d["status"] == "ready" and "dari_pesan_suara" in d["flags"]
     assert PREFIX in json.dumps(fake.calls[0]["messages"], ensure_ascii=False)
     assert await db.messages.count_documents({"conversation_id": conv["id"], "direction": "out"}) == 0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("1234", True), ("1 2 3 4", True), ("12-34", True), ("nomornya 12.34 ya", True),
+    ("satu dua tiga empat", True), ("Nol, delapan, kosong, sembilan.", True), ("SATU-DUA-TIGA-EMPAT", True),
+    ("unit tipe 45 masih ada?", False), ("harga 500 juta", False), ("1 2 3", False), ("satu dua tiga", False),
+    ("satu dua tiga unit empat", False), ("", False),
+])
+def test_looks_like_verify_answer(text, expected):
+    assert wa_agent.looks_like_verify_answer(text) is expected
+
+
+async def _pending_conv(transcript):
+    await voice_live()
+    voice_mock(lambda r: httpx.Response(200, json={"text": transcript}))
+    conv = await _conv()
+    pending = {"category": "tagihan_pembayaran", "text": "berapa tagihan saya"}   # verifikasi lama, diketik (tanpa from_voice)
+    await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": pending}})
+    return conv, pending
+
+
+async def test_stale_pending_unrelated_voice_note_processed_normally():
+    conv, pending = await _pending_conv("unit tipe 45 masih ada?")
+    fake = FakeClaude([_tri("stok_harga"), _txt("Tipe 45 masih tersedia.")])
+    set_override(fake)
+    res = await wa_agent.process_job(await _audio_stored(conv))
+    assert res["status"] == "draft" and res["category"] == "stok_harga"
+    assert "unit tipe 45 masih ada?" in json.dumps(fake.calls[0]["messages"], ensure_ascii=False)   # pemilah dipanggil
+    assert PREFIX in json.dumps(fake.calls[-1]["messages"], ensure_ascii=False)
+    d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
+    assert d["text"] == "Tipe 45 masih tersedia." and d["mode"] == "draft" and "dari_pesan_suara" in d["flags"]
+    assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"] == pending
+
+
+@pytest.mark.parametrize("transcript", ["satu dua tiga empat", "1 2 3 4"])
+async def test_spoken_answer_during_pending_gets_template(transcript):
+    conv, pending = await _pending_conv(transcript)
+    fake = FakeClaude([])
+    set_override(fake)
+    await wa_agent.process_job(await _audio_stored(conv))
+    assert fake.calls == []
+    d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
+    assert d["text"] == wa_agent.VOICE_VERIFY_DRAFT and d["mode"] == "draft"
+    assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"] == pending
+
+
+async def test_voice_verify_template_once_per_30_minutes():
+    conv, pending = await _pending_conv("1234")
+    fake = FakeClaude([])
+    set_override(fake)
+    first = await wa_agent.process_job(await _audio_stored(conv))
+    second = await wa_agent.process_job(await _audio_stored(conv))
+    assert first["status"] == "draft" and second["status"] == "voice_verify_pending" and fake.calls == []
+    assert await db.ai_drafts.count_documents({"conversation_id": conv["id"]}) == 1
+    assert (await db.conversations.find_one({"id": conv["id"]}))["ai_label"]["status"] == "needs_sales"

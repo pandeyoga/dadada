@@ -274,6 +274,21 @@ VOICE_DRAFT = ("Mohon maaf, asisten kami belum bisa mendengarkan pesan suara. Bo
 VOICE_FLAG = "pesan_suara"
 VOICE_VERIFY_DRAFT = "Demi keamanan data Anda, mohon ketik jawaban verifikasi di sini (jangan lewat pesan suara)."
 VOICE_DEBOUNCE = timedelta(minutes=30)
+# Transkrip "mirip jawaban verifikasi": >=4 digit beruntun (spasi, titik, strip di antaranya diabaikan) atau
+# >=4 kata angka Indonesia berturut-turut (tanda baca diabaikan).
+SPOKEN_DIGITS = re.compile(r"\d(?:[\s.\-]*\d){3,}")
+DIGIT_WORDS = frozenset(("nol", "kosong", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"))
+
+
+def looks_like_verify_answer(text: str) -> bool:
+    if SPOKEN_DIGITS.search(text or ""):
+        return True
+    run = 0
+    for w in re.findall(r"\w+", (text or "").lower()):
+        run = run + 1 if w in DIGIT_WORDS else 0
+        if run >= 4:
+            return True
+    return False
 
 
 async def _voice_note(org: str, conv: dict, job: dict, simulated: bool, budget_stop: bool) -> dict:
@@ -292,6 +307,19 @@ async def _voice_note(org: str, conv: dict, job: dict, simulated: bool, budget_s
                             channel=await drafts.last_inbound_channel(conv["id"]),
                             source_message_id=job.get("message_id"), simulated=simulated)
     return {"status": "voice_note", "draft_id": d["id"]}
+
+
+async def _voice_verify(org: str, conv: dict, job: dict, pending: dict, simulated: bool) -> dict:
+    """Pesan suara yang mirip jawaban verifikasi saat verifikasi tertunda: transkrip tidak ke pemilah/model. Draf templat
+    meminta kontak mengetik jawabannya, maksimal satu per percakapan per 30 menit; `ai_pending_verify` tidak diubah."""
+    since = (datetime.now(timezone.utc) - VOICE_DEBOUNCE).isoformat()
+    if await db.ai_drafts.find_one({"conversation_id": conv["id"], "original_text": VOICE_VERIFY_DRAFT, "at": {"$gte": since}},
+                                   {"_id": 1}):
+        await drafts.set_label(conv["id"], "needs_sales", "jawaban verifikasi lewat pesan suara")
+        return {"status": "voice_verify_pending", "draft": None, "reason": "draf verifikasi suara sudah dibuat <30 menit lalu"}
+    tri = {"category": pending["category"], "intent": "", "objections": [], "sentiment": "netral", "confidence": 1.0}
+    return await _finish(org, conv, tri, "draft", VOICE_VERIFY_DRAFT, basis=[accuracy.TEMPLATE_BASIS], flags=["dari_pesan_suara"],
+                         actions=[], with_notice=False, ai_conv_id=None, source_message_id=job.get("message_id"), simulated=simulated)
 
 
 # ---------------------------------------------------------------- inti
@@ -330,11 +358,9 @@ async def process_job(job: dict) -> dict:
     if kpr_on and await _kpr_signal(org, conv, msg):
         return await _documents(org, conv, job, lead_id, simulated)
     pending = conv.get("ai_pending_verify")
-    if pending and from_voice:  # jawaban verifikasi harus diketik: transkrip tidak ke pemilah/model
-        tri = {"category": pending["category"], "intent": "", "objections": [], "sentiment": "netral", "confidence": 1.0}
-        return await _finish(org, conv, tri, "draft", VOICE_VERIFY_DRAFT, basis=[accuracy.TEMPLATE_BASIS], flags=["dari_pesan_suara"],
-                             actions=[], with_notice=False, ai_conv_id=None, source_message_id=job.get("message_id"), simulated=simulated)
-    if pending and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
+    if pending and from_voice and looks_like_verify_answer(text):  # jawaban verifikasi harus diketik; digit tidak ke model
+        return await _voice_verify(org, conv, job, pending, simulated)
+    if pending and not from_voice and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
         await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": None}})
         if simulated:
             return await _handoff(org, conv, pending["category"], "Jawaban verifikasi masuk saat mode simulasi; verifikasi tidak dijalankan")
