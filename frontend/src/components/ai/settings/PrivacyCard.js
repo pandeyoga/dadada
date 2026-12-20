@@ -30,6 +30,11 @@ export default function PrivacyCard({ settings, onChanged }) {
         <textarea rows={3} value={notice} onChange={(e) => setNotice(e.target.value)}
           className="rounded-[10px] border border-[#C9D8D3] p-3 text-sm text-[#12312F]" />
       </label>
+      {settings?.voice ? (
+        <p className="mt-3 text-[13px] text-[#2B4744]">
+          {`Penyedia layanan suara: ${{ groq: "Groq" }[settings.voice.provider] || "OpenAI"} (${settings.voice.live ? "aktif" : "nonaktif"})`}
+        </p>
+      ) : null}
       <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#2B4744]">
         Rasio maksimum cicilan KPR terhadap gaji
         <input inputMode="numeric" value={ratio} onChange={(e) => setRatio(e.target.value)} aria-label="Rasio cicilan KPR (persen)"
