@@ -1,22 +1,60 @@
 """Pesan suara WA: tanpa transkripsi, tanpa panggilan Claude; label + satu draf per 30 menit."""
-import pytest
+import json
 
-from ai import accuracy, consent, drafts, wa_agent
+import httpx
+import pytest
+import pytest_asyncio
+
+import settings_store as ss
+import storage
+from ai import accuracy, consent, drafts, stt, wa_agent
 from ai.client import set_override
 from ai.fake import FakeClaude
 from core_utils import due_in, new_id, now_iso
 from db import db, ORG_ID
+from tests_ai.helpers import ogg_bytes, voice_clean, voice_live, voice_mock
 
 ORG = ORG_ID
 TEXT = ("Mohon maaf, asisten kami belum bisa mendengarkan pesan suara. Boleh tuliskan pertanyaannya di sini? "
         "Tim kami juga akan membantu Anda.")
 
 
-@pytest.fixture(autouse=True)
-async def _clean():
+MODES = ("stok_harga", "simulasi_kpr", "lokasi_fasilitas", "jadwal_survei", "berkas_kpr",
+         "tagihan_pembayaran", "progres_serah_terima", "komplain", "sapaan_umum")
+PREFIX = "[Transkrip otomatis pesan suara, bisa keliru] "
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _clean(app):
+    prior = await db.channel_accounts.find_one({"org_id": ORG, "code": "anthropic"})
+    prior_modes = await ss.get("ai.category_modes", org_id=ORG)
+    await voice_clean(prior)
     await db.ai_drafts.delete_many({"org_id": ORG})
     yield
     set_override(None)
+    stt.TRANSPORT = None
+    await voice_clean(prior)
+    await ss.set_value("ai.category_modes", prior_modes, actor="uji", reason="reset", org_id=ORG)
+    await db.ai_drafts.delete_many({"org_id": ORG})
+
+
+def _tri(cat):
+    return {"content": [{"type": "text", "text": json.dumps({"category": cat, "intent": "tanya", "objections": [],
+                                                              "sentiment": "netral", "confidence": 0.9})}]}
+
+
+def _txt(t):
+    return {"content": [{"type": "text", "text": t}]}
+
+
+async def _audio_stored(conv, seconds=8):
+    rec = await storage.save_file(data=ogg_bytes(seconds), filename="ptt.ogg", content_type="audio/ogg", org_id=ORG,
+                                  owner_type="conversation", owner_id=conv["id"], uploaded_by="uji")
+    m = {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "direction": "in", "body": "[audio]", "sender": "contact",
+         "channel": "cloud", "mtype": "audio", "media": {"type": "audio", "file_id": rec["id"], "mime_type": "audio/ogg; codecs=opus"},
+         "created_at": now_iso()}
+    await db.messages.insert_one(dict(m))
+    return {"id": new_id(), "org_id": ORG, "conversation_id": conv["id"], "message_id": m["id"], "phone": conv["contact_phone"]}
 
 
 async def _conv():
@@ -74,3 +112,102 @@ async def test_voice_draft_not_counted_in_accuracy():
     assert out["status"] == "sent" and out["correct"] is True
     assert (await accuracy.stats(ORG, "sapaan_umum"))["samples"] == before
     assert await accuracy.maybe_sample({"id": res["draft_id"], "simulated": True}, rate=1.0) is False
+
+
+async def _auto_stok():
+    await ss.set_value("ai.category_modes", {c: ("auto" if c == "stok_harga" else "draft") for c in MODES},
+                       actor="uji", reason="uji", org_id=ORG)
+
+
+async def test_voice_note_transcribed_to_draft():
+    await voice_live()
+    await _auto_stok()
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "unit tipe 45 masih ada?"}))
+    conv = await _conv()
+    job = await _audio_stored(conv)
+    fake = FakeClaude([_tri("stok_harga"), _txt("Tipe 45 masih tersedia.")])
+    set_override(fake)
+    res = await wa_agent.process_job(job)
+    assert res["status"] == "draft" and len(seen) == 1
+    d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
+    assert d["status"] == "ready" and "dari_pesan_suara" in d["flags"]
+    assert await db.messages.count_documents({"conversation_id": conv["id"], "direction": "out"}) == 0
+    m = await db.messages.find_one({"id": job["message_id"]})
+    assert m["media"]["transcript"] == "unit tipe 45 masih ada?" and m["body"] == "[audio]"
+    last = fake.calls[-1]["messages"][-1]["content"]
+    assert (last if isinstance(last, str) else json.dumps(last)).startswith(PREFIX) or PREFIX + "unit tipe 45" in json.dumps(last, ensure_ascii=False)
+
+
+async def test_voice_note_retry_reuses_transcript():
+    await voice_live()
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "ada unit?"}))
+    conv = await _conv()
+    job = await _audio_stored(conv)
+    set_override(FakeClaude([_tri("stok_harga"), _txt("Ada."), _tri("stok_harga"), _txt("Ada.")]))
+    await wa_agent.process_job(job)
+    await wa_agent.process_job(job)
+    assert len(seen) == 1
+
+
+async def test_voice_note_contact_daily_limit():
+    await voice_live()
+    await ss.set_value("ai.voice_wa_daily_limit", 1, actor="uji", reason="uji", org_id=ORG)
+    voice_mock(lambda r: httpx.Response(200, json={"text": "halo"}))
+    conv = await _conv()
+    first = await _audio_stored(conv)
+    set_override(FakeClaude([_tri("sapaan_umum"), _txt("Halo.")]))
+    await wa_agent.process_job(first)
+    second = await _audio_stored(conv)
+    res = await wa_agent.process_job(second)
+    assert res["status"] == "voice_note"
+    m = await db.messages.find_one({"id": second["message_id"]})
+    assert m["media"]["transcript_error"] == "limit"
+
+
+async def test_voice_note_too_long_falls_back():
+    await voice_live()
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "x"}))
+    conv = await _conv()
+    job = await _audio_stored(conv, seconds=400)
+    res = await wa_agent.process_job(job)
+    assert res["status"] == "voice_note" and seen == []
+    assert (await db.messages.find_one({"id": job["message_id"]}))["media"]["transcript_error"] == "too_long"
+    assert (await db.ai_drafts.find_one({"conversation_id": conv["id"]}))["text"] == TEXT
+
+
+async def test_voice_note_provider_error_falls_back():
+    await voice_live()
+    voice_mock(lambda r: httpx.Response(500, text="x"))
+    conv = await _conv()
+    job = await _audio_stored(conv)
+    res = await wa_agent.process_job(job)
+    assert res["status"] == "voice_note"
+    assert (await db.messages.find_one({"id": job["message_id"]}))["media"]["transcript_error"] == "provider_error"
+
+
+async def test_voice_note_not_live_untouched():
+    conv = await _conv()
+    job = await _audio_stored(conv)
+    set_override(FakeClaude([]))
+    res = await wa_agent.process_job(job)
+    assert res["status"] == "voice_note"
+    assert "transcript_error" not in (await db.messages.find_one({"id": job["message_id"]}))["media"]
+
+
+async def test_spoken_digits_not_verification(monkeypatch):
+    await voice_live()
+    voice_mock(lambda r: httpx.Response(200, json={"text": "1234"}))
+    conv = await _conv()
+    pending = {"category": "tagihan_pembayaran", "text": "berapa tagihan saya"}
+    await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": pending}})
+    job = await _audio_stored(conv)
+    calls = []
+
+    async def check(*a, **k):
+        calls.append(a)
+        return True
+    monkeypatch.setattr(wa_agent.identity, "check", check)
+    set_override(FakeClaude([_tri("sapaan_umum"), _txt("Halo.")]))
+    await wa_agent.process_job(job)
+    assert calls == []
+    assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"] == pending

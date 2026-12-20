@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import settings_store as ss
 import wa_gateway as gw
-from ai import accuracy, budget, config, consent, conversations, drafts, identity, insights, kpr_precheck, summarize, triage
+from ai import accuracy, budget, config, consent, conversations, drafts, identity, insights, kpr_precheck, summarize, triage, voice_wa
 from ai.agent import run_turn
 from ai.tools import internal_api
 from ai.tools.registry import ToolContext
@@ -313,8 +313,12 @@ async def process_job(job: dict) -> dict:
     if (await consent.state(org, phone))["stopped"]:
         return {"status": "stopped"}  # STOP: tidak ada AI sama sekali
     budget_stop = (await budget.budget_state(org))["state"] == "stop"
+    from_voice = False
     if msg.get("mtype") == "audio":
-        return await _voice_note(org, conv, job, simulated, budget_stop)
+        tx = None if budget_stop else await voice_wa.transcript_for(org, conv, msg)
+        if not tx:
+            return await _voice_note(org, conv, job, simulated, budget_stop)
+        text, from_voice = tx, True  # body pesan tetap "[audio]"; teks hanya untuk draf
     if budget_stop:
         await drafts.set_label(conv["id"], "needs_sales", "Anggaran AI habis")
         return {"status": "budget_stop"}
@@ -325,7 +329,7 @@ async def process_job(job: dict) -> dict:
     if kpr_on and await _kpr_signal(org, conv, msg):
         return await _documents(org, conv, job, lead_id, simulated)
     pending = conv.get("ai_pending_verify")
-    if pending and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
+    if pending and not from_voice and VERIFY_ANSWER.fullmatch(text):  # jawaban verifikasi: 4 digit tidak dikirim ke model
         await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": None}})
         if simulated:
             return await _handoff(org, conv, pending["category"], "Jawaban verifikasi masuk saat mode simulasi; verifikasi tidak dijalankan")
@@ -358,6 +362,9 @@ async def process_job(job: dict) -> dict:
     mode = ((await ss.get("ai.category_modes", org_id=org)) or {}).get(cat, "draft")
     if mode == "off":
         return {"status": "off_category", "category": cat}
+    vflags = ["dari_pesan_suara"] if from_voice else []
+    if from_voice and mode == "auto":
+        mode = "draft"  # suara tidak pernah terkirim otomatis
 
     verified = await identity.is_verified(org, phone)
     svc = await internal_api.service_user(org)
@@ -375,7 +382,7 @@ async def process_job(job: dict) -> dict:
         q = (await identity.start(org, phone))["question"]
         await db.conversations.update_one({"id": conv["id"]}, {"$set": {"ai_pending_verify": {"category": cat, "text": text}}})
         return await _finish(org, conv, tri, mode, prefixed(f"Untuk menjaga keamanan data Anda, kami perlu verifikasi dulu. {q}"),
-                             basis=[accuracy.TEMPLATE_BASIS], flags=[], actions=[], with_notice=bool(notice), ai_conv_id=ai_conv["id"],
+                             basis=[accuracy.TEMPLATE_BASIS], flags=vflags, actions=[], with_notice=bool(notice), ai_conv_id=ai_conv["id"],
                              source_message_id=job.get("message_id"), simulated=simulated)
 
     ctx = ToolContext(org_id=org, user=svc, token=await internal_api.service_token(org), channel="wa", conversation_id=ai_conv["id"],
@@ -385,10 +392,10 @@ async def process_job(job: dict) -> dict:
         await summarize.update_wa_summary(ai_conv["id"])
     except Exception:  # noqa: BLE001
         logger.warning("Ringkasan WA gagal", exc_info=True)
-    gen = await _generate(ctx, ai_conv["id"], text)
+    gen = await _generate(ctx, ai_conv["id"], voice_wa.PREFIX + text if from_voice else text)
     if not gen["text"]:
         await drafts.set_label(conv["id"], "needs_sales", "AI belum bisa membuat draf")
         return {"status": "error", "category": cat, "error": gen["error"]}
-    return await _finish(org, conv, tri, mode, prefixed(gen["text"]), basis=gen["basis"], flags=_risky(gen["text"], phone),
+    return await _finish(org, conv, tri, mode, prefixed(gen["text"]), basis=gen["basis"], flags=vflags + _risky(gen["text"], phone),
                          actions=gen["actions"], with_notice=bool(notice), ai_conv_id=ai_conv["id"],
                          source_message_id=job.get("message_id"), simulated=simulated)
