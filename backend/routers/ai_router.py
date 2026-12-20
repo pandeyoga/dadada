@@ -2,15 +2,15 @@
 import asyncio
 import json
 import re
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 import settings_store as ss
 import storage
-from ai import actions, api_views, attachments, budget, config, conversations
+from ai import actions, api_views, attachments, budget, config, conversations, stt
 from ai.agent import EXEMPT_ROLES, run_turn
 from ai.client import ClaudeError, get_claude
 from ai.tools.registry import ToolContext
@@ -54,7 +54,9 @@ async def status(user: dict = Depends(_use)):
     s = await config.get_ai_settings(org)
     b = await budget.budget_state(org)
     b["exempt"] = user.get("role") in EXEMPT_ROLES
-    return {"data": {"effective_mode": s["effective_mode"], "budget": b,
+    av = await stt.availability(org)
+    return {"data": {"voice": {"available": av["live"], "max_seconds": av["max_seconds"]},
+                     "effective_mode": s["effective_mode"], "budget": b,
                      "web_research_enabled": bool(s.get("web_research_enabled")),
                      "photo_progress_enabled": bool(s.get("photo_progress_enabled")),
                      "kpr_precheck_enabled": bool(s.get("kpr_precheck_enabled"))}}
@@ -249,6 +251,7 @@ async def _settings_view(org: str) -> dict:
     row = await db.channel_accounts.find_one({"org_id": org, "code": config.ACCOUNT_CODE}, {"_id": 0, "key_last4": 1})
     has = bool(s.pop("has_api_key", False))
     s["has_key"], s["key_last4"] = has, (row or {}).get("key_last4") if has else None
+    s["voice"] = await stt.availability(org)
     return s
 
 
@@ -294,6 +297,40 @@ async def put_api_key(body: KeyIn, user: dict = Depends(_manage)):
     await audit_log(user, "ai_api_key_saved", "ai_settings", _org(user), {})  # kunci tidak dicatat
     v = await _settings_view(_org(user))
     return {"data": {"has_key": v["has_key"], "key_last4": v["key_last4"]}}
+
+
+class SttKeyIn(BaseModel):
+    key: str
+    provider: Literal["openai", "groq"]
+
+
+@router.put("/settings/stt-key")
+async def put_stt_key(body: SttKeyIn, user: dict = Depends(_manage)):
+    org = _org(user)
+    try:
+        await stt.save_key(org, body.key, body.provider, user["email"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await audit_log(user, "ai_stt_key_saved", "ai_settings", org, {"provider": body.provider})  # kunci tidak dicatat
+    return {"data": await stt.availability(org)}
+
+
+@router.post("/settings/stt-test")
+async def test_stt_key(user: dict = Depends(_manage)):
+    return {"data": await stt.test_key(_org(user))}
+
+
+@router.post("/voice/transcribe")
+async def voice_transcribe(file: UploadFile = File(...), duration_ms: Optional[int] = Form(None),
+                           user: dict = Depends(_use)):
+    data = await file.read(stt.MAX_BYTES + 1)
+    try:
+        out = await stt.transcribe(_org(user), data, filename=file.filename, content_type=file.content_type,
+                                   context={"channel": "copilot", "user_id": user["id"]},
+                                   client_seconds=duration_ms / 1000 if duration_ms else None)
+    except stt.SttError as e:
+        raise HTTPException(e.status, e.message)
+    return {"data": {"text": out["text"], "seconds": out["seconds"]}}
 
 
 @router.post("/settings/test")

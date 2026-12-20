@@ -8,11 +8,13 @@ import asyncio
 import json
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ai import actions, conversations, portal_agent
+from ai import actions, conversations, portal_agent, stt
 from db import db, ORG_ID
 from portal_security import _candidates, get_portal_user
 from security import JWT_ALGORITHM, get_jwt_secret
@@ -83,6 +85,27 @@ async def stop_assistant(pu: dict = Depends(get_portal_user)):
 async def resume_assistant(pu: dict = Depends(get_portal_user)):
     await portal_agent.resume(pu)
     return {"data": await portal_agent.status(pu)}
+
+
+# ---------------------------------------------------------------- suara
+_BUYER_VOICE_KINDS = ("limit", "too_long", "too_large", "bad_type", "empty", "no_speech")
+VOICE_DOWN_MSG = "Fitur suara sedang tidak tersedia. Silakan ketik pertanyaan Anda."
+
+
+@router.post("/voice/transcribe")
+async def voice_transcribe(file: UploadFile = File(...), duration_ms: Optional[int] = Form(None),
+                           pu: dict = Depends(get_portal_user)):
+    await _require_enabled(pu)
+    if await portal_agent.is_stopped(pu):
+        raise HTTPException(403, portal_agent.STOPPED_MSG)
+    data = await file.read(stt.MAX_BYTES + 1)
+    try:
+        out = await stt.transcribe(_org(pu), data, filename=file.filename, content_type=file.content_type,
+                                   context={"channel": "portal", "user_id": pu["id"]},
+                                   client_seconds=duration_ms / 1000 if duration_ms else None)
+    except stt.SttError as e:
+        raise HTTPException(e.status, e.message if e.kind in _BUYER_VOICE_KINDS else VOICE_DOWN_MSG)
+    return {"data": {"text": out["text"], "seconds": out["seconds"]}}
 
 
 # ---------------------------------------------------------------- percakapan

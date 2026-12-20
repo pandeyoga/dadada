@@ -15,7 +15,7 @@ from typing import AsyncIterator
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from ai import agent, api_views, budget, config, conversations, portal_handoff, triage
+from ai import agent, api_views, budget, config, conversations, portal_handoff, stt, triage
 from ai.tools.registry import ToolContext
 from complaint_intake import CHAT_KIND
 from core_utils import WIB, new_id, now, now_iso
@@ -120,11 +120,17 @@ async def _release_quota(pu: dict) -> None:
     await db.ai_portal_quota.update_one({**_qkey(pu), "count": {"$gt": 0}}, {"$inc": {"count": -1}})
 
 
+async def is_stopped(pu: dict) -> bool:
+    return bool((await _consent(pu)).get("stopped"))
+
+
 async def status(portal_user: dict) -> dict:
     pu, org = portal_user, _org(portal_user)
     on, s = await enabled(org)
     c = await _consent(pu)
-    return {"enabled": on, "effective_mode": s.get("effective_mode"),
+    av = await stt.availability(org)
+    return {"voice": {"available": bool(on and not c.get("stopped") and av["live"]), "max_seconds": av["max_seconds"]},
+            "enabled": on, "effective_mode": s.get("effective_mode"),
             "budget_state": (await budget.budget_state(org))["state"],
             "quota": {"used": await _used(pu), "limit": int(s.get("portal_daily_limit") or 0)},
             "notice_text": s.get("portal_notice"), "noticed": bool(c.get("noticed_at")), "stopped": bool(c.get("stopped"))}
