@@ -274,9 +274,9 @@ VOICE_DRAFT = ("Mohon maaf, asisten kami belum bisa mendengarkan pesan suara. Bo
 VOICE_FLAG = "pesan_suara"
 VOICE_VERIFY_DRAFT = "Demi keamanan data Anda, mohon ketik jawaban verifikasi di sini (jangan lewat pesan suara)."
 VOICE_DEBOUNCE = timedelta(minutes=30)
-# Transkrip "mirip jawaban verifikasi": >=4 digit beruntun (spasi, titik, strip di antaranya diabaikan) atau
+# Transkrip "mirip jawaban verifikasi": >=4 digit beruntun (spasi, titik, koma, strip di antaranya diabaikan) atau
 # >=4 kata angka Indonesia berturut-turut (tanda baca diabaikan).
-SPOKEN_DIGITS = re.compile(r"\d(?:[\s.\-]*\d){3,}")
+SPOKEN_DIGITS = re.compile(r"\d(?:[\s.,\-]*\d){3,}")
 DIGIT_WORDS = frozenset(("nol", "kosong", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"))
 
 

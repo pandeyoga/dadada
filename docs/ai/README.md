@@ -387,8 +387,8 @@ galat itu.
 - **Balasan atas pesan suara selalu draf** dengan flag `dari_pesan_suara`, walau kategorinya Otomatis. Staf yang mengirim.
 - **Verifikasi identitas tetap harus diketik.** Transkrip tidak pernah dipakai sebagai jawaban verifikasi. Bila kontak
   sedang diminta jawaban verifikasi lalu mengirim pesan suara yang berisi jawaban 4 digit (minimal 4 angka berurutan, boleh
-  dipisah spasi, titik, atau strip, atau minimal 4 kata angka berturut-turut seperti "satu dua tiga empat"), transkrip itu
-  **tidak dikirim ke pemilah maupun model**. Draf templat meminta kontak mengetik jawabannya, maksimal satu per percakapan
+  dipisah spasi, titik, koma, atau strip, atau minimal 4 kata angka berturut-turut seperti "satu dua tiga empat"),
+  transkrip itu **tidak dikirim ke pemilah maupun model**. Draf templat meminta kontak mengetik jawabannya, maksimal satu per percakapan
   per 30 menit; di dalam jendela itu hanya label "Butuh sales" yang dipasang. Pesan suara lain saat verifikasi tertunda
   diproses seperti biasa (draf dengan flag `dari_pesan_suara`), dan permintaan verifikasi tetap menunggu.
 - **Kata STOP yang diucapkan tidak dihitung.** STOP harus diketik.

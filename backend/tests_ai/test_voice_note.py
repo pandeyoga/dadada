@@ -275,6 +275,7 @@ async def test_voice_origin_survives_verification(monkeypatch):
 
 @pytest.mark.parametrize("text, expected", [
     ("1234", True), ("1 2 3 4", True), ("12-34", True), ("nomornya 12.34 ya", True),
+    ("1, 2, 3, 4", True), ("1,2,3,4", True), ("rumah 2, lantai 3", False),
     ("satu dua tiga empat", True), ("Nol, delapan, kosong, sembilan.", True), ("SATU-DUA-TIGA-EMPAT", True),
     ("unit tipe 45 masih ada?", False), ("harga 500 juta", False), ("1 2 3", False), ("satu dua tiga", False),
     ("satu dua tiga unit empat", False), ("", False),
@@ -292,20 +293,21 @@ async def _pending_conv(transcript):
     return conv, pending
 
 
-async def test_stale_pending_unrelated_voice_note_processed_normally():
-    conv, pending = await _pending_conv("unit tipe 45 masih ada?")
+@pytest.mark.parametrize("transcript", ["unit tipe 45 masih ada?", "rumah 2, lantai 3"])
+async def test_stale_pending_unrelated_voice_note_processed_normally(transcript):
+    conv, pending = await _pending_conv(transcript)
     fake = FakeClaude([_tri("stok_harga"), _txt("Tipe 45 masih tersedia.")])
     set_override(fake)
     res = await wa_agent.process_job(await _audio_stored(conv))
     assert res["status"] == "draft" and res["category"] == "stok_harga"
-    assert "unit tipe 45 masih ada?" in json.dumps(fake.calls[0]["messages"], ensure_ascii=False)   # pemilah dipanggil
+    assert transcript in json.dumps(fake.calls[0]["messages"], ensure_ascii=False)   # pemilah dipanggil
     assert PREFIX in json.dumps(fake.calls[-1]["messages"], ensure_ascii=False)
     d = await db.ai_drafts.find_one({"conversation_id": conv["id"]})
     assert d["text"] == "Tipe 45 masih tersedia." and d["mode"] == "draft" and "dari_pesan_suara" in d["flags"]
     assert (await db.conversations.find_one({"id": conv["id"]}))["ai_pending_verify"] == pending
 
 
-@pytest.mark.parametrize("transcript", ["satu dua tiga empat", "1 2 3 4"])
+@pytest.mark.parametrize("transcript", ["satu dua tiga empat", "1 2 3 4", "1, 2, 3, 4"])
 async def test_spoken_answer_during_pending_gets_template(transcript):
     conv, pending = await _pending_conv(transcript)
     fake = FakeClaude([])
