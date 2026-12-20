@@ -1,4 +1,5 @@
 """Suara (STT): setting, kunci terenkripsi, ketersediaan, tarif."""
+import asyncio
 
 import httpx
 import pytest
@@ -8,8 +9,6 @@ import settings_store as ss
 from ai import budget, config, stt
 from db import db, ORG_ID as ORG
 from tests_ai.helpers import ogg_bytes, voice_clean, voice_live, voice_mock
-
-pytestmark = pytest.mark.asyncio
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -93,9 +92,10 @@ async def test_openai_request_shape_and_cost():
     body = req.read().decode("latin-1")
     for f in ('name="model"', "gpt-4o-mini-transcribe", 'name="language"', "\r\n\r\nid\r\n", 'name="response_format"', "\r\n\r\njson\r\n"):
         assert f in body
-    assert res == {"text": "Halo, unit C-12 masih ada?", "seconds": 4, "provider": "openai", "model": "gpt-4o-mini-transcribe"}
+    # tanpa durasi dari penyedia: max(ceil(4,6 detik klien), ceil(4000 B / 4000)) = 5
+    assert res == {"text": "Halo, unit C-12 masih ada?", "seconds": 5, "provider": "openai", "model": "gpt-4o-mini-transcribe"}
     u = await db.ai_usage.find_one({"context.kind": "stt", "context.user_id": "u1"})
-    assert u["model"] == "gpt-4o-mini-transcribe" and u["seconds"] == 4
+    assert u["model"] == "gpt-4o-mini-transcribe" and u["seconds"] == 5 and "reserved" not in u
 
 
 async def test_groq_verbose_json_duration_and_minimum():
@@ -150,6 +150,7 @@ async def test_daily_limit_per_user():
     with pytest.raises(stt.SttError) as e:
         await stt.transcribe(ORG, b"x" * 100, filename=None, content_type="audio/webm", context={"channel": "copilot", "user_id": "u9"})
     assert (e.value.kind, e.value.status) == ("limit", 429) and "Batas 2 pesan suara" in e.value.message and len(seen) == 2
+    assert await db.ai_usage.count_documents({"context.user_id": "u9"}) == 2   # reservasi yang ditolak dihapus
     await stt.transcribe(ORG, b"x" * 100, filename=None, content_type="audio/webm", context={"channel": "copilot", "user_id": "u10"})
 
 
@@ -180,11 +181,83 @@ async def test_silence_no_speech_but_cost_recorded():
     assert e.value.kind == "no_speech" and await db.ai_usage.count_documents({"context.user_id": "u3"}) == 1
 
 
-def test_ogg_seconds_and_estimate():
+def test_limit_and_billed_seconds():
     assert stt.ogg_seconds(ogg_bytes(12.5)) == pytest.approx(12.5)
-    assert stt.estimate_seconds(ogg_bytes(12.5), "audio/ogg") == 13
-    assert stt.estimate_seconds(b"x" * 5000, "audio/webm", 7.9) == 7
-    assert stt.estimate_seconds(b"x" * 5000, "audio/webm") == 3
+    # batas: granule ogg bila terbaca; selain itu max(floor(klien), ceil(ukuran / 24000))
+    assert stt.limit_seconds(ogg_bytes(12.5), "audio/ogg", 1.0) == 13
+    assert stt.limit_seconds(b"x" * 5000, "audio/webm", 7.9) == 7
+    assert stt.limit_seconds(b"x" * 5000, "audio/webm") == 1
+    assert stt.limit_seconds(b"x" * (10 * 1024 * 1024), "audio/webm", 1.0) == 437
+    # biaya: durasi penyedia; lalu granule ogg; lalu max(ceil(klien), ceil(ukuran / 4000)); minimum 1
+    assert stt.billed_seconds(b"x" * 40000, "audio/webm", 3.2, provider_seconds=3.2) == 3
+    assert stt.billed_seconds(ogg_bytes(12.5), "audio/ogg", 1.0) == 13
+    assert stt.billed_seconds(b"x" * 5000, "audio/webm", 7.2) == 8
+    assert stt.billed_seconds(b"x" * 40000, "audio/webm", 3.2) == 10
+    assert stt.billed_seconds(b"x" * 100, "audio/webm") == 1
+
+
+async def test_large_file_with_short_claim_too_long():
+    await voice_live("openai")
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "x"}))
+    with pytest.raises(stt.SttError) as e:
+        await stt.transcribe(ORG, b"x" * (10 * 1024 * 1024), filename=None, content_type="audio/webm", context=COPILOT,
+                             client_seconds=1.0)
+    assert (e.value.kind, e.value.status) == ("too_long", 413) and seen == []
+
+
+async def test_honest_minute_accepted_and_billed():
+    await voice_live("openai")
+    voice_mock(lambda r: httpx.Response(200, json={"text": "halo"}))
+    res = await stt.transcribe(ORG, b"x" * 240000, filename=None, content_type="audio/webm",
+                               context={"channel": "copilot", "user_id": "u4"}, client_seconds=60.0)
+    assert res["seconds"] == 60
+    assert (await db.ai_usage.find_one({"context.user_id": "u4"}))["seconds"] == 60
+
+
+async def test_cost_without_provider_duration_uses_larger_estimate():
+    await voice_live("openai")
+    voice_mock(lambda r: httpx.Response(200, json={"text": "halo"}))
+    big = await stt.transcribe(ORG, b"x" * 40000, filename=None, content_type="audio/webm",
+                               context={"channel": "copilot", "user_id": "u5"}, client_seconds=3.2)
+    small = await stt.transcribe(ORG, b"x" * 4000, filename=None, content_type="audio/webm",
+                                 context={"channel": "copilot", "user_id": "u5"}, client_seconds=7.2)
+    assert (big["seconds"], small["seconds"]) == (10, 8)
+
+
+@pytest.mark.parametrize("text", [None, 123])
+async def test_non_string_text_is_no_speech_with_cost(text):
+    await voice_live("openai")
+    voice_mock(lambda r: httpx.Response(200, json={"text": text}))
+    with pytest.raises(stt.SttError) as e:
+        await stt.transcribe(ORG, b"x" * 100, filename=None, content_type="audio/webm", context={"channel": "copilot", "user_id": "u6"})
+    assert e.value.kind == "no_speech"
+    assert await db.ai_usage.count_documents({"context.user_id": "u6", "reserved": {"$exists": False}}) == 1
+
+
+async def test_concurrent_requests_respect_daily_limit():
+    await voice_live("openai")
+    await ss.set_value("ai.voice_daily_limit", 2, actor="uji", reason="uji", org_id=ORG)
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "halo"}))
+    ctx = {"channel": "copilot", "user_id": "u7"}
+    out = await asyncio.gather(*[stt.transcribe(ORG, b"x" * 100, filename=None, content_type="audio/webm", context=ctx)
+                                 for _ in range(3)], return_exceptions=True)
+    ok = [r for r in out if isinstance(r, dict)]
+    bad = [r for r in out if isinstance(r, stt.SttError)]
+    assert len(ok) == 2 and [b.kind for b in bad] == ["limit"] and len(seen) == 2
+    assert await db.ai_usage.count_documents({"context.user_id": "u7"}) == 2
+    assert await db.ai_usage.count_documents({"context.user_id": "u7", "reserved": True}) == 0
+
+
+async def test_reservation_costs_nothing_and_is_released():
+    await voice_live("openai")
+    before = await budget.month_spend_idr(ORG)
+    rid = await stt._reserve(ORG, {"channel": "copilot", "user_id": "u8", "kind": "stt"}, {"user_id": "u8"}, 5)
+    r = await db.ai_usage.find_one({"id": rid})
+    assert r["reserved"] is True and r["cost_idr"] == 0 and "month" not in r
+    assert await budget.month_spend_idr(ORG) == before
+    assert await stt.used_today(ORG, user_id="u8") == 1
+    await stt._release(rid)
+    assert await db.ai_usage.count_documents({"context.user_id": "u8"}) == 0
 
 
 async def test_test_key():

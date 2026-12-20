@@ -64,14 +64,19 @@ async def record_usage(org_id: str, *, model: str, usage: dict, context: dict) -
     return doc
 
 
-async def record_stt_usage(org_id: str, *, model: str, seconds: float, context: dict) -> dict:
+async def record_stt_usage(org_id: str, *, model: str, seconds: float, context: dict,
+                           reservation_id: str | None = None) -> dict:
+    """Catat biaya suara. `reservation_id`: reservasi jatah harian (ai.stt) diubah jadi dokumen biaya ini."""
     rate = await ss.get("ai.usd_idr", org_id=org_id)
     usd = stt_cost_usd(model, seconds)
-    doc = {"id": new_id(), "org_id": org_id, "model": model, "month": _month(),
+    doc = {"id": reservation_id or new_id(), "org_id": org_id, "model": model, "month": _month(),
            "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
            "seconds": seconds, "cost_usd": usd, "cost_idr": round(usd * rate), "at": now_iso(),
            "context": context or {}}
-    await db.ai_usage.insert_one(dict(doc))
+    if reservation_id:
+        await db.ai_usage.update_one({"id": reservation_id}, {"$set": dict(doc), "$unset": {"reserved": ""}}, upsert=True)
+    else:
+        await db.ai_usage.insert_one(dict(doc))
     doc.pop("_id", None)
     await _maybe_warn(org_id)
     return doc

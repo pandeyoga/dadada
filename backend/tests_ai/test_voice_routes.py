@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 
 import settings_store as ss
-from ai import config, stt
+from ai import budget, config, stt
 from ai.settings_defs import KEYS_VOICE
 from db import db, ORG_ID as ORG
 from tests_ai.test_portal_agent import _buyer
@@ -52,7 +52,7 @@ def _mock(status=200, body=None):
     stt.TRANSPORT = httpx.MockTransport(handler)
 
 
-def _file(extra=None):
+def _file():
     return {"file": ("rekaman.webm", AUDIO, "audio/webm;codecs=opus")}
 
 
@@ -70,7 +70,7 @@ async def test_staff_transcribe_ok_and_status_flag(client, login, auth):
     tok = await login(SALES)
     r = await client.post("/api/ai/voice/transcribe", files=_file(), data={"duration_ms": "2400"}, headers=auth(tok))
     assert r.status_code == 200, r.text
-    assert r.json() == {"data": {"text": "halo", "seconds": 2}}
+    assert r.json() == {"data": {"text": "halo", "seconds": 3}}   # max(ceil(2,4 s), ceil(4004 B / 4000))
     st = (await client.get("/api/ai/status", headers=auth(tok))).json()["data"]
     assert st["voice"] == {"available": True, "max_seconds": 60}
 
@@ -146,3 +146,73 @@ async def test_portal_transcribe_guards(client, auth):
     assert r.status_code == 403 and "berhenti" in r.json()["detail"]
     st = (await client.get("/api/portal/ai/status", headers=auth(tok))).json()["data"]
     assert st["voice"]["available"] is False
+
+
+async def test_staff_transcribe_large_file_short_claim_too_long(client, login, auth):
+    await _live()
+    _mock()
+    big = {"file": ("rekaman.webm", b"\x1aE\xdf\xa3" + b"\x00" * (10 * 1024 * 1024 - 4), "audio/webm")}
+    r = await client.post("/api/ai/voice/transcribe", files=big, data={"duration_ms": "1000"}, headers=auth(await login(SALES)))
+    assert r.status_code == 413 and r.json()["detail"] == "Rekaman terlalu panjang (maksimal 60 detik)."
+
+
+async def _live_without_stt_key():
+    await ss.set_value("ai.voice_enabled", True, actor="uji", reason="uji", org_id=ORG)
+    await config.save_api_key(ORG, "sk-ant-uji", "uji@x")
+    await ss.set_value("ai.mode", "live", actor="uji", reason="uji", org_id=ORG)
+
+
+async def test_stt_key_route_selects_provider_and_default_model(client, login, auth):
+    await _live_without_stt_key()
+    tok = await login(OWNER)
+    r = await client.put("/api/ai/settings/stt-key", json={"key": "sk-groq-abcd1234", "provider": "groq"}, headers=auth(tok))
+    assert r.status_code == 200, r.text
+    v = r.json()["data"]
+    assert (v["live"], v["reason"], v["provider"], v["model"]) == (True, None, "groq", "whisper-large-v3-turbo")
+    s = await config.get_ai_settings(ORG)
+    assert (s["stt_provider"], s["stt_model"]) == ("groq", "whisper-large-v3-turbo")
+
+
+async def test_stt_key_route_keeps_custom_model(client, login, auth):
+    await _live_without_stt_key()
+    await ss.set_value("ai.stt_model", "whisper-large-v3", actor="uji", reason="uji", org_id=ORG)
+    tok = await login(OWNER)
+    r = await client.put("/api/ai/settings/stt-key", json={"key": "sk-groq-abcd1234", "provider": "groq"}, headers=auth(tok))
+    assert r.status_code == 200, r.text
+    s = await config.get_ai_settings(ORG)
+    assert (s["stt_provider"], s["stt_model"]) == ("groq", "whisper-large-v3")
+
+
+async def test_put_settings_rejects_unknown_stt_provider(client, login, auth):
+    r = await client.put("/api/ai/settings", json={"stt_provider": "azure"}, headers=auth(await login(OWNER)))
+    assert r.status_code == 400 and r.json()["detail"] == "Penyedia suara harus openai atau groq."
+    assert (await config.get_ai_settings(ORG))["stt_provider"] == "openai"
+
+
+async def _usage(client, auth, tok) -> dict:
+    r = await client.get("/api/ai/usage", headers=auth(tok))
+    assert r.status_code == 200, r.text
+    return r.json()["data"]
+
+
+async def test_usage_by_channel_maps_voice_channels(client, login, auth):
+    tok = await login(OWNER)
+    before = (await _usage(client, auth, tok))["by_channel"]
+    docs = {}
+    for ch, secs in (("whatsapp", 6000), ("copilot", 12000), ("portal", 18000)):
+        docs[ch] = await budget.record_stt_usage(ORG, model="gpt-4o-mini-transcribe", seconds=secs,
+                                                 context={"kind": "stt", "channel": ch, "user_id": "u-ch"})
+        assert docs[ch]["cost_idr"] > 0
+    after = (await _usage(client, auth, tok))["by_channel"]
+    assert after["wa"] - before["wa"] == docs["whatsapp"]["cost_idr"]
+    assert after["web"] - before["web"] == docs["copilot"]["cost_idr"]
+    assert after["portal"] - before["portal"] == docs["portal"]["cost_idr"]
+
+
+async def test_reservation_not_in_usage_views(client, login, auth):
+    tok = await login(OWNER)
+    before = await _usage(client, auth, tok)
+    rid = await stt._reserve(ORG, {"kind": "stt", "channel": "copilot", "user_id": "u-res"}, {"user_id": "u-res"}, 5)
+    after = await _usage(client, auth, tok)
+    assert (after["spent_idr"], after["by_model"], after["by_channel"]) == (before["spent_idr"], before["by_model"], before["by_channel"])
+    await stt._release(rid)

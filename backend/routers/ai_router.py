@@ -29,6 +29,7 @@ MAX_UPLOAD = 8 * 1024 * 1024
 SETTING_KEYS = tuple(k for k in config._SIMPLE if k != "category_modes")
 MODES = ("off", "simulation", "live")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+STT_CHANNELS = {"whatsapp": "wa", "copilot": "web"}  # kanal biaya suara (context.channel) -> kolom by_channel
 
 
 def _org(u: dict) -> str:
@@ -274,6 +275,8 @@ async def put_settings(body: dict, user: dict = Depends(_manage)):
         raise HTTPException(400, f"Effort harus salah satu dari {', '.join(EFFORTS)}.")
     if any(k.startswith("model_") and not (isinstance(body[k], str) and body[k].startswith("claude-")) for k in body):
         raise HTTPException(400, "Model harus berupa ID model Claude (claude-...).")
+    if "stt_provider" in body and not (isinstance(body["stt_provider"], str) and body["stt_provider"] in stt.PROVIDERS):
+        raise HTTPException(400, "Penyedia suara harus openai atau groq.")
     org = _org(user)
     for k, v in body.items():
         try:
@@ -375,6 +378,7 @@ async def usage(month: Optional[str] = None, detail: Optional[str] = None, limit
     b["by_channel"] = {"web": 0, "wa": 0, "portal": 0}  # IDR; pemilah/draf tanpa kanal = WA (tahap 1)
     for r in ch:
         c = r["_id"].get("c") or ("wa" if r["_id"].get("p") in ("triage", "rewrite", "summary", "wa_summary") else "web")
+        c = STT_CHANNELS.get(c, c)
         b["by_channel"][c if c in b["by_channel"] else "web"] += int(r["t"])
     if detail == "turns":
         b["turns"] = await budget.top_turns(org, b["month"], limit)

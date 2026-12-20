@@ -5,7 +5,9 @@ import struct
 from datetime import datetime, time
 
 import httpx
+from bson import ObjectId
 
+import settings_store as ss
 from ai import budget, config
 from core_utils import WIB, new_id, now, now_iso
 from db import db, ORG_ID
@@ -17,6 +19,8 @@ PROVIDERS = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.co
 DEFAULT_MODELS = {"openai": "gpt-4o-mini-transcribe", "groq": "whisper-large-v3-turbo"}
 MAX_BYTES = 10 * 1024 * 1024
 TIMEOUT = 30
+LIMIT_BYTES_PER_SEC = 24000   # batas durasi tanpa granule ogg: berkas besar tidak bisa mengaku pendek
+BILL_BYTES_PER_SEC = 4000     # perkiraan biaya tanpa durasi penyedia: sengaja tinggi (perekam memakai 32 kbps)
 TRANSPORT: "httpx.AsyncBaseTransport | None" = None   # diganti di uji
 BASE_PROMPT = "Percakapan tentang perumahan: KPR, IPL, BAST, uang muka, akad, serah terima, unit, blok, kavling, cicilan, Estora."
 _MIME = {"audio/webm": "audio/webm", "video/webm": "audio/webm", "audio/ogg": "audio/ogg", "application/ogg": "audio/ogg",
@@ -70,6 +74,19 @@ async def save_key(org_id: str, key: str, provider: str, actor: str) -> None:
          "$setOnInsert": {"id": new_id(), "org_id": org_id, "code": ACCOUNT_CODE, "created_at": ts}},
         upsert=True)
     logger.info("Kunci suara (%s) disimpan oleh %s (%s)", provider, actor, "baru" if res.upserted_id else "ganti")
+    await _select_provider(org_id, provider, actor)
+
+
+async def _select_provider(org_id: str, provider: str, actor: str) -> None:
+    """Kunci yang disimpan sekaligus memilih penyedianya. Model bawaan penyedia lain diganti bawaan penyedia ini;
+    model kustom dibiarkan."""
+    s = await config.get_ai_settings(org_id)
+    reason = "Kunci suara disimpan"
+    if s["stt_provider"] != provider:
+        await ss.set_value("ai.stt_provider", provider, actor=actor, reason=reason, org_id=org_id)
+    others = {m for p, m in DEFAULT_MODELS.items() if p != provider}
+    if s["stt_model"] in others:
+        await ss.set_value("ai.stt_model", DEFAULT_MODELS[provider], actor=actor, reason=reason, org_id=org_id)
 
 
 async def get_key(org_id: str = ORG_ID):
@@ -126,17 +143,33 @@ def ogg_seconds(data: bytes) -> float | None:
     return granule / 48000 if granule > 0 else None
 
 
-def estimate_seconds(data: bytes, mime: str, client_seconds: float | None = None) -> int:
-    if mime == "audio/ogg":
-        sec = ogg_seconds(data)
-        if sec:
-            return max(1, math.ceil(sec))
-    if client_seconds is not None and client_seconds > 0:
-        return max(1, math.floor(client_seconds))
-    return max(1, math.ceil(len(data) / 2000))
+def _ogg_ceil(data: bytes, mime: str) -> int | None:
+    sec = ogg_seconds(data) if mime == "audio/ogg" else None
+    return math.ceil(sec) if sec else None
 
 
-async def used_today(org_id: str, *, user_id: str | None = None, contact_phone: str | None = None) -> int:
+def limit_seconds(data: bytes, mime: str, client_seconds: float | None = None) -> int:
+    """Durasi untuk batas `too_long`. Klien tidak bisa memperpendek: ukuran berkas ikut menentukan."""
+    sec = _ogg_ceil(data, mime)
+    if sec is not None:
+        return sec
+    return max(math.floor(client_seconds or 0), math.ceil(len(data) / LIMIT_BYTES_PER_SEC))
+
+
+def billed_seconds(data: bytes, mime: str, client_seconds: float | None = None, *,
+                   provider_seconds: float | None = None) -> int:
+    """Detik yang dicatat untuk biaya: durasi penyedia, lalu granule ogg, lalu perkiraan tinggi; minimum 1."""
+    if provider_seconds is not None:
+        return max(1, round(provider_seconds))
+    sec = _ogg_ceil(data, mime)
+    if sec is not None:
+        return max(1, sec)
+    return max(1, math.ceil(client_seconds or 0), math.ceil(len(data) / BILL_BYTES_PER_SEC))
+
+
+async def used_today(org_id: str, *, user_id: str | None = None, contact_phone: str | None = None,
+                     upto: ObjectId | None = None) -> int:
+    """Rekaman hari ini (WIB), termasuk reservasi yang sedang berjalan. `upto`: hanya yang masuk sampai dokumen itu."""
     start = datetime.combine(now().astimezone(WIB).date(), time.min, tzinfo=WIB).astimezone(now().tzinfo).isoformat()
     q = {"org_id": org_id, "context.kind": "stt", "at": {"$gte": start}}
     if user_id:
@@ -145,7 +178,28 @@ async def used_today(org_id: str, *, user_id: str | None = None, contact_phone: 
         q["context.contact_phone"] = contact_phone
     else:
         return 0
+    if upto is not None:
+        q["_id"] = {"$lte": upto}
     return await db.ai_usage.count_documents(q)
+
+
+async def _reserve(org_id: str, context: dict, who: dict, limit: int) -> str | None:
+    """Reservasi dulu, baru hitung: dokumen `reserved` (biaya 0, tanpa `month`) di `ai_usage`. Urutan masuk (ObjectId)
+    menentukan siapa yang kebagian jatah; yang melewati batas menghapus reservasinya sendiri."""
+    if not any(who.values()):
+        return None
+    oid, rid = ObjectId(), new_id()
+    await db.ai_usage.insert_one({"_id": oid, "id": rid, "org_id": org_id, "reserved": True, "cost_idr": 0,
+                                  "at": now_iso(), "context": context})
+    if await used_today(org_id, **who, upto=oid) > limit:
+        await _release(rid)
+        raise SttError("limit", limit)
+    return rid
+
+
+async def _release(rid: str | None) -> None:
+    if rid:
+        await db.ai_usage.delete_one({"id": rid, "reserved": True})
 
 
 async def _prompt(org_id: str) -> str:
@@ -186,17 +240,27 @@ async def transcribe(org_id: str, data: bytes, *, filename: str | None, content_
     s = await config.get_ai_settings(org_id)
     wa = context.get("channel") == "whatsapp"
     max_sec = s["voice_wa_max_seconds"] if wa else s["voice_max_seconds"]
-    est = estimate_seconds(data, mime, client_seconds)
-    if est > max_sec + 2:
+    if limit_seconds(data, mime, client_seconds) > max_sec + 2:
         raise SttError("too_long", max_sec)
-    limit = s["voice_wa_daily_limit"] if wa else s["voice_daily_limit"]
-    who = {"contact_phone": context.get("contact_phone")} if wa else {"user_id": context.get("user_id")}
-    if any(who.values()) and await used_today(org_id, **who) >= limit:
-        raise SttError("limit", limit)
     key = await get_key(org_id)
     if not key:
         raise SttError("unavailable")
-    provider, model = av["provider"], av["model"]
+    limit = s["voice_wa_daily_limit"] if wa else s["voice_daily_limit"]
+    who = {"contact_phone": context.get("contact_phone")} if wa else {"user_id": context.get("user_id")}
+    ctx = {**context, "kind": "stt"}
+    rid = await _reserve(org_id, ctx, who, limit)
+    try:
+        out = await _call(org_id, key, av["provider"], av["model"], data, mime, client_seconds, ctx, rid)
+    except BaseException:
+        await _release(rid)   # gagal sebelum biaya tercatat: jatah harian dikembalikan
+        raise
+    if not out["text"]:
+        raise SttError("no_speech")
+    return out
+
+
+async def _call(org_id: str, key: str, provider: str, model: str, data: bytes, mime: str,
+                client_seconds: float | None, ctx: dict, rid: str | None) -> dict:
     form = {"model": model, "language": "id", "prompt": await _prompt(org_id),
             "response_format": "json" if model.startswith("gpt-") else "verbose_json"}
     files = {"file": (f"rekaman.{_FILE_EXT[mime]}", data, mime)}
@@ -205,9 +269,9 @@ async def transcribe(org_id: str, data: bytes, *, filename: str | None, content_
             resp = await client.post(f"{PROVIDERS[provider]}/audio/transcriptions", data=form, files=files,
                                      headers={"Authorization": f"Bearer {key}"})
     except httpx.TimeoutException:
-        raise SttError("timeout")
+        raise SttError("timeout") from None
     except httpx.HTTPError:
-        raise SttError("provider_error")
+        raise SttError("provider_error") from None
     if resp.status_code in (401, 403):
         await record_key_error(org_id, f"Kunci ditolak penyedia ({resp.status_code}).")
         raise SttError("provider_auth")
@@ -217,14 +281,12 @@ async def transcribe(org_id: str, data: bytes, *, filename: str | None, content_
         raise SttError("provider_error")
     try:
         body = resp.json()
-        text = str(body["text"]).strip()
+        raw_text = body["text"]
     except (ValueError, KeyError, TypeError):
-        raise SttError("provider_error")
-    raw = _provider_seconds(body if isinstance(body, dict) else {})
-    seconds = max(1, round(raw)) if raw is not None else est
-    await budget.record_stt_usage(org_id, model=model, seconds=seconds, context={**context, "kind": "stt"})
-    if not text:
-        raise SttError("no_speech")
+        raise SttError("provider_error") from None
+    text = raw_text.strip() if isinstance(raw_text, str) else ""   # null / bukan teks = hening
+    seconds = billed_seconds(data, mime, client_seconds, provider_seconds=_provider_seconds(body))
+    await budget.record_stt_usage(org_id, model=model, seconds=seconds, context=ctx, reservation_id=rid)
     return {"text": text, "seconds": seconds, "provider": provider, "model": model}
 
 
