@@ -10,7 +10,7 @@ jest.mock("../portalAiApi", () => ({
   getStatus: jest.fn(), ackNotice: jest.fn(), stopAssistant: jest.fn(), resumeAssistant: jest.fn(),
   listConversations: jest.fn(), createConversation: jest.fn(), getConversation: jest.fn(),
   deleteAllConversations: jest.fn(), confirmAction: jest.fn(), cancelAction: jest.fn(),
-  portalAiError: () => "galat",
+  portalAiError: () => "galat", transcribeVoice: jest.fn(),
 }));
 jest.mock("../portalAiStream", () => ({
   ...jest.requireActual("../portalAiStream"),
@@ -116,4 +116,25 @@ test("tombol Bicara dengan CS mengirim teks pendek yang memicu serah determinist
   render(<PortalAiPanel onClose={() => {}} />);
   fireEvent.click(await screen.findByText("Bicara dengan CS"));
   await waitFor(() => expect(streamPortalMessage).toHaveBeenCalledWith("c1", "Bicara dengan CS", expect.anything()));
+});
+
+describe("mikrofon portal", () => {
+  const { installMediaMocks } = require("../../../ai/voice/testMocks");
+  let restore;
+  beforeEach(() => { restore = installMediaMocks(); });
+  afterEach(() => restore());
+  const open = async (voice) => {
+    api.getStatus.mockResolvedValue({ enabled: true, effective_mode: "live", noticed: true, stopped: false, quota: { used: 0, limit: 30 }, voice });
+    api.listConversations.mockResolvedValue([]);
+    render(<PortalAiPanel onClose={() => {}} />);
+    await screen.findByTestId("portal-ai-input");
+  };
+  test("suara tidak tersedia: tombol mikrofon tersembunyi", async () => {
+    await open({ available: false, max_seconds: 60 });
+    expect(screen.queryByLabelText("Rekam suara")).not.toBeInTheDocument();
+  });
+  test("suara tersedia: tombol mikrofon ada", async () => {
+    await open({ available: true, max_seconds: 60 });
+    expect(screen.getByLabelText("Rekam suara")).toBeInTheDocument();
+  });
 });

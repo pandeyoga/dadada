@@ -26,3 +26,13 @@ export const getConversation = async (id) => unwrap(await portalApi.get(`/portal
 export const deleteAllConversations = async () => unwrap(await portalApi.delete("/portal/ai/conversations"));
 export const confirmAction = async (id) => unwrap(await portalApi.post(`/portal/ai/actions/${id}/confirm`, {}));
 export const cancelAction = async (id) => unwrap(await portalApi.post(`/portal/ai/actions/${id}/cancel`, {}));
+
+export const transcribeVoice = async (blob, durationMs) => {
+  const m = /^audio\/(\w+)/i.exec(blob?.type || "");
+  const ext = ["webm", "mp4", "ogg"].includes(m?.[1]?.toLowerCase()) ? m[1].toLowerCase() : "webm";
+  const fd = new FormData();
+  fd.append("file", blob, `rekaman.${ext}`);
+  fd.append("duration_ms", String(Math.round(durationMs || 0)));
+  const d = unwrap(await portalApi.post("/portal/ai/voice/transcribe", fd, { headers: { "Content-Type": "multipart/form-data" } }));
+  return d?.text ?? "";
+};

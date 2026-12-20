@@ -52,6 +52,12 @@ export default function MessageBubble({ m }) {
           {m.mode === "live" ? <span className="inline-block rounded bg-emerald-500/20 px-1.5 text-[10px] font-semibold uppercase">Live</span> : null}
         </div>
         <Media media={m.media} />
+        {m.media?.type === "audio" && m.media.transcript ? (
+          <div data-testid="msg-transcript" className="mb-1 text-xs">
+            <p className="text-[10px] uppercase opacity-70">Transkrip otomatis · bisa keliru</p>
+            <p className="italic">“{m.media.transcript}”</p>
+          </div>
+        ) : null}
         <p className="whitespace-pre-line">{m.body}</p>
         <div className={cn("mt-1 flex items-center gap-1.5 text-[10px]", out ? "text-primary-foreground/70" : "text-muted-foreground")}>
           <span>{formatDateTimeWIB(m.created_at)}</span>

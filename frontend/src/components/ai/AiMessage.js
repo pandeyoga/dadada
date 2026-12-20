@@ -3,6 +3,7 @@ import { FileText } from "lucide-react";
 import AiSteps from "./AiSteps";
 import AiActionCard from "./AiActionCard";
 import { renderMarkdown } from "./aiMarkdown";
+import ReadAloudButton from "./voice/ReadAloudButton";
 
 export const AiLogo = ({ size = 30 }) => (
   <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true" style={{ flex: "none" }}>
@@ -33,6 +34,7 @@ export default function AiMessage({ message, onOpenArtifact }) {
           <div className="ai-md space-y-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1 [&_code]:rounded [&_code]:bg-[#EEF3F1] [&_code]:px-1"
             dangerouslySetInnerHTML={{ __html: html }} />
         ) : null}
+        {message.text && !message.streaming ? <div><ReadAloudButton text={message.text} /></div> : null}
         {message.streaming && !message.text && !message.steps?.length ? (
           <p className="m-0 text-sm text-[#3E5653]" role="status">Estora AI sedang berpikir…</p>
         ) : null}

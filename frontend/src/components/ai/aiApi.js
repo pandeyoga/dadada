@@ -36,6 +36,21 @@ export const uploadAttachment = async (file) => {
   fd.append("file", file);
   return unwrap(await api.post("/ai/files", fd, { headers: { "Content-Type": "multipart/form-data" } }));
 };
+const AUDIO_EXT = { webm: "webm", mp4: "mp4", ogg: "ogg" };
+/** Nama berkas rekaman dari MIME (audio/webm;codecs=opus → rekaman.webm). */
+export const recordingName = (blob) => {
+  const m = /^audio\/(\w+)/i.exec(blob?.type || "");
+  return `rekaman.${AUDIO_EXT[m?.[1]?.toLowerCase()] || "webm"}`;
+};
+export const transcribeVoice = async (blob, durationMs) => {
+  const fd = new FormData();
+  fd.append("file", blob, recordingName(blob));
+  fd.append("duration_ms", String(Math.round(durationMs || 0)));
+  const d = unwrap(await api.post("/ai/voice/transcribe", fd, { headers: { "Content-Type": "multipart/form-data" } }));
+  return d?.text ?? "";
+};
+export const saveSttKey = (key, provider) => put("/ai/settings/stt-key", { key, provider });
+export const testStt = () => post("/ai/settings/stt-test");
 export async function downloadArtifact(artifact, kind) {
   const res = await api.get(`/ai/artifacts/${artifact.id}/${kind}`, { responseType: "blob" });
   const url = URL.createObjectURL(res.data);

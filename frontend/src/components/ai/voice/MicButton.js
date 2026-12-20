@@ -30,7 +30,7 @@ export default function MicButton({
       setBusy(true);
       try {
         const r = await transcribe(blob, ms);
-        const t = String(r?.text ?? "").trim();
+        const t = String((typeof r === "string" ? r : r?.text) ?? "").trim();
         if (alive.current && t) onText?.(t);
       } catch (e) {
         if (alive.current) onError?.(voiceError(e));

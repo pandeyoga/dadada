@@ -1,6 +1,7 @@
 import React from "react";
 import { Loader2, Check, Ticket } from "lucide-react";
 import PortalAiConfirmCard from "./PortalAiConfirmCard";
+import ReadAloudButton from "../../ai/voice/ReadAloudButton";
 
 const fmtDue = (iso) => {
   if (!iso) return "";
@@ -45,6 +46,7 @@ export default function PortalAiMessage({ message, onActionChanged }) {
       ) : message.streaming && !(message.steps || []).length ? (
         <p className="m-0 text-xs text-slate-500">Mengetik…</p>
       ) : null}
+      {message.text && !message.streaming ? <div><ReadAloudButton text={message.text} /></div> : null}
       {(message.actions || []).map((a) => <PortalAiConfirmCard key={a.id} action={a} onChanged={onActionChanged} />)}
       {message.ticket ? <TicketCard ticket={message.ticket} /> : null}
       {message.error ? <p role="alert" className="m-0 text-sm text-rose-700">{message.error}</p> : null}

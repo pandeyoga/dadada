@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Paperclip, ArrowUp, Square, X } from "lucide-react";
-import { uploadAttachment, friendlyError } from "./aiApi";
+import { uploadAttachment, friendlyError, transcribeVoice } from "./aiApi";
+import MicButton from "./voice/MicButton";
 
 export const ROLES = [
   { v: "copilot", l: "Copilot" },
@@ -10,12 +11,20 @@ export const ROLES = [
 
 export default function AiComposer({
   onSend, onStop, streaming, disabled, disabledReason, webResearchAvailable,
-  role, onRole, web, onWeb, initialText = "",
+  role, onRole, web, onWeb, initialText = "", voice,
 }) {
   const [text, setText] = useState(initialText);
   const [files, setFiles] = useState([]); // {id,name}
   const [err, setErr] = useState("");
   const fileRef = useRef(null);
+  const taRef = useRef(null);
+
+  // Teks dari suara hanya masuk kotak ketik; tidak pernah terkirim otomatis.
+  const addVoiceText = (t) => {
+    setErr("");
+    setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
+    taRef.current?.focus();
+  };
 
   const submit = (e) => {
     e?.preventDefault();
@@ -40,7 +49,7 @@ export default function AiComposer({
     <form onSubmit={submit} className="px-7 pb-5 pt-3">
       <div className="mx-auto flex max-w-[760px] flex-col gap-2.5 rounded-2xl border border-[#C9D8D3] bg-white px-3.5 py-3 shadow-[0_2px_10px_rgba(0,53,59,0.06)]">
         <label htmlFor="ai-ask" className="sr-only">Pesan untuk Estora AI</label>
-        <textarea id="ai-ask" rows={2} value={text} disabled={disabled}
+        <textarea id="ai-ask" ref={taRef} rows={2} value={text} disabled={disabled}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) submit(e); }}
           placeholder={disabled ? disabledReason : "Tanya atau perintahkan Estora AI…"}
@@ -62,6 +71,9 @@ export default function AiComposer({
             className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#DDE7E3] bg-white text-[#2B4744]">
             <Paperclip className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
+          <MicButton available={!!voice?.available} maxSeconds={voice?.max_seconds || 60}
+            unavailableHint="Aktif setelah fitur suara dan kuncinya dipasang di Pengaturan AI"
+            transcribe={transcribeVoice} onText={addVoiceText} onError={setErr} disabled={disabled} />
           <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[#DDE7E3] px-2.5 text-[13px] text-[#2B4744]">
             Peran
             <select value={role} onChange={(e) => onRole(e.target.value)}

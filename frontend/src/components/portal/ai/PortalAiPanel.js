@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { X, Send, MoreVertical, Headset } from "lucide-react";
 import PortalAiMessage from "./PortalAiMessage";
+import MicButton from "../../ai/voice/MicButton";
 import { streamPortalMessage, applyPortalEvent } from "./portalAiStream";
 import {
   getStatus, ackNotice, stopAssistant, resumeAssistant, listConversations, createConversation,
-  getConversation, deleteAllConversations, portalAiError,
+  getConversation, deleteAllConversations, portalAiError, transcribeVoice,
 } from "./portalAiApi";
 
 const toUi = (m) => ({
@@ -179,6 +180,9 @@ export default function PortalAiPanel({ onClose }) {
               <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Tulis pesan" maxLength={2000}
                 placeholder="Tulis pertanyaan Anda…" data-testid="portal-ai-input"
                 className="min-h-[44px] min-w-0 flex-1 rounded-lg border px-3 text-sm" />
+              <MicButton available={!!status?.voice?.available} maxSeconds={status?.voice?.max_seconds || 60}
+                transcribe={transcribeVoice} disabled={busy} onError={setInfo}
+                onText={(t) => { setInfo(""); setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)); }} />
               <button type="submit" disabled={busy || !text.trim()} aria-label="Kirim pesan"
                 className="grid h-11 w-11 place-items-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"><Send className="h-4 w-4" /></button>
             </form>

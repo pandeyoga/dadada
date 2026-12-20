@@ -22,3 +22,19 @@ test("event done membawa ringkasan ke pesan; tanpa usage tidak ada biaya", () =>
   expect(applyEvent(base, { type: "done", message_id: "m2", usage: { cost_idr: 500, calls: 1 } }).usage_summary.cost_idr).toBe(500);
   expect(applyEvent(base, { type: "done", message_id: "m2" }).usage_summary).toBeUndefined();
 });
+
+describe("Bacakan", () => {
+  const { installSpeechMocks } = require("../voice/testMocks");
+  let restore;
+  beforeEach(() => { restore = installSpeechMocks([{ lang: "id-ID", name: "Indo" }]); });
+  afterEach(() => restore());
+
+  test("jawaban asisten selesai punya tombol Bacakan", () => {
+    render(<AiMessage message={base} />);
+    expect(screen.getByText("Bacakan")).toBeTruthy();
+  });
+  test("jawaban streaming tidak punya tombol Bacakan", () => {
+    render(<AiMessage message={{ ...base, streaming: true }} />);
+    expect(screen.queryByText("Bacakan")).toBeNull();
+  });
+});

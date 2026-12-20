@@ -128,7 +128,7 @@ export default function AiChat({
         disabled={budgetStop && !status?.budget?.exempt}
         disabledReason="Anggaran AI bulan ini habis."
         webResearchAvailable={!!status?.web_research_enabled}
-        role={role} onRole={onRole} web={web} onWeb={onWeb} initialText={initialPrompt || ""} />
+        role={role} onRole={onRole} web={web} onWeb={onWeb} initialText={initialPrompt || ""} voice={status?.voice} />
     </>
   );
 }
