@@ -137,4 +137,14 @@ describe("mikrofon portal", () => {
     await open({ available: true, max_seconds: 60 });
     expect(screen.getByLabelText("Rekam suara")).toBeInTheDocument();
   });
+  test("transkrip ditambahkan ke kotak ketik lalu kotak ketik difokuskan", async () => {
+    api.transcribeVoice.mockResolvedValue({ text: "berapa tagihan saya" });
+    await open({ available: true, max_seconds: 60 });
+    const input = screen.getByTestId("portal-ai-input");
+    fireEvent.change(input, { target: { value: "Halo," } });
+    fireEvent.click(screen.getByLabelText("Rekam suara"));
+    fireEvent.click(await screen.findByText("Selesai"));
+    await waitFor(() => expect(input).toHaveValue("Halo, berapa tagihan saya"));
+    expect(input).toHaveFocus();
+  });
 });

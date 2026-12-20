@@ -25,6 +25,7 @@ export default function PortalAiPanel({ onClose }) {
   const [info, setInfo] = useState("");
   const abortRef = useRef(null);
   const endRef = useRef(null);
+  const inputRef = useRef(null);
 
   const refreshStatus = useCallback(async () => {
     try { setStatus(await getStatus()); setLoadErr(""); } catch (e) {
@@ -89,6 +90,13 @@ export default function PortalAiPanel({ onClose }) {
   const actionChanged = (mid, a) => setMessages((ms) => ms.map((m) => (m.id !== mid ? m : {
     ...m, actions: (m.actions || []).map((x) => (x.id === a.id ? { ...x, ...a } : x)),
   })));
+
+  // Teks dari suara hanya masuk kotak ketik (tidak pernah terkirim otomatis); fokus kembali ke kotak ketik.
+  const addVoiceText = (t) => {
+    setInfo("");
+    setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
+    inputRef.current?.focus();
+  };
 
   const ack = async () => {
     try { await ackNotice(); } catch { /* tetap tutup pemberitahuan di layar */ }
@@ -177,12 +185,11 @@ export default function PortalAiPanel({ onClose }) {
               <Headset className="h-3.5 w-3.5" aria-hidden="true" /> Bicara dengan CS
             </button>
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex gap-2">
-              <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Tulis pesan" maxLength={2000}
+              <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Tulis pesan" maxLength={2000}
                 placeholder="Tulis pertanyaan Anda…" data-testid="portal-ai-input"
                 className="min-h-[44px] min-w-0 flex-1 rounded-lg border px-3 text-sm" />
               <MicButton available={!!status?.voice?.available} maxSeconds={status?.voice?.max_seconds || 60}
-                transcribe={transcribeVoice} disabled={busy} onError={setInfo}
-                onText={(t) => { setInfo(""); setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)); }} />
+                transcribe={transcribeVoice} disabled={busy} onError={setInfo} onText={addVoiceText} />
               <button type="submit" disabled={busy || !text.trim()} aria-label="Kirim pesan"
                 className="grid h-11 w-11 place-items-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"><Send className="h-4 w-4" /></button>
             </form>

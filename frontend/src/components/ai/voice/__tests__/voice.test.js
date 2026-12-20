@@ -53,6 +53,19 @@ describe("MicButton", () => {
     expect(media.recorders[0].mimeType).toBe("audio/webm;codecs=opus");
   });
 
+  test("perekam meminta bitrate 32 kbps (dengan dan tanpa mimeType)", async () => {
+    setup();
+    fireEvent.click(screen.getByLabelText("Rekam suara"));
+    await flush();
+    expect(media.recorders[0].opts).toEqual({ mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 32000 });
+    fireEvent.click(screen.getByText("Batal"));
+    await flush();
+    media.supportedTypes = [];
+    fireEvent.click(screen.getByLabelText("Rekam suara"));
+    await flush();
+    expect(media.recorders[1].opts).toEqual({ audioBitsPerSecond: 32000 });
+  });
+
   test("status memproses tampil selama transcribe", async () => {
     let resolve;
     const { p } = setup({ transcribe: jest.fn(() => new Promise((r) => { resolve = r; })) });

@@ -18,6 +18,7 @@ export function installMediaMocks() {
     constructor(stream, opts = {}) {
       if (h.constructError) { const e = h.constructError; h.constructError = null; throw e; }
       this.stream = stream;
+      this.opts = opts;
       this.mimeType = opts.mimeType || "";
       this.state = "inactive";
       this.ondataavailable = null;

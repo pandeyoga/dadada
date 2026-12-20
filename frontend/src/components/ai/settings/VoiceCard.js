@@ -113,6 +113,9 @@ export default function VoiceCard({ settings, onSaved }) {
         <button type="button" onClick={() => run("test", testStt, "Koneksi suara berhasil.")} disabled={!!busy}
           className={`${BTN} border border-[#B9CFC8] bg-white text-[#12312F]`}>Uji</button>
       </div>
+      <p className="mt-1 text-xs text-[#3E5653]">
+        Simpan kunci juga memilih penyedia kunci itu. Perubahan lain di kartu ini perlu tombol Simpan dulu.
+      </p>
       {voice.last_error ? (
         <p data-testid="stt-last-error" className="mt-2 text-[13px] text-[#9B1C1C]">
           Galat terakhir: {voice.last_error}{voice.last_error_at ? ` (${formatDateTimeWIB(voice.last_error_at)})` : ""}

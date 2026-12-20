@@ -346,8 +346,10 @@ Estora AI bisa mendengar. Teks hasil suara **tidak pernah terkirim otomatis**.
 1. Buka **Pengaturan AI > kartu Suara** (izin `ai_settings: manage`).
 2. Pilih penyedia: OpenAI (model bawaan `gpt-4o-mini-transcribe`) atau Groq (`whisper-large-v3-turbo`). Mengganti penyedia
    mengganti model ke bawaan penyedia itu.
-3. Simpan kunci API penyedia. Kunci disimpan terenkripsi per perusahaan, hanya 4 karakter terakhir yang tampil, dan tidak
-   dicatat di log atau audit.
+3. Simpan kunci API penyedia (**Simpan kunci**). Kunci disimpan terenkripsi per perusahaan, hanya 4 karakter terakhir yang
+   tampil, dan tidak dicatat di log atau audit. Menyimpan kunci **juga memilih penyedianya** (`ai.stt_provider`). Bila model
+   masih model bawaan penyedia lain, model ikut diganti ke bawaan penyedia ini; model kustom dibiarkan. Perubahan lain di
+   kartu (saklar, model, batas) perlu tombol **Simpan** dulu, karena kartu dimuat ulang setelah kunci tersimpan.
 4. Tekan **Uji**. Uji memanggil daftar model penyedia, jadi tidak ada biaya transkripsi.
 5. Nyalakan saklar **Suara** (`ai.voice_enabled`).
 
@@ -355,15 +357,25 @@ Suara **live** hanya bila ketiganya terpenuhi: saklar hidup, mode AI **Live**, d
 dipilih. Selain itu mikrofon Copilot tampil nonaktif dengan keterangan, mikrofon portal tersembunyi, dan pesan suara
 WhatsApp diperlakukan seperti sebelumnya. Tidak ada transkrip contoh di mode simulasi.
 
-Kunci terikat pada penyedianya. Bila penyedia diganti tanpa menyimpan kunci baru, suara tidak live dan kartu memberi
-peringatan. Bila penyedia menolak kunci, galat terakhir (`last_error`) tampil di kartu. Suara tidak dimatikan otomatis;
-simpan kunci baru untuk menghapus galat itu.
+Kunci terikat pada penyedianya. Bila penyedia diganti (lalu **Simpan**) tanpa menyimpan kunci baru, suara tidak live dan
+kartu memberi peringatan. `PUT /api/ai/settings` menolak penyedia selain `openai` dan `groq` (400). Bila penyedia menolak
+kunci, galat terakhir (`last_error`) tampil di kartu. Suara tidak dimatikan otomatis; simpan kunci baru untuk menghapus
+galat itu.
 
 ### 15.3 Biaya dan batas
 - Tarif per transkripsi: `gpt-4o-mini-transcribe` USD 0,003 per menit. `whisper-large-v3-turbo` USD 0,04 per jam, minimum
   tagih 10 detik. Model yang tidak dikenal memakai tarif termahal.
 - Biaya dicatat di `ai_usage` (`context.kind = "stt"`), jadi masuk **anggaran AI bulanan** yang sama. Peringatan di 80%,
   dan transkripsi berhenti saat anggaran habis (`stop`). Rekaman hening tetap ditagih penyedia dan tetap dicatat.
+- Detik yang ditagih memakai durasi dari penyedia. Bila penyedia tidak memberi durasi, dipakai durasi berkas ogg, lalu
+  **perkiraan sisi tinggi** dari ukuran berkas: nilai terbesar antara durasi dari browser dan ukuran / 4000 byte per detik.
+  Perekam meminta 32 kbps (sekitar 4 KB per detik). Browser yang mengabaikan permintaan itu bisa tercatat lebih mahal dari
+  sebenarnya, tetapi tidak pernah lebih murah.
+- Batas durasi tidak hanya percaya pada durasi dari browser: tanpa durasi ogg, yang dipakai adalah nilai terbesar antara
+  durasi dari browser dan ukuran / 24000 byte per detik. Berkas besar yang mengaku pendek ditolak (413).
+- Jatah harian dihitung dengan reservasi: setiap rekaman memesan satu jatah di `ai_usage` (`reserved: true`, biaya 0)
+  sebelum memanggil penyedia. Reservasi yang gagal dihapus; yang berhasil menjadi catatan biaya. Permintaan bersamaan
+  tidak bisa melewati batas.
 - Batas: `ai.voice_daily_limit` 30 per orang per hari (staf dan pembeli, WIB); `ai.voice_wa_daily_limit` 10 per kontak
   WhatsApp per hari; `ai.voice_max_seconds` 60 detik untuk mikrofon (perekam berhenti sendiri);
   `ai.voice_wa_max_seconds` 300 detik untuk pesan suara WhatsApp. Berkas maksimal 10 MB.
@@ -374,10 +386,15 @@ simpan kunci baru untuk menghapus galat itu.
   mode live) yang ditranskripsi.
 - **Balasan atas pesan suara selalu draf** dengan flag `dari_pesan_suara`, walau kategorinya Otomatis. Staf yang mengirim.
 - **Verifikasi identitas tetap harus diketik.** Transkrip tidak pernah dipakai sebagai jawaban verifikasi. Bila kontak
-  sedang diminta jawaban verifikasi lalu mengirim suara, draf templat meminta kontak mengetik jawabannya.
+  sedang diminta jawaban verifikasi lalu mengirim pesan suara yang berisi jawaban 4 digit (minimal 4 angka berurutan, boleh
+  dipisah spasi, titik, atau strip, atau minimal 4 kata angka berturut-turut seperti "satu dua tiga empat"), transkrip itu
+  **tidak dikirim ke pemilah maupun model**. Draf templat meminta kontak mengetik jawabannya, maksimal satu per percakapan
+  per 30 menit; di dalam jendela itu hanya label "Butuh sales" yang dipasang. Pesan suara lain saat verifikasi tertunda
+  diproses seperti biasa (draf dengan flag `dari_pesan_suara`), dan permintaan verifikasi tetap menunggu.
 - **Kata STOP yang diucapkan tidak dihitung.** STOP harus diketik.
 - Bila transkripsi tidak bisa atau gagal, pesan suara jatuh ke perilaku lama ("Butuh sales · pesan suara", draf meminta
-  kontak menulis). Galat dicatat di `media.transcript_error`.
+  kontak menulis). Galat dicatat di `media.transcript_error` (termasuk `file_unreadable` bila berkas tidak bisa dibaca).
+  Bila suara tidak live, berkas pesan suara tidak dibaca sama sekali.
 
 ### 15.5 Privasi
 - Rekaman mikrofon tidak disimpan di server. Rekaman diteruskan ke penyedia suara lalu dibuang.
@@ -388,17 +405,26 @@ simpan kunci baru untuk menghapus galat itu.
 - Kartu Privasi menyebut penyedia suara yang aktif. Tinjau juga kebijakan privasi perusahaan.
 
 ### 15.6 Uji manual sekali dengan kunci sungguhan
-Dilakukan saat pemasangan, bukan di CI. Catat hasilnya di bawah ini.
+Dilakukan saat pemasangan, bukan di CI. Catat hasilnya di bawah ini. Rancangan lengkap:
+`docs/superpowers/specs/2026-12-20-estora-ai-suara-design.md`.
 - Rekaman mikrofon dari Chrome (webm), dari Safari iPhone (mp4), dan satu pesan suara WhatsApp (ogg/opus), masing-masing
   ke OpenAI dan ke Groq.
 - Periksa: teks masuk ke kotak ketik tanpa terkirim, istilah seperti KPR, IPL, BAST dikenali, dan biaya muncul di `ai_usage`
   sesuai tarif di atas.
+- Ukuran berkas jujur per browser: rekam 30 detik di Chrome, Safari iPhone, dan Firefox, lalu catat ukuran berkas
+  (harapan sekitar 4 KB per detik dengan 32 kbps). Rekaman 60 detik tidak boleh ditolak sebagai terlalu panjang.
+- Apakah jawaban JSON OpenAI (`gpt-4o-mini-transcribe`) memuat durasi (`usage.seconds`). Bila tidak, biaya memakai
+  perkiraan sisi tinggi di 15.3.
+- Satu uji Groq dengan 20 nama proyek di prompt (prompt kosakata terpanjang): transkripsi tetap berhasil.
+- Chrome desktop: **Bacakan** pada jawaban panjang. Suara jaringan Chrome diketahui berhenti setelah sekitar 15 detik;
+  catat apakah itu terjadi.
 
 | Tanggal | Penyedia | Sumber | Hasil | Biaya |
 |---|---|---|---|---|
 | (belum dicatat) | | | | |
 
 ### 15.7 Risiko
+Rincian risiko dan keputusan ada di rancangan: `docs/superpowers/specs/2026-12-20-estora-ai-suara-design.md`.
 - **Format ogg WhatsApp** belum diuji dengan kunci sungguhan. Bila penyedia menolaknya, pesan suara jatuh ke perilaku lama
   dan galat tercatat di `media.transcript_error`. Perbaikan (mis. konversi format) jadi pekerjaan lanjutan.
 - **Model dihentikan.** Satu sumber menyebut `gpt-4o-mini-transcribe` akan dihentikan Februari 2027. Ganti model lewat

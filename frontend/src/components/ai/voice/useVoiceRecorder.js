@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const MIME_ORDER = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
+// Bitrate tetap: server memperkirakan durasi/biaya dari ukuran berkas bila tidak ada durasi lain.
+const AUDIO_BPS = 32000;
 
 export function isRecorderSupported() {
   return typeof window !== "undefined" && !!window.MediaRecorder
@@ -64,7 +66,8 @@ export default function useVoiceRecorder({ maxSeconds = 60, onRecorded } = {}) {
       const mimeType = pickMime();
       let rec;
       try {
-        rec = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream);
+        const opts = mimeType ? { mimeType, audioBitsPerSecond: AUDIO_BPS } : { audioBitsPerSecond: AUDIO_BPS };
+        rec = new window.MediaRecorder(stream, opts);
       } catch (err) {
         releaseStream(stream);
         throw err;

@@ -79,6 +79,25 @@ describe("VoiceCard", () => {
     await waitFor(() => expect(input).toHaveValue(""));
   });
 
+  test("pilih Groq lalu Simpan kunci: setelah muat ulang, Groq tetap terpilih tanpa peringatan", async () => {
+    saveSttKey.mockResolvedValue({});
+    const after = vs({ stt_provider: "groq", stt_model: "whisper-large-v3-turbo",
+      voice: { ...VOICE, live: true, provider: "groq", key_provider: "groq", key_last4: "9999" } });
+    function Host() {
+      const [settings, setSettings] = React.useState(vs());
+      return <VoiceCard settings={settings} onSaved={() => setSettings(after)} />;
+    }
+    render(<Host />);
+    fireEvent.change(screen.getByLabelText("Penyedia suara"), { target: { value: "groq" } });
+    fireEvent.change(screen.getByLabelText(/kunci API suara/), { target: { value: "gsk-x" } });
+    fireEvent.click(screen.getByText("Simpan kunci"));
+    await waitFor(() => expect(screen.getByTestId("stt-key-status")).toHaveTextContent("•••• 9999 (Groq)"));
+    expect(saveSttKey).toHaveBeenCalledWith("gsk-x", "groq");
+    expect(screen.getByLabelText("Penyedia suara")).toHaveValue("groq");
+    expect(screen.getByLabelText("Model suara")).toHaveValue("whisper-large-v3-turbo");
+    expect(screen.queryByText(/Kunci tersimpan untuk/)).toBeNull();
+  });
+
   test("peringatan bila penyedia kunci berbeda dari penyedia terpilih", () => {
     render(<VoiceCard settings={vs({ stt_provider: "groq" })} />);
     expect(screen.getByText("Kunci tersimpan untuk OpenAI; simpan kunci Groq untuk mengaktifkan.")).toBeInTheDocument();
