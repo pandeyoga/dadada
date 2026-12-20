@@ -3,13 +3,13 @@
 PRIVACY_NOTICE = (
     "Anda sedang berbicara dengan asisten AI Estora. Percakapan ini diproses otomatis untuk "
     "membantu menjawab pertanyaan Anda. Balas \"STOP\" atau \"HUBUNGI STAF\" kapan saja untuk "
-    "berhenti dan dilayani oleh staf kami."
+    "berhenti dan dilayani oleh staf kami. Pesan suara diubah menjadi teks secara otomatis oleh penyedia layanan suara."
 )
 PORTAL_NOTICE = (
     "Anda sedang berbicara dengan Tanya Estora, asisten AI. Asisten hanya membaca data milik akun Anda "
     "(unit, tagihan, KPR, progres rumah, dokumen, garansi, dan komplain) untuk menjawab pertanyaan Anda; "
     "jawabannya bisa keliru dan keputusan resmi tetap dari tim kami. Tekan \"Bicara dengan CS\" kapan saja "
-    "untuk diteruskan ke staf, atau pilih \"Berhenti pakai asisten\" di menu untuk berhenti."
+    "untuk diteruskan ke staf, atau pilih \"Berhenti pakai asisten\" di menu untuk berhenti. Pesan suara diubah menjadi teks secara otomatis oleh penyedia layanan suara."
 )
 # Kategori pesan WhatsApp yang boleh diatur modenya (kategori terkunci-ke-sales ada di ai/triage.py).
 CATEGORIES = ("stok_harga", "simulasi_kpr", "lokasi_fasilitas", "jadwal_survei", "berkas_kpr",
@@ -85,4 +85,21 @@ DEFAULTS_AI.update({d["key"]: d for d in [
        minimum=0, maximum=1),
     _d("ai.budget_spike_factor", 3.0, "pct", "Faktor lonjakan realisasi", "Realisasi 7 hari > faktor x rata-rata mingguan 8 minggu.",
        minimum=1),
+]})
+
+# ---- Suara: mikrofon (STT) dan pesan suara WhatsApp. Kunci penyedia ada di channel_accounts (code "stt"), bukan di sini.
+KEYS_VOICE = ("voice_enabled", "stt_provider", "stt_model", "voice_daily_limit", "voice_wa_daily_limit",
+              "voice_max_seconds", "voice_wa_max_seconds")
+DEFAULTS_AI.update({d["key"]: d for d in [
+    _d("ai.voice_enabled", False, "bool", "Fitur suara", "Mikrofon di Copilot/portal dan transkripsi pesan suara WhatsApp. Perlu mode live dan kunci suara."),
+    _d("ai.stt_provider", "openai", "str", "Penyedia suara", "openai | groq.", options=["openai", "groq"]),
+    _d("ai.stt_model", "gpt-4o-mini-transcribe", "str", "Model suara", "Model transkripsi penyedia (groq: whisper-large-v3-turbo)."),
+    _d("ai.voice_daily_limit", 30, "int", "Batas mikrofon per orang per hari", "Jumlah rekaman mikrofon per pengguna per hari.",
+       minimum=1, maximum=500),
+    _d("ai.voice_wa_daily_limit", 10, "int", "Batas pesan suara WhatsApp per kontak per hari",
+       "Pesan suara yang ditranskripsi per kontak per hari.", minimum=1, maximum=200),
+    _d("ai.voice_max_seconds", 60, "int", "Durasi maksimal rekaman mikrofon (detik)", "Rekaman lebih lama dipotong/ditolak.",
+       minimum=10, maximum=300),
+    _d("ai.voice_wa_max_seconds", 300, "int", "Durasi maksimal pesan suara WhatsApp (detik)",
+       "Pesan suara lebih lama tidak ditranskripsi.", minimum=30, maximum=900),
 ]})

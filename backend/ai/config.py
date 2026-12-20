@@ -17,8 +17,8 @@ _SIMPLE = ("mode", "model_main", "model_triage", "effort_copilot", "effort_wa", 
            "kpr_precheck_enabled", "kpr_required_docs", "copilot_max_tool_rounds")
 
 # ---- Tahap 2b/2c: kunci baru tampil di GET/PUT /api/ai/settings (blok terpisah)
-from ai.settings_defs import KEYS_2B  # noqa: E402
-_SIMPLE = _SIMPLE + KEYS_2B
+from ai.settings_defs import KEYS_2B, KEYS_VOICE  # noqa: E402
+_SIMPLE = _SIMPLE + KEYS_2B + KEYS_VOICE
 # 2e: foto progres
 _SIMPLE = _SIMPLE + ("photo_progress_enabled", "photo_progress_daily_limit", "photo_progress_gap_points")
 

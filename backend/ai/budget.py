@@ -14,6 +14,11 @@ PRICES = {
     "claude-sonnet-5-5": (2.0, 10.0, 0.10),  # model fallback sisi server
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }
+# Suara (STT): model -> (USD per menit audio, minimum detik yang ditagih)
+STT_PRICES: dict[str, tuple[float, int]] = {
+    "gpt-4o-mini-transcribe": (0.003, 0),
+    "whisper-large-v3-turbo": (0.04 / 60, 10),
+}
 WARN_PCT, STOP_PCT = 80.0, 100.0
 WEB_SEARCH_USD_PER_1000 = 10.0
 
@@ -31,6 +36,15 @@ def cost_usd(model: str, usage: dict) -> float:
     return (inp * p_in + out * p_out + cr * p_cr + cw * p_in * 1.25) / 1_000_000 + web * WEB_SEARCH_USD_PER_1000 / 1000
 
 
+def stt_cost_usd(model: str, seconds: float) -> float:
+    if model in STT_PRICES:
+        per_min, min_sec = STT_PRICES[model]
+    else:
+        logger.warning("Model suara %r tak dikenal; memakai tarif termahal", model)
+        per_min, min_sec = max(p for p, _ in STT_PRICES.values()), 0
+    return per_min * max(float(seconds or 0), min_sec) / 60
+
+
 def _month() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m")
 
@@ -44,6 +58,19 @@ async def record_usage(org_id: str, *, model: str, usage: dict, context: dict) -
            "cache_read_tokens": u.get("cache_read_input_tokens") or 0,
            "cache_write_tokens": u.get("cache_creation_input_tokens") or 0,
            "cost_usd": usd, "cost_idr": round(usd * rate), "at": now_iso(), "context": context or {}}
+    await db.ai_usage.insert_one(dict(doc))
+    doc.pop("_id", None)
+    await _maybe_warn(org_id)
+    return doc
+
+
+async def record_stt_usage(org_id: str, *, model: str, seconds: float, context: dict) -> dict:
+    rate = await ss.get("ai.usd_idr", org_id=org_id)
+    usd = stt_cost_usd(model, seconds)
+    doc = {"id": new_id(), "org_id": org_id, "model": model, "month": _month(),
+           "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
+           "seconds": seconds, "cost_usd": usd, "cost_idr": round(usd * rate), "at": now_iso(),
+           "context": context or {}}
     await db.ai_usage.insert_one(dict(doc))
     doc.pop("_id", None)
     await _maybe_warn(org_id)
