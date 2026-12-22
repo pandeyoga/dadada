@@ -16,7 +16,7 @@ PRICES = {
 }
 # Suara (STT): model -> (USD per menit audio, minimum detik yang ditagih)
 STT_PRICES: dict[str, tuple[float, int]] = {
-    "gpt-4o-mini-transcribe": (0.003, 0),
+    "gpt-transcribe": (0.0045, 0),
     "whisper-large-v3-turbo": (0.04 / 60, 10),
 }
 WARN_PCT, STOP_PCT = 80.0, 100.0

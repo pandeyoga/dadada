@@ -9,6 +9,7 @@ import settings_store as ss
 from ai import budget, config, stt
 from ai.settings_defs import KEYS_VOICE
 from db import db, ORG_ID as ORG
+from tests_ai.helpers import FAKE_STT
 from tests_ai.test_portal_agent import _buyer
 
 pytestmark = pytest.mark.asyncio
@@ -43,7 +44,7 @@ async def _live():
     await ss.set_value("ai.voice_enabled", True, actor="uji", reason="uji", org_id=ORG)
     await config.save_api_key(ORG, "sk-ant-uji", "uji@x")
     await ss.set_value("ai.mode", "live", actor="uji", reason="uji", org_id=ORG)
-    await stt.save_key(ORG, "sk-uji-abcd1234", "openai", "uji@x")
+    await stt.save_key(ORG, FAKE_STT, "openai", "uji@x")
 
 
 def _mock(status=200, body=None):
@@ -84,7 +85,7 @@ async def test_staff_transcribe_unavailable_409(client, login, auth):
 
 
 async def test_stt_key_route_manage_only_audited_masked(client, login, auth):
-    body = {"key": "sk-uji-abcd1234", "provider": "openai"}
+    body = {"key": FAKE_STT, "provider": "openai"}
     r = await client.put("/api/ai/settings/stt-key", json=body, headers=auth(await login(SALES)))
     assert r.status_code == 403
     tok = await login(OWNER)
@@ -92,10 +93,10 @@ async def test_stt_key_route_manage_only_audited_masked(client, login, auth):
     assert r.status_code == 200, r.text
     assert r.json()["data"]["key_last4"] == "1234" and r.json()["data"]["has_key"] is True
     s = await client.get("/api/ai/settings", headers=auth(tok))
-    assert "sk-uji-abcd1234" not in r.text and "sk-uji-abcd1234" not in s.text
+    assert FAKE_STT not in r.text and FAKE_STT not in s.text
     assert s.json()["data"]["voice"]["key_last4"] == "1234"
     log = await db.audit_logs.find_one({"action": "ai_stt_key_saved"})
-    assert log and log["meta"] == {"provider": "openai"} and "abcd1234" not in str(log)
+    assert log and log["meta"] == {"provider": "openai"} and FAKE_STT not in str(log)
     r = await client.put("/api/ai/settings/stt-key", json={"key": "x", "provider": "azure"}, headers=auth(tok))
     assert r.status_code in (400, 422)
     r = await client.put("/api/ai/settings/stt-key", json={"key": "  ", "provider": "openai"}, headers=auth(tok))
@@ -104,7 +105,7 @@ async def test_stt_key_route_manage_only_audited_masked(client, login, auth):
 
 async def test_stt_test_route(client, login, auth):
     tok = await login(OWNER)
-    await stt.save_key(ORG, "sk-uji-abcd1234", "openai", "uji@x")
+    await stt.save_key(ORG, FAKE_STT, "openai", "uji@x")
     _mock(200, {"data": []})
     r = await client.post("/api/ai/settings/stt-test", headers=auth(tok))
     assert r.status_code == 200 and r.json()["data"]["ok"] is True
@@ -165,7 +166,7 @@ async def _live_without_stt_key():
 async def test_stt_key_route_selects_provider_and_default_model(client, login, auth):
     await _live_without_stt_key()
     tok = await login(OWNER)
-    r = await client.put("/api/ai/settings/stt-key", json={"key": "sk-groq-abcd1234", "provider": "groq"}, headers=auth(tok))
+    r = await client.put("/api/ai/settings/stt-key", json={"key": FAKE_STT, "provider": "groq"}, headers=auth(tok))
     assert r.status_code == 200, r.text
     v = r.json()["data"]
     assert (v["live"], v["reason"], v["provider"], v["model"]) == (True, None, "groq", "whisper-large-v3-turbo")
@@ -177,7 +178,7 @@ async def test_stt_key_route_keeps_custom_model(client, login, auth):
     await _live_without_stt_key()
     await ss.set_value("ai.stt_model", "whisper-large-v3", actor="uji", reason="uji", org_id=ORG)
     tok = await login(OWNER)
-    r = await client.put("/api/ai/settings/stt-key", json={"key": "sk-groq-abcd1234", "provider": "groq"}, headers=auth(tok))
+    r = await client.put("/api/ai/settings/stt-key", json={"key": FAKE_STT, "provider": "groq"}, headers=auth(tok))
     assert r.status_code == 200, r.text
     s = await config.get_ai_settings(ORG)
     assert (s["stt_provider"], s["stt_model"]) == ("groq", "whisper-large-v3")
@@ -200,7 +201,7 @@ async def test_usage_by_channel_maps_voice_channels(client, login, auth):
     before = (await _usage(client, auth, tok))["by_channel"]
     docs = {}
     for ch, secs in (("whatsapp", 6000), ("copilot", 12000), ("portal", 18000)):
-        docs[ch] = await budget.record_stt_usage(ORG, model="gpt-4o-mini-transcribe", seconds=secs,
+        docs[ch] = await budget.record_stt_usage(ORG, model="gpt-transcribe", seconds=secs,
                                                  context={"kind": "stt", "channel": ch, "user_id": "u-ch"})
         assert docs[ch]["cost_idr"] > 0
     after = (await _usage(client, auth, tok))["by_channel"]

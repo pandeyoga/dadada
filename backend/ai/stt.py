@@ -1,6 +1,7 @@
 """Suara (speech-to-text): kunci penyedia terenkripsi per org dan status ketersediaan."""
 import logging
 import math
+import re
 import struct
 from datetime import datetime, time
 
@@ -16,7 +17,7 @@ logger = logging.getLogger("estora.ai.stt")
 
 ACCOUNT_CODE = "stt"
 PROVIDERS = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.com/openai/v1"}
-DEFAULT_MODELS = {"openai": "gpt-4o-mini-transcribe", "groq": "whisper-large-v3-turbo"}
+DEFAULT_MODELS = {"openai": "gpt-transcribe", "groq": "whisper-large-v3-turbo"}
 MAX_BYTES = 10 * 1024 * 1024
 TIMEOUT = 30
 LIMIT_BYTES_PER_SEC = 24000   # batas durasi tanpa granule ogg: berkas besar tidak bisa mengaku pendek
@@ -208,7 +209,8 @@ async def _prompt(org_id: str) -> str:
     except Exception:
         return BASE_PROMPT
     out = BASE_PROMPT
-    names = [str(r["name"]).strip() for r in rows if r.get("name")]
+    # OpenAI menolak permintaan bila `keywords` memuat <, >, atau ganti baris; nama proyek dibersihkan untuk berjaga-jaga
+    names = [" ".join(re.sub(r"[<>]", "", str(r["name"])).split()) for r in rows if r.get("name")]
     if names:
         out = f"{BASE_PROMPT} Proyek: {', '.join(names)}."
     return out[:800]
@@ -261,7 +263,9 @@ async def transcribe(org_id: str, data: bytes, *, filename: str | None, content_
 
 async def _call(org_id: str, key: str, provider: str, model: str, data: bytes, mime: str,
                 client_seconds: float | None, ctx: dict, rid: str | None) -> dict:
-    form = {"model": model, "language": "id", "prompt": await _prompt(org_id),
+    # gpt-transcribe memakai `languages`; menurut dokumentasinya jangan dikirim bersama `language`. Groq memakai `language`.
+    lang = {"languages[]": ["id"]} if model.startswith("gpt-transcribe") else {"language": "id"}
+    form = {"model": model, **lang, "prompt": await _prompt(org_id),
             "response_format": "json" if model.startswith("gpt-") else "verbose_json"}
     files = {"file": (f"rekaman.{_FILE_EXT[mime]}", data, mime)}
     try:

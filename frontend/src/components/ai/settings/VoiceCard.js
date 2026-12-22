@@ -4,7 +4,7 @@ import { saveSettings, saveSttKey, testStt, friendlyError } from "../aiApi";
 import { formatDateTimeWIB } from "@/utils/formatters";
 
 const PROVIDERS = { openai: "OpenAI", groq: "Groq" };
-const DEFAULT_MODEL = { openai: "gpt-4o-mini-transcribe", groq: "whisper-large-v3-turbo" };
+const DEFAULT_MODEL = { openai: "gpt-transcribe", groq: "whisper-large-v3-turbo" };
 const LIMITS = [
   ["voice_daily_limit", "Batas mikrofon per orang per hari", 30],
   ["voice_wa_daily_limit", "Batas pesan suara WhatsApp per kontak per hari", 10],

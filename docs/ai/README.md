@@ -344,7 +344,7 @@ Estora AI bisa mendengar. Teks hasil suara **tidak pernah terkirim otomatis**.
 
 ### 15.2 Cara memasang
 1. Buka **Pengaturan AI > kartu Suara** (izin `ai_settings: manage`).
-2. Pilih penyedia: OpenAI (model bawaan `gpt-4o-mini-transcribe`) atau Groq (`whisper-large-v3-turbo`). Mengganti penyedia
+2. Pilih penyedia: OpenAI (model bawaan `gpt-transcribe`) atau Groq (`whisper-large-v3-turbo`). Mengganti penyedia
    mengganti model ke bawaan penyedia itu.
 3. Simpan kunci API penyedia (**Simpan kunci**). Kunci disimpan terenkripsi per perusahaan, hanya 4 karakter terakhir yang
    tampil, dan tidak dicatat di log atau audit. Menyimpan kunci **juga memilih penyedianya** (`ai.stt_provider`). Bila model
@@ -363,7 +363,7 @@ kunci, galat terakhir (`last_error`) tampil di kartu. Suara tidak dimatikan otom
 galat itu.
 
 ### 15.3 Biaya dan batas
-- Tarif per transkripsi: `gpt-4o-mini-transcribe` USD 0,003 per menit. `whisper-large-v3-turbo` USD 0,04 per jam, minimum
+- Tarif per transkripsi: `gpt-transcribe` USD 0,0045 per menit (sekitar Rp72 dengan kurs bawaan Rp16.000). `whisper-large-v3-turbo` USD 0,04 per jam, minimum
   tagih 10 detik. Model yang tidak dikenal memakai tarif termahal.
 - Biaya dicatat di `ai_usage` (`context.kind = "stt"`), jadi masuk **anggaran AI bulanan** yang sama. Peringatan di 80%,
   dan transkripsi berhenti saat anggaran habis (`stop`). Rekaman hening tetap ditagih penyedia dan tetap dicatat.
@@ -413,9 +413,10 @@ Dilakukan saat pemasangan, bukan di CI. Catat hasilnya di bawah ini. Rancangan l
   sesuai tarif di atas.
 - Ukuran berkas jujur per browser: rekam 30 detik di Chrome, Safari iPhone, dan Firefox, lalu catat ukuran berkas
   (harapan sekitar 4 KB per detik dengan 32 kbps). Rekaman 60 detik tidak boleh ditolak sebagai terlalu panjang.
-- Apakah jawaban JSON OpenAI (`gpt-4o-mini-transcribe`) memuat durasi (`usage.seconds`). Bila tidak, biaya memakai
+- Apakah jawaban JSON OpenAI (`gpt-transcribe`) memuat durasi (`usage.seconds`). Bila tidak, biaya memakai
   perkiraan sisi tinggi di 15.3.
-- Satu uji Groq dengan 20 nama proyek di prompt (prompt kosakata terpanjang): transkripsi tetap berhasil.
+- Satu uji OpenAI dan satu uji Groq dengan 20 nama proyek di prompt (prompt kosakata terpanjang): transkripsi tetap
+  berhasil. Batas panjang prompt `gpt-transcribe` tidak disebut di dokumentasi resmi; prompt kita maksimal 800 karakter.
 - Chrome desktop: **Bacakan** pada jawaban panjang. Suara jaringan Chrome diketahui berhenti setelah sekitar 15 detik;
   catat apakah itu terjadi.
 
@@ -427,5 +428,10 @@ Dilakukan saat pemasangan, bukan di CI. Catat hasilnya di bawah ini. Rancangan l
 Rincian risiko dan keputusan ada di rancangan: `docs/superpowers/specs/2026-12-20-estora-ai-suara-design.md`.
 - **Format ogg WhatsApp** belum diuji dengan kunci sungguhan. Bila penyedia menolaknya, pesan suara jatuh ke perilaku lama
   dan galat tercatat di `media.transcript_error`. Perbaikan (mis. konversi format) jadi pekerjaan lanjutan.
-- **Model dihentikan.** Satu sumber menyebut `gpt-4o-mini-transcribe` akan dihentikan Februari 2027. Ganti model lewat
-  setting tanpa ubah kode; tabel tarif di `backend/ai/budget.py` perlu entri model baru.
+- **Model lama dihentikan.** OpenAI mematikan `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, dan `whisper-1` pada
+  26 Februari 2027 (<https://developers.openai.com/api/docs/deprecations>). Bawaan kita `gpt-transcribe`, dan perusahaan
+  yang terlanjur menyimpan model lama otomatis dibaca sebagai `gpt-transcribe` (`RETIRED_STT_MODELS` di
+  `backend/ai/settings_defs.py`).
+- **Mengganti ke model OpenAI lain** belum tentu cukup lewat setting. `gpt-transcribe` memakai field `languages`,
+  sedangkan model lain memakai `language` (`backend/ai/stt.py`). Tarif model baru perlu entri di `backend/ai/budget.py`;
+  tanpa entri, dipakai tarif termahal.

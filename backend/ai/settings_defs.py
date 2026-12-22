@@ -88,12 +88,17 @@ DEFAULTS_AI.update({d["key"]: d for d in [
 ]})
 
 # ---- Suara: mikrofon (STT) dan pesan suara WhatsApp. Kunci penyedia ada di channel_accounts (code "stt"), bukan di sini.
+# Model OpenAI yang dimatikan 26 Feb 2027 (developers.openai.com/api/docs/deprecations). Org yang terlanjur menyimpannya
+# dibaca sebagai penggantinya, supaya suara tidak mati sendiri pada tanggal itu.
+RETIRED_STT_MODELS = {m: "gpt-transcribe" for m in (
+    "gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe-2025-03-20", "gpt-4o-mini-transcribe-2025-12-15",
+    "gpt-4o-transcribe", "whisper-1")}
 KEYS_VOICE = ("voice_enabled", "stt_provider", "stt_model", "voice_daily_limit", "voice_wa_daily_limit",
               "voice_max_seconds", "voice_wa_max_seconds")
 DEFAULTS_AI.update({d["key"]: d for d in [
     _d("ai.voice_enabled", False, "bool", "Fitur suara", "Mikrofon di Copilot/portal dan transkripsi pesan suara WhatsApp. Perlu mode live dan kunci suara."),
     _d("ai.stt_provider", "openai", "str", "Penyedia suara", "openai | groq.", options=["openai", "groq"]),
-    _d("ai.stt_model", "gpt-4o-mini-transcribe", "str", "Model suara", "Model transkripsi penyedia (groq: whisper-large-v3-turbo)."),
+    _d("ai.stt_model", "gpt-transcribe", "str", "Model suara", "Model transkripsi penyedia (groq: whisper-large-v3-turbo)."),
     _d("ai.voice_daily_limit", 30, "int", "Batas mikrofon per orang per hari", "Jumlah rekaman mikrofon per pengguna per hari.",
        minimum=1, maximum=500),
     _d("ai.voice_wa_daily_limit", 10, "int", "Batas pesan suara WhatsApp per kontak per hari",

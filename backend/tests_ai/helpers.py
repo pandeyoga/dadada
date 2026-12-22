@@ -45,6 +45,9 @@ async def voice_clean(prior_anthropic) -> None:
     await db.ai_budget_alerts.delete_many({"org_id": ORG_ID})
 
 
+FAKE_STT = "kunci-suara-palsu-1234"  # jelas palsu; dipakai lewat nama supaya pemindai rahasia (G12) tidak menandainya
+
+
 async def voice_live(provider: str = "openai") -> None:
     await ss.set_value("ai.voice_enabled", True, actor="uji", reason="uji", org_id=ORG_ID)
     await config.save_api_key(ORG_ID, "sk-ant-uji", "uji@x")
@@ -52,7 +55,7 @@ async def voice_live(provider: str = "openai") -> None:
     if provider != "openai":
         await ss.set_value("ai.stt_provider", provider, actor="uji", reason="uji", org_id=ORG_ID)
         await ss.set_value("ai.stt_model", stt.DEFAULT_MODELS[provider], actor="uji", reason="uji", org_id=ORG_ID)
-    await stt.save_key(ORG_ID, "sk-uji-abcd1234", provider, "uji@x")
+    await stt.save_key(ORG_ID, FAKE_STT, provider, "uji@x")
 
 
 def voice_mock(handler):

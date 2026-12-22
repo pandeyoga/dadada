@@ -1,6 +1,10 @@
 # Estora AI: suara (ubah suara jadi teks dan bacakan jawaban)
 
-Status: rancangan, menunggu persetujuan pemilik (20 Des 2026).
+Status: disetujui pemilik dan sudah dikerjakan (20 Des 2026).
+
+> **Perubahan 22 Des 2026.** Model bawaan OpenAI diganti dari `gpt-4o-mini-transcribe` ke `gpt-transcribe` (USD 0,0045/menit),
+> karena OpenAI mematikan model lama pada 26 Februari 2027. Permintaannya memakai `languages`, bukan `language`. Nama model
+> dan tarif lama di bawah dibiarkan sebagai catatan keputusan awal; yang berlaku ada di `docs/ai/README.md` §15.
 
 ## 1. Maksud
 

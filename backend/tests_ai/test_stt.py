@@ -8,7 +8,7 @@ import pytest_asyncio
 import settings_store as ss
 from ai import budget, config, stt
 from db import db, ORG_ID as ORG
-from tests_ai.helpers import ogg_bytes, voice_clean, voice_live, voice_mock
+from tests_ai.helpers import FAKE_STT, ogg_bytes, voice_clean, voice_live, voice_mock
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -22,14 +22,40 @@ async def _restore(app):
 
 async def test_voice_settings_defaults():
     s = await config.get_ai_settings(ORG)
-    assert (s["voice_enabled"], s["stt_provider"], s["stt_model"]) == (False, "openai", "gpt-4o-mini-transcribe")
+    assert (s["voice_enabled"], s["stt_provider"], s["stt_model"]) == (False, "openai", "gpt-transcribe")
     assert (s["voice_daily_limit"], s["voice_wa_daily_limit"], s["voice_max_seconds"], s["voice_wa_max_seconds"]) == (30, 10, 60, 300)
 
 
+@pytest.mark.parametrize("old", ["gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe-2025-12-15", "gpt-4o-transcribe", "whisper-1"])
+async def test_retired_openai_model_is_replaced(old):
+    """OpenAI mematikan model ini 26 Feb 2027; org yang terlanjur menyimpannya pindah tanpa menyentuh Pengaturan."""
+    await voice_live("openai")
+    await ss.set_value("ai.stt_model", old, actor="uji", reason="uji", org_id=ORG)
+    assert (await config.get_ai_settings(ORG))["stt_model"] == "gpt-transcribe"
+    seen = voice_mock(lambda r: httpx.Response(200, json={"text": "halo", "usage": {"type": "duration", "seconds": 7}}))
+    res = await stt.transcribe(ORG, b"x" * 100, filename=None, content_type="audio/webm", context={"channel": "copilot", "user_id": "u-lama"})
+    assert (res["model"], res["seconds"]) == ("gpt-transcribe", 7) and old not in seen[0].read().decode("latin-1")
+
+
+async def test_retired_model_does_not_follow_to_groq():
+    await ss.set_value("ai.stt_model", "gpt-4o-mini-transcribe", actor="uji", reason="uji", org_id=ORG)
+    await stt.save_key(ORG, FAKE_STT, "groq", "uji@x")
+    assert (await config.get_ai_settings(ORG))["stt_model"] == "whisper-large-v3-turbo"
+
+
+async def test_prompt_strips_markup_and_newlines_from_project_names():
+    await db.projects.insert_one({"id": "p-uji-suara", "org_id": "org-suara-uji", "name": "Griya <Asri>\r\nTahap 2"})
+    try:
+        out = await stt._prompt("org-suara-uji")
+    finally:
+        await db.projects.delete_one({"id": "p-uji-suara"})
+    assert "Griya Asri Tahap 2" in out and not set("<>\r\n") & set(out)
+
+
 async def test_save_key_encrypted_and_masked():
-    await stt.save_key(ORG, "sk-uji-abcd1234", "openai", "uji@x")
+    await stt.save_key(ORG, FAKE_STT, "openai", "uji@x")
     row = await db.channel_accounts.find_one({"org_id": ORG, "code": "stt"})
-    assert row["api_key_enc"] != "sk-uji-abcd1234" and row["key_last4"] == "1234" and row["provider"] == "openai"
+    assert row["api_key_enc"] != FAKE_STT and row["key_last4"] == "1234" and row["provider"] == "openai"
     info = await stt.key_info(ORG)
     assert info == {"has_key": True, "key_provider": "openai", "key_last4": "1234", "last_error": None, "last_error_at": None}
 
@@ -48,7 +74,7 @@ async def test_availability_matrix():
     await config.save_api_key(ORG, "sk-ant-uji", "uji@x")
     await ss.set_value("ai.mode", "live", actor="uji", reason="uji", org_id=ORG)
     assert (await stt.availability(ORG))["reason"] == "no_key"
-    await stt.save_key(ORG, "sk-uji-abcd1234", "openai", "uji@x")
+    await stt.save_key(ORG, FAKE_STT, "openai", "uji@x")
     a = await stt.availability(ORG)
     assert a["live"] is True and a["reason"] is None and a["provider"] == "openai" and a["max_seconds"] == 60
     await ss.set_value("ai.stt_provider", "groq", actor="uji", reason="uji", org_id=ORG)
@@ -56,7 +82,7 @@ async def test_availability_matrix():
 
 
 async def test_key_error_recorded_and_cleared_by_new_key():
-    await stt.save_key(ORG, "sk-uji-abcd1234", "openai", "uji@x")
+    await stt.save_key(ORG, FAKE_STT, "openai", "uji@x")
     await stt.record_key_error(ORG, "Kunci ditolak penyedia (401).")
     assert (await stt.key_info(ORG))["last_error"] == "Kunci ditolak penyedia (401)."
     await stt.save_key(ORG, "sk-uji-efgh5678", "openai", "uji@x")
@@ -64,17 +90,17 @@ async def test_key_error_recorded_and_cleared_by_new_key():
 
 
 async def test_stt_cost():
-    assert budget.stt_cost_usd("gpt-4o-mini-transcribe", 30) == pytest.approx(0.0015)
+    assert budget.stt_cost_usd("gpt-transcribe", 30) == pytest.approx(0.00225)
     assert budget.stt_cost_usd("whisper-large-v3-turbo", 3) == pytest.approx(0.04 / 3600 * 10)   # minimum 10 detik
-    assert budget.stt_cost_usd("model-baru", 60) == pytest.approx(0.003)                       # tarif termahal
+    assert budget.stt_cost_usd("model-baru", 60) == pytest.approx(0.0045)                      # tarif termahal
 
 
 async def test_record_stt_usage_counts_in_month_spend():
     before = await budget.month_spend_idr(ORG)
-    doc = await budget.record_stt_usage(ORG, model="gpt-4o-mini-transcribe", seconds=120,
+    doc = await budget.record_stt_usage(ORG, model="gpt-transcribe", seconds=120,
                                         context={"kind": "stt", "channel": "copilot", "user_id": "u1"})
     rate = await ss.get("ai.usd_idr", org_id=ORG)
-    assert doc["seconds"] == 120 and doc["cost_idr"] == round(0.006 * rate)
+    assert doc["seconds"] == 120 and doc["cost_idr"] == round(0.009 * rate)
     assert await budget.month_spend_idr(ORG) == before + doc["cost_idr"]
 
 
@@ -88,14 +114,15 @@ async def test_openai_request_shape_and_cost():
                                context={"channel": "copilot", "user_id": "u1"}, client_seconds=4.6)
     req = seen[0]
     assert str(req.url) == "https://api.openai.com/v1/audio/transcriptions"
-    assert req.headers["authorization"] == "Bearer sk-uji-abcd1234"
+    assert req.headers["authorization"] == f"Bearer {FAKE_STT}"
     body = req.read().decode("latin-1")
-    for f in ('name="model"', "gpt-4o-mini-transcribe", 'name="language"', "\r\n\r\nid\r\n", 'name="response_format"', "\r\n\r\njson\r\n"):
+    for f in ('name="model"', "gpt-transcribe", 'name="languages[]"', "\r\n\r\nid\r\n", 'name="response_format"', "\r\n\r\njson\r\n"):
         assert f in body
+    assert 'name="language"' not in body   # dokumentasi gpt-transcribe: jangan kirim keduanya
     # tanpa durasi dari penyedia: max(ceil(4,6 detik klien), ceil(4000 B / 4000)) = 5
-    assert res == {"text": "Halo, unit C-12 masih ada?", "seconds": 5, "provider": "openai", "model": "gpt-4o-mini-transcribe"}
+    assert res == {"text": "Halo, unit C-12 masih ada?", "seconds": 5, "provider": "openai", "model": "gpt-transcribe"}
     u = await db.ai_usage.find_one({"context.kind": "stt", "context.user_id": "u1"})
-    assert u["model"] == "gpt-4o-mini-transcribe" and u["seconds"] == 5 and "reserved" not in u
+    assert u["model"] == "gpt-transcribe" and u["seconds"] == 5 and "reserved" not in u
 
 
 async def test_groq_verbose_json_duration_and_minimum():
@@ -103,7 +130,9 @@ async def test_groq_verbose_json_duration_and_minimum():
     seen = voice_mock(lambda r: httpx.Response(200, json={"text": "halo", "duration": 3.2}))
     res = await stt.transcribe(ORG, b"x" * 4000, filename=None, content_type="audio/mp4", context={"channel": "portal", "user_id": "p1"})
     assert str(seen[0].url) == "https://api.groq.com/openai/v1/audio/transcriptions"
-    assert "verbose_json" in seen[0].read().decode("latin-1") and res["seconds"] == 3
+    body = seen[0].read().decode("latin-1")
+    assert "verbose_json" in body and res["seconds"] == 3
+    assert 'name="language"' in body and "languages" not in body   # Groq tetap memakai satu petunjuk bahasa
     u = await db.ai_usage.find_one({"context.user_id": "p1"})
     assert u["cost_usd"] == pytest.approx(0.04 / 3600 * 10)
 

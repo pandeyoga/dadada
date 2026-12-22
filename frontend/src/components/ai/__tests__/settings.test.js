@@ -47,7 +47,7 @@ test("kartu Copilot menyimpan effort dan batas langkah, menolak di luar 2-12", a
 });
 
 const VOICE = { live: false, provider: "openai", has_key: true, key_provider: "openai", key_last4: "4321", last_error: null };
-const vs = (o = {}) => ({ voice_enabled: true, stt_provider: "openai", stt_model: "gpt-4o-mini-transcribe", voice_daily_limit: 30,
+const vs = (o = {}) => ({ voice_enabled: true, stt_provider: "openai", stt_model: "gpt-transcribe", voice_daily_limit: 30,
   voice_wa_daily_limit: 10, voice_max_seconds: 60, voice_wa_max_seconds: 300, voice: VOICE, ...o });
 
 describe("VoiceCard", () => {
@@ -59,6 +59,9 @@ describe("VoiceCard", () => {
     render(<VoiceCard settings={vs()} onSaved={onSaved} />);
     fireEvent.change(screen.getByLabelText("Penyedia suara"), { target: { value: "groq" } });
     expect(screen.getByLabelText("Model suara")).toHaveValue("whisper-large-v3-turbo");
+    fireEvent.change(screen.getByLabelText("Penyedia suara"), { target: { value: "openai" } });
+    expect(screen.getByLabelText("Model suara")).toHaveValue("gpt-transcribe");
+    fireEvent.change(screen.getByLabelText("Penyedia suara"), { target: { value: "groq" } });
     fireEvent.click(screen.getByText("Simpan"));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith({
       voice_enabled: true, stt_provider: "groq", stt_model: "whisper-large-v3-turbo", voice_daily_limit: 30,
