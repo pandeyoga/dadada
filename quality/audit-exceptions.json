@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "id": "CVE-2026-137940",
+    "package": "pillow",
+    "expires": "2027-03-22",
+    "reason": "ImageMath: pembagian/modulo bilangan bulat bisa menghentikan proses. Belum ada versi perbaikan (terdampak s.d. 13.0.0) dan kode kita tidak memakai ImageMath. Disetujui pemilik 22 Des 2026; naikkan pillow begitu perbaikannya terbit."
+  }
+]
