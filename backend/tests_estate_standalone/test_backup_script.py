@@ -58,7 +58,8 @@ class Vps:
         env = {"PATH": self.path, "HOME": str(self.deploy), "FAKE_LOG": str(self.log)}
         env |= {f"FAKE_{k.upper()}": v for k, v in fake.items()}
         cmd = ["bash", str(self.deploy / "backup.sh"), *args]
-        return subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+        pipe, out = subprocess.PIPE, subprocess.STDOUT
+        return subprocess.run(cmd, env=env, stdout=pipe, stderr=out, text=True, timeout=30)
 
     def files(self, name: str) -> list[Path]:
         return sorted((self.deploy / "backups" / name).glob("*"))
@@ -108,7 +109,9 @@ def test_all_good_exits_zero(vps):
     vps.add("b")
     r = vps.run()
     assert r.returncode == 0, r.stdout
-    assert all(f.name.endswith(".archive.gz") and gzip.decompress(f.read_bytes()) for n in "ab" for f in vps.files(n))
+    files = vps.files("a") + vps.files("b")
+    assert len(files) == 2 and all(f.name.endswith(".archive.gz") for f in files)
+    assert all(gzip.decompress(f.read_bytes()) for f in files)
 
 
 def test_stopped_mongo_is_skipped_in_full_run_but_fails_when_asked_by_name(vps):
