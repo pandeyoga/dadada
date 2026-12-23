@@ -58,6 +58,7 @@ cd /opt/sipro && bash deploy/update.sh            # tarik kode baru + rebuild + 
 cd /opt/sipro/deploy && docker compose ps         # status
 cd /opt/sipro/deploy && docker compose logs -f backend   # log
 bash /opt/sipro/deploy/backup.sh                  # backup manual (otomatis 02:00 WIB, 14 hari)
+grep -a GAGAL /var/log/sipro-backup.log | tail    # ada baris = ada instance yang tidak ter-backup
 bash /opt/sipro/deploy/backup.sh restore deploy/backups/sipro-YYYY-MM-DD_HHMM.archive.gz
 ```
 

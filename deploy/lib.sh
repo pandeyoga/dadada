@@ -17,6 +17,10 @@ die()  { printf '\n\033[1;31mGAGAL: %s\033[0m\n' "$*" >&2; exit 1; }
 
 envget() { { grep -E "^$2=" "$1" 2>/dev/null || true; } | tail -1 | cut -d= -f2-; }
 
+envval() {  # envval FILE KEY: seperti envget, tanpa \r, spasi tepi, dan kutip pembungkus (sama dengan bacaan docker compose)
+  envget "$1" "$2" | sed -E "s/\r$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"
+}
+
 envset() {  # envset FILE KEY VALUE  (ganti bila ada, tambah bila belum)
   # Nilai dibawa lewat ENVIRON, bukan `awk -v`: tanpa olahan escape (\n tetap verbatim) dan tidak
   # muncul di argv proses (ps).
@@ -36,12 +40,23 @@ inst_env() { echo "$INST_DIR/$1.env"; }
 inst_list() { ls "$INST_DIR"/*.env 2>/dev/null | xargs -r -n1 basename | sed 's/\.env$//'; }
 inst_project() { envget "$(inst_env "$1")" COMPOSE_PROJECT_NAME; }
 
+inst_topology() {  # inst_topology <instance>: "replset" atau kosong (standalone); nilai lain ditolak, bukan ditebak
+  local t; t="$(envval "$(inst_env "$1")" MONGO_TOPOLOGY)"
+  case "$t" in
+    replset) echo replset ;;
+    ""|standalone) ;;
+    *) die "MONGO_TOPOLOGY '$t' di instance '$1' tidak dikenal (pakai replset, atau kosongkan)" ;;
+  esac
+}
+
 dc() {  # dc <instance> <args docker compose...>
-  local f; f="$(inst_env "$1")"; shift
+  local f topo; f="$(inst_env "$1")"
   [ -f "$f" ] || die "instance env $f tidak ada"
+  topo="$(inst_topology "$1")" || return 1
+  shift
   local files=(-f "$COMPOSE_FILE")
-  if [ "$(envget "$f" MONGO_TOPOLOGY)" = "replset" ]; then files+=(-f "$COMPOSE_RS_FILE"); fi
-  docker compose -p "$(envget "$f" COMPOSE_PROJECT_NAME)" --env-file "$f" "${files[@]}" "$@"
+  if [ "$topo" = "replset" ]; then files+=(-f "$COMPOSE_RS_FILE"); fi
+  docker compose -p "$(envval "$f" COMPOSE_PROJECT_NAME)" --env-file "$f" "${files[@]}" "$@"
 }
 
 dc_edge() { docker compose -p sipro_edge --env-file "$EDGE_ENV" -f "$EDGE_DIR/docker-compose.yml" "$@"; }

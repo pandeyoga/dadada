@@ -19,10 +19,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ## Sebelum restore produksi pertama
 
-- **Satu instance gagal menghentikan backup instance berikutnya.** `deploy/backup.sh:62-67`, `deploy/backup.sh:12-23`. Di bawah `set -e`, `mongodump` yang gagal menghentikan loop dan meninggalkan arsip terpotong. Instance replset yang salah konfigurasi juga menghentikan seluruh loop. Saran: jalankan tiap instance di subshell, hapus arsip rusak, lanjutkan, lalu keluar non-nol di akhir bila ada yang gagal.
-- **Pesan restore menyebut DB yang salah untuk replset.** `deploy/backup.sh:29`. Cabang replset memulihkan semua DB di arsip, bukan hanya DB yang disebut. Saran: pesan berbeda per topologi.
-- **Deteksi topologi peka format nilai env.** `deploy/lib.sh:43`, `deploy/backup.sh:15,30`. `MONGO_TOPOLOGY` berkutip atau berakhiran CRLF dibaca sebagai standalone, jadi backup dan restore memakai mode yang salah. Saran: normalisasi nilai di `envget` (buang kutip dan `\r`) atau tolak nilai asing.
-- **Tes deploy hanya mencocokkan substring.** `backend/tests_estate_standalone/test_deploy_t0.py`. Perilaku backup dan restore per topologi tidak teruji. Saran: tes perilaku dengan `docker` tiruan di PATH.
 - **Restore `replace` legacy menghapus dulu tanpa transaksi.** `backend/data_mgmt_backup.py:381-384`. Penolakan selain indeks unik (nesting lebih dari 180, int melewati int64) terjadi setelah `delete_many`. Data org bisa hilang, termasuk yang dirujuk estate. Perilaku lama. Saran: verifikasi setelah insert, atau transaksi bila replica set tersedia.
 
 ## Dependensi

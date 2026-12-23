@@ -20,16 +20,23 @@ Jalankan perintah sebagai root dari akar repo di server, di subshell yang sudah 
   `deploy/backups/<inst>/sipro-<inst>-<YYYY-MM-DD_HHMM>.archive.gz`, disimpan 14 hari.
   - Instance standalone: `mongodump --db <DB_NAME> --archive --gzip`. Tanpa oplog.
   - Instance replset: `mongodump --oplog --archive --gzip`. Dump penuh semua DB, *point-in-time*.
+  - Satu instance gagal tidak menghentikan instance lain. Arsip yang gagal atau rusak dihapus, arsip lama instance itu
+    tidak ikut dibersihkan, dan skrip berakhir dengan `GAGAL: backup gagal: <inst>` (exit 1).
+  - Backup semua instance melewati instance yang mongo-nya mati (peringatan, bukan gagal). Backup yang menyebut nama
+    instance itu gagal. Bila tidak ada satu pun yang ter-backup, skrip gagal.
 - Restore: `bash deploy/backup.sh restore <inst> <arsip.gz>`, lalu skrip menjalankan `dc <inst> restart backend`.
   - Instance replset: `mongorestore --archive --gzip --drop --oplogReplay`.
   - Instance standalone: `mongorestore --archive --gzip --drop --nsInclude="<DB_NAME>.*"`.
+  - Arsip yang rusak ditolak (`gzip -t`) sebelum ada data yang di-drop.
+- `MONGO_TOPOLOGY` hanya boleh `replset`, `standalone`, atau kosong. Kutip, spasi tepi, dan akhiran CRLF diabaikan. Nilai
+  lain ditolak, karena salah tebak berarti backup dan restore memakai mode yang salah.
 
 ### Jebakan yang wajib dipahami
 
 1. **Mode restore mengikuti `MONGO_TOPOLOGY` instance saat ini, bukan isi arsip.** Skrip tidak membaca
    jenis arsip.
-2. **Cabang replset memulihkan SEMUA DB di arsip.** Pesan di layar menyebut satu DB
-   ("Memulihkan ... ke DB '<DB_NAME>'"), tetapi `--nsInclude` tidak dipakai di cabang itu.
+2. **Cabang replset memulihkan SEMUA DB di arsip**, bukan hanya `<DB_NAME>`. Layar menyebutnya "SEMUA database di
+   arsip".
 3. **`--drop` hanya membuang koleksi yang ada di arsip.** Koleksi yang dibuat setelah backup (misalnya
    koleksi baru dari rilis berikutnya) tetap ada, lengkap dengan data setelah backup. Hasilnya campuran
    data lama dan baru. Periksa sebelum restore (langkah 4 di "Restore produksi").
