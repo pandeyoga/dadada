@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
+from csrf_guard import CsrfGuard
 from db import client, db, ORG_ID
 import gl_engine as gl
 from engine import start_scheduler, stop_scheduler
@@ -615,6 +616,7 @@ try:  # estate (perubahan #1): rute /api/estate/*; kegagalan tak boleh menjatuhk
 except Exception:  # noqa: BLE001
     logger.exception("estate: register gagal — legacy tetap berjalan")
 
+app.add_middleware(CsrfGuard)  # ADR 0016; ditambah sebelum CORS supaya CORS tetap lapis terluar
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,

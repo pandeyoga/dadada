@@ -78,4 +78,5 @@ SSL: Caddy memperbarui sertifikat otomatis (±30 hari sebelum habis). Tidak ada 
 | `mongo` restart terus, log `AVX` | CPU tanpa AVX → ganti image `mongo:4.4` di `docker-compose.yml` |
 | Build frontend `Killed` | RAM kurang → tambah swap 2 GB: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile` |
 | Login gagal setelah pindah server | JWT_SECRET berubah → pakai `.env` lama |
+| Simpan/hapus ditolak "Permintaan ditolak karena datang dari situs lain" | Aplikasi dibuka dari alamat selain `DOMAIN` di `.env` instance. Buka dari domain resminya, atau perbaiki `DOMAIN` lalu `update.sh`. Log backend: `sipro.csrf` |
 | Uji handshake merah | Path `/api` tidak sampai backend → cek `docker compose ps`, `logs caddy` |
