@@ -21,6 +21,8 @@ R1–R25 rencana F1 (`docs/superpowers/plans/2026-12-12-penghuni-f1-fondasi.md`)
 | 0013 | Estate opsional per instance: `estate.enabled`, kesiapan terpisah dari liveness, hook BAST tanpa transaksi legacy (DD-25, DD-26) | `0013-estate-opsional.md` |
 | 0014 | CSRF estate: rute tulis menolak Origin asing, dipasang terpusat | `0014-csrf-estate.md` |
 | 0015 | Perubahan legacy F2: hook BAST (#2) dan API fungsi OTP (#4), importir baru `estate.public_api` | `0015-perubahan-legacy-f2.md` |
+| 0016 | (diusulkan) CSRF legacy: rute tulis menolak Origin asing lewat middleware | `0016-csrf-legacy.md` |
+| 0017 | (diusulkan) Restore mode ganti: siapkan dulu, baru hapus | `0017-restore-ganti-aman.md` |
 
 ## Kapan ADR baru wajib
 
@@ -33,8 +35,8 @@ R1–R25 rencana F1 (`docs/superpowers/plans/2026-12-12-penghuni-f1-fondasi.md`)
 
 - Nama berkas `NNNN-<slug>.md`. Judul `# NNNN. <judul>`.
 - Subjudul wajib: `## Status`, `## Konteks`, `## Keputusan`, `## Akibat`, `## Gerbang`.
-- Status: `Diterima — <tanggal>`, `Diganti oleh NNNN`, atau `Ditolak`. ADR yang diterima tidak disunting isinya;
+- Status: `Diusulkan — <tanggal>` (belum berlaku), `Diterima — <tanggal>`, `Diganti oleh NNNN`, atau `Ditolak`. ADR yang diterima tidak disunting isinya;
   keputusan baru ditulis sebagai ADR baru yang menggantikannya.
 - Kutip DD/PK spec dan ruling rencana (R1–R25) yang menjadi dasarnya.
 - `docs/adr/` dijaga penjaga data (`.github/CODEOWNERS`). Tes `scripts/gates/tests/test_docs_present.py`
-  memeriksa ke-13 ADR dan subjudulnya.
+  memeriksa semua ADR dan subjudulnya.
