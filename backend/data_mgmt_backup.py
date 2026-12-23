@@ -14,11 +14,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from bson import ObjectId
-from pymongo.errors import BulkWriteError
 
 from db import db
 from core_utils import new_id, now_iso
 from tenant_data import SECRET_FIELDS, is_tenant_collection, strip_secrets
+import data_mgmt_swap as swap
 import estate_refs
 
 logger = logging.getLogger("sipro.data_mgmt.backup")
@@ -374,7 +374,7 @@ def _foreign_archive_error(payload: dict, org: str) -> None:
 
 
 async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: dict) -> dict:
-    """mode 'replace' = hapus data org pada koleksi yang ada di backup lalu isi ulang;
+    """mode 'replace' = ganti data org pada koleksi yang ada di backup (utuh atau batal, ADR 0017);
     'merge' = upsert per `id` (dokumen lain dibiarkan). Hanya koleksi tenant milik `org`."""
     if mode not in ("replace", "merge"):
         raise ValueError("Mode restore harus 'replace' atau 'merge'.")
@@ -384,7 +384,7 @@ async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: di
         await _check_replace_refs(payload, org)  # sebelum snapshot: tidak ada yang ditulis
     src_org = payload["meta"].get("org_id")
     pre = await save_snapshot(org, actor, include_files=True, label="pra-restore", kind="auto")
-    report = {}
+    report, plan = {}, []
     for coll, docs in payload["data"].items():
         if coll in SYSTEM_COLLS or not isinstance(docs, list):
             continue
@@ -395,16 +395,7 @@ async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: di
         docs = await _screen(coll, docs, org, rep)
         await _carry_secrets(coll, docs, org)
         if mode == "replace":
-            q = await _org_filter(coll, org, include_files=True)
-            rep["deleted"] = (await db[coll].delete_many(q)).deleted_count
-            if docs:
-                try:
-                    await db[coll].insert_many([dict(d) for d in docs], ordered=False)
-                    rep["inserted"] = len(docs)
-                except BulkWriteError as e:
-                    rep["inserted"] = int(e.details.get("nInserted", 0))
-                    report.setdefault("_warnings", []).append(
-                        f"{coll}: {len(docs) - rep['inserted']} dokumen ditolak indeks unik.")
+            plan.append((coll, await _org_filter(coll, org, include_files=True), docs))
         else:
             uniques = await _unique_indexes(coll)
             for d in docs:
@@ -419,6 +410,10 @@ async def restore(payload: dict, org: str, actor: str, mode: str, actor_user: di
                 else:
                     rep["updated"] += 1
         report[coll] = rep
+    for coll, (deleted, inserted, refused) in (await swap.replace_all(plan)).items():
+        report[coll].update(deleted=deleted, inserted=inserted)
+        if refused:
+            report.setdefault("_warnings", []).append(f"{coll}: {refused} dokumen ditolak indeks unik.")
     logger.warning("RESTORE %s oleh %s (org %s): %s koleksi", mode, actor, org, len(report))
     return {"mode": mode, "source_org": src_org, "snapshot_before": pre,
             "collections": report,

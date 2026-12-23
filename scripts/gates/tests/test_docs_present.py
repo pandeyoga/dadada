@@ -56,7 +56,7 @@ F2_SECRETS = ("APP_TOKEN_SECRET", "ESTATE_FIELD_KEY")
 
 def test_f2_agents_map_and_adr_index():
     a = (REPO / "AGENTS.md").read_text()
-    assert "0001–0015" in a
+    assert "0001–0017" in a
     for p in ("resident_auth_v1", "resident_v1", "manager_setup_v1", "manager_households_v1", "deps_resident",
               "crypto", "handover_engine.py", "f2-follow-ups.md", *F2_SECRETS):
         assert p in a, p

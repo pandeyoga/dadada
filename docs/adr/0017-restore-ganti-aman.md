@@ -2,7 +2,7 @@
 
 ## Status
 
-Diusulkan — 2026-12-23. Menunggu persetujuan pemilik. Belum ada kode.
+Diterima — 2026-12-23
 
 ## Konteks
 

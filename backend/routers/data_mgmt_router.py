@@ -16,6 +16,7 @@ from data_mgmt_excel import build_workbook, parse_workbook
 from data_mgmt_import import run_import
 from data_mgmt_export import export_rows, master_counts
 import data_mgmt_backup as bk
+from data_mgmt_swap import RestoreFailed
 import tenant_data as td
 import data_mgmt_purge as pg
 import estate_refs
@@ -155,6 +156,8 @@ async def _do_restore(payload: dict, user: dict, mode: str, confirm: str, source
         raise HTTPException(status_code=400, detail=str(e))
     except estate_refs.EstateReferenced as e:
         raise HTTPException(status_code=409, detail=estate_refs.message(e))
+    except RestoreFailed as e:
+        raise HTTPException(status_code=500, detail=str(e))
     await audit_log(user, "restore", "data_mgmt",
                     meta={"mode": mode, "source": source, "documents": res["documents"]})
     return res

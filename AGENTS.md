@@ -3,7 +3,7 @@
 Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya mengimpornya.
 
 - Desain: `docs/superpowers/specs/2026-12-12-aplikasi-penghuni-fondasi-data-design.md` (disebut "spec").
-- Keputusan: `docs/adr/` (ADR 0001–0015). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
+- Keputusan: `docs/adr/` (ADR 0001–0017). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
 - Bila berkas ini berbeda dengan kode, kode yang berlaku. Perbaiki berkas ini di PR yang sama.
 
 ## 1. Peta repo
@@ -20,6 +20,8 @@ Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya meng
 | `backend/estate/adapters/` | Jalan ke legacy: `staff_auth`, `units`, `handover` (BAST), `customers` (pembeli), `identity` (login portal, OTP, kode staf; R6), `ALLOWLIST` (G19) | Kode baru, dijaga |
 | `backend/estate_refs.py` | Helper legacy: tolak 409 bila data legacy dirujuk estate | Legacy, daftar tertutup #8 |
 | `backend/handover_engine.py`, `backend/portal_otp.py` | Hook BAST ke `estate.public_api.record_handover_event` (perubahan #2) dan OTP/kode staf ber-`purpose` (perubahan #4). ADR 0015 | Legacy, daftar tertutup #2, #4 |
+| `backend/csrf_guard.py` | Middleware CSRF untuk rute tulis legacy, dipasang di `server.py`. ADR 0016 | Legacy, ADR 0016 |
+| `backend/data_mgmt_swap.py` | Penggantian data untuk restore mode `replace`: utuh atau batal. ADR 0017 | Legacy, ADR 0017 |
 | `backend/tests_estate/`, `backend/tests_estate_standalone/` | Suite estate (replica set) dan suite standalone | Kode baru |
 | `backend/tests_security/`, `backend/tests_ai/` | Suite legacy | Legacy |
 | `frontend/src/prototype/` | Prototipe aplikasi penghuni. Mode demo/live dari `GET /api/resident/v1/app-config` (`services/mode.js`). Klien live `services/live/`, layar live `surfaces/live/` (warga) dan `surfaces/live/manager/` (setup kawasan, rumah tangga). Selain itu masih demo. Lihat `docs/engineering/demo-vs-live.md` | Demo dan live, karantina G15 |
@@ -90,7 +92,7 @@ Setiap aturan punya ADR dan gerbang. Gerbang mode B memblokir kode baru. Mode R 
 | 16 | Model baru memakai `ConfigDict(extra="forbid", strict=True)`. Koleksi platform berawalan `pd_`. Indeks diawali `("org_id", 1)`, kecuali TTL satu field dan indeks `global_scope=True` di daftar izin `schema.GLOBAL_SCOPE_INDEXES`. Koleksi berstatus wajib `initial_states` | 0007 | G5, `schema.register` menolak |
 | 17 | Skema dan OpenAPI estate sama dengan snapshot. Perubahan yang memutus kompatibilitas wajib versi path baru | 0007 | G16, G17 |
 | 18 | Galat estate memakai `application/problem+json` (`estate/api/errors.py`). Validasi pydantic tetap 400 lewat handler global `server.py` (R22) | 0008 | `test_estate_boot.py::test_problem_response_shape` |
-| 19 | Rute tulis estate menolak `Origin`/`Referer` asing (CSRF), lewat `require_same_origin` yang dipasang `public_api.register` di semua router estate. Origin lain dipercaya hanya lewat `CORS_ORIGINS`/`ESTATE_TRUSTED_ORIGINS` | 0014 | `test_estate_csrf.py` |
+| 19 | Rute tulis estate menolak `Origin`/`Referer` asing (CSRF), lewat `require_same_origin` yang dipasang `public_api.register` di semua router estate. Origin lain dipercaya hanya lewat `CORS_ORIGINS`/`ESTATE_TRUSTED_ORIGINS`. Rute tulis legacy dijaga `backend/csrf_guard.py` dengan aturan yang sama (`CORS_ORIGINS` saja; `/api/webhooks/*` dikecualikan; `localhost` lolos di dev). Dev lewat alamat LAN: daftarkan di `CORS_ORIGINS` | 0014, 0016 | `test_estate_csrf.py`, `tests_security/test_csrf_legacy.py` |
 
 Batas lain (Global Constraints rencana F1):
 - Ukuran berkas: `.py` ≤ 800 baris, JS ≤ 500, berkas di `utils/` dan `services/` ≤ 300 (G14, `scripts/validate_compliance.py`).

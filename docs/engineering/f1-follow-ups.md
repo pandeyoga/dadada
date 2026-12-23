@@ -19,7 +19,6 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ## Sebelum restore produksi pertama
 
-- **Restore `replace` legacy menghapus dulu tanpa transaksi.** `backend/data_mgmt_backup.py:381-384`. Penolakan selain indeks unik (nesting lebih dari 180, int melewati int64) terjadi setelah `delete_many`. Data org bisa hilang, termasuk yang dirujuk estate. Perilaku lama. Saran: verifikasi setelah insert, atau transaksi bila replica set tersedia.
 
 ## Dependensi
 
@@ -32,7 +31,7 @@ Hapus butirnya di PR yang menyelesaikannya.
 
 ### Legacy dan alat data
 
-- **Rute legacy tanpa pertahanan CSRF.** `backend/db.py:23-24` (cookie `SameSite=None` bila `COOKIE_SECURE=true`), semua router legacy. Estate sudah dilindungi (ADR 0014), legacy belum: POST lintas situs berbekal cookie staf diterima. Saran: pasang cek Origin yang sama sebagai middleware legacy. Butuh ADR karena di luar daftar tertutup spec §5.4. Caddy juga belum mengirim HSTS (`deploy/lib.sh:90-97`), jadi pemakai di jaringan publik bisa dibelokkan ke `http://`. Estate tidak bergantung pada HSTS (origin `http://` ditolak bila `COOKIE_SECURE=true`), legacy bergantung. Saran: tambah `Strict-Transport-Security` di Caddyfile bersama middleware itu.
+- **Caddy belum mengirim HSTS.** `deploy/lib.sh` (`gen_caddyfile`), `deploy/Caddyfile`. Pemakai di jaringan publik bisa dibelokkan ke `http://`. Rute tulis tidak memercayai origin `http://` di deploy HTTPS (ADR 0014, 0016), jadi ini lapis tambahan. Saran: kirim `Strict-Transport-Security` di blok `sipro_headers`.
 - **`delete-check` legacy bilang boleh hapus, lalu DELETE menolak 409.** `backend/routers/customers_router.py:321`, `backend/routers/leads_router.py:330`, `backend/routers/deals_router.py:366`, `backend/routers/projects_router.py:159,257`. Endpoint ini tidak memeriksa rujukan estate, jadi dialog hapus menawarkan hapus yang pasti gagal. Saran: ikutkan rujukan estate (tanpa melempar) ke `blockers`.
 - **Panel purge tidak menampilkan blokir estate.** `frontend/src/components/datamgmt/PurgePanel.js`. `purge/preview` mengirim `blocked` dan `estate_refs`, tetapi panel tidak memakainya. Pemakai baru tahu setelah 409. Saran: tampilkan rujukannya dan nonaktifkan tombol bila `blocked`.
 - **Pratinjau purge memblokir seluruh org, bukan per grup.** `backend/data_mgmt_purge.py:94-96`. `blocked` bernilai true walau grup yang dipilih tidak memuat koleksi rujukan (mis. hanya `mitra`). Saran: hitung blokir per grup.

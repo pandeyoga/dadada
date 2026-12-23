@@ -25,6 +25,7 @@ SECRET_FIELDS = {
 
 
 ESTATE_PREFIXES = ("estate_", "pd_")
+RESTORE_PREFIX = "_restore_"  # koleksi sementara restore mode ganti (ADR 0017)
 # Cadangan statis bila registry estate tak terbaca; G20 menjaga isinya mencakup semua nama tanpa awalan.
 _ESTATE_FALLBACK = frozenset(
     {
@@ -58,7 +59,7 @@ def estate_owned() -> frozenset[str]:
 
 def is_tenant_collection(name: str) -> bool:
     return (not name.startswith("system.") and name not in TENANT_EXCLUDED
-            and not name.startswith(ESTATE_PREFIXES) and name not in estate_owned())
+            and not name.startswith((*ESTATE_PREFIXES, RESTORE_PREFIX)) and name not in estate_owned())
 
 
 def strip_secrets(coll: str, doc: dict) -> dict:

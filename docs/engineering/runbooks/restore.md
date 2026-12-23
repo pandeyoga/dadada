@@ -146,7 +146,31 @@ idempoten (ADR 0009). Catat di tiket bila ada efek luar (WA) yang mungkin terkir
   ("Ditolak: data ini masih dipakai modul kawasan (estate) — ...").
 - Bila daftar rujukan tidak bisa dibaca, penghapusan juga ditolak (gagal-tertutup, `(pemeriksaan rujukan
   gagal)`).
+- Mode `replace` utuh atau batal (ADR 0017, `backend/data_mgmt_swap.py`):
+  - Arsip yang ditolak database: **400** "... Data tidak berubah." Perbaiki arsipnya, lalu ulangi.
+  - Gagal saat mengisi: **500** "... Semua data lama sudah dikembalikan." Cari penyebabnya di log `sipro.data_mgmt.swap`.
+  - "... belum bisa dikembalikan otomatis" atau server mati di tengah: jangan ulangi restore. Ikuti "Mengembalikan salinan
+    lama" di bawah.
 - Tindakan saat 409: lepaskan rujukannya di modul kawasan dulu, atau pakai mode yang tidak menghapus
   (restore `merge`, impor penuh `update`). Jangan menghapus data estate lewat Mongo langsung.
 - Pengecualian: purge oleh aktor `system:start_empty` (START_EMPTY saat seed) melewati cek rujukan (R11).
 - Diuji di `backend/tests_estate/test_g20_legacy_tools.py` (G20).
+
+### Mengembalikan salinan lama
+
+Hanya bila ada koleksi `_restore_<id>_old_<koleksi>` yang tertinggal. Backup dulu (`bash deploy/backup.sh <inst>`), hentikan
+backend instance itu, lalu di `mongosh <DB_NAME>` di container mongo:
+
+```js
+db.getCollectionNames().filter(n => n.startsWith('_restore_'))     // satu salinan per koleksi
+const id = '<id>', koleksi = '<koleksi>', org = '<org_id>'
+const lama = db.getCollection(`_restore_${id}_old_${koleksi}`)
+lama.countDocuments({})                                            // cocokkan dengan perkiraan sebelum lanjut
+db.getCollection(koleksi).deleteMany({org_id: org})                // file_blobs: {path: {$regex: `/${org}/`}}
+lama.aggregate([{$merge: {into: koleksi, on: '_id', whenMatched: 'replace'}}], {bypassDocumentValidation: true})
+db.getCollection(koleksi).countDocuments({org_id: org})            // harus sama dengan jumlah di salinan
+lama.drop()                                                        // hanya setelah jumlahnya sama
+```
+
+Ulangi untuk setiap salinan dengan `<id>` yang sama, lalu jalankan backend lagi. Koleksi `_restore_<id>_new_*` boleh langsung
+dibuang. Salinan lama memuat rahasia kanal dalam bentuk terenkripsi, jadi jangan dibiarkan tertinggal.
