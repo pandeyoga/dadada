@@ -272,3 +272,60 @@ def test_runbook_org_demo_after_superadmin_password_and_otp_three_conditions():
     # Langkah 8: tiga syarat, dan jalur kode staf bila salah satunya belum terpenuhi.
     assert "tiga syarat" in s8 and "**live**" in s8 and "Channel aktif" in s8 and "**approved**" in s8
     assert "dua syarat" not in s8 and "Kode masuk portal" in s8
+
+
+# ---- Pintu masuk bersama (Caddy). `docker` palsu: tidak pernah menyentuh docker/host ----
+
+_STUB_DOCKER = r'''#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_LOG"
+case "$*" in
+  *" ps "*) [ -z "${STUB_CADDY_MATI:-}" ] && echo caddy-uji ;;
+  *"caddy validate"*) exit "${STUB_VALID_RC:-0}" ;;
+esac
+exit 0
+'''
+
+
+def _edge_up(tmp_path, **env):
+    """Jalankan `edge_up` dari salinan lib.sh dengan satu instance. Kembalikan (proses, folder caddy, catatan docker)."""
+    import os
+    deploy, stub, log = tmp_path / "deploy", tmp_path / "bin", tmp_path / "docker.log"
+    caddy = deploy / "edge" / "caddy"
+    for d in (deploy / "instances", caddy, stub):
+        d.mkdir(parents=True)
+    (deploy / "lib.sh").write_text((ROOT / "deploy" / "lib.sh").read_text())
+    (deploy / "edge" / "edge.env").write_text("ACME_EMAIL=uji@example.com\n")
+    (deploy / "instances" / "uji.env").write_text("DOMAIN=uji.example.com\nREDIRECT_FROM=lama.example.com\n")
+    (caddy / "Caddyfile").write_text("aturan lama\n")
+    (stub / "docker").write_text(_STUB_DOCKER)
+    (stub / "docker").chmod(0o755)
+    full = {"PATH": f"{stub}:{os.environ['PATH']}", "HOME": str(tmp_path), "STUB_LOG": str(log), **env}
+    p = subprocess.run(["bash", "-c", f'set -euo pipefail; source "{deploy}/lib.sh"; edge_up'],
+                       env=full, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return p, caddy, log.read_text()
+
+
+def test_edge_up_checks_new_rules_then_reloads_and_admits_extra_sites(tmp_path):
+    p, caddy, log = _edge_up(tmp_path)
+    aturan = (caddy / "Caddyfile").read_text()
+    assert p.returncode == 0, p.stderr
+    assert "uji.example.com {" in aturan and "lama.example.com {" in aturan
+    assert aturan.rstrip().splitlines()[-1] == "import situs/*.caddy"
+    assert log.index("caddy validate --config /etc/caddy/Caddyfile.baru") < log.index("caddy reload")
+    assert [f.name for f in caddy.iterdir()] == ["Caddyfile"]
+
+
+def test_edge_up_keeps_serving_old_rules_when_new_ones_are_invalid(tmp_path):
+    p, caddy, log = _edge_up(tmp_path, STUB_VALID_RC="1")
+    assert p.returncode != 0 and "aturan lama tetap dipakai" in p.stderr
+    assert (caddy / "Caddyfile").read_text() == "aturan lama\n"
+    assert "caddy reload" not in log and "restart" not in log
+    assert [f.name for f in caddy.iterdir()] == ["Caddyfile"]
+
+
+def test_edge_up_starts_caddy_when_it_is_not_running(tmp_path):
+    p, caddy, log = _edge_up(tmp_path, STUB_CADDY_MATI="1")
+    assert p.returncode == 0, p.stderr
+    assert "uji.example.com {" in (caddy / "Caddyfile").read_text()
+    assert "ps -q --status running caddy" in log  # yang sedang restart berulang tidak dihitung berjalan
+    assert "up -d" in log and "caddy validate" not in log
