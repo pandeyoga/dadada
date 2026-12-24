@@ -91,7 +91,7 @@ dns_ok() {  # dns_ok <domain> → 0 bila A record = IP VPS
   return 0
 }
 
-gen_caddyfile() {  # bangkitkan Caddyfile dari semua instance
+gen_caddyfile() {  # gen_caddyfile [tujuan]: bangkitkan Caddyfile dari semua instance
   ensure_edge_infra
   {
     echo "# DIBANGKITKAN OTOMATIS oleh deploy/lib.sh — jangan edit manual."
@@ -143,17 +143,28 @@ gen_caddyfile() {  # bangkitkan Caddyfile dari semua instance
         echo "}"
       done
     done
-  } > "$CADDYFILE"
+    echo
+    echo "# Situs lain yang menumpang Caddy ini, dipasang dari reponya sendiri (mis. www.estora.id). Boleh kosong."
+    echo "import situs/*.caddy"
+  } > "${1:-$CADDYFILE}"
 }
 
 edge_up() {  # jalankan / muat ulang Caddy bersama
   ensure_edge_infra
-  gen_caddyfile
   [ -f "$EDGE_ENV" ] || die "$EDGE_ENV tidak ada (ACME_EMAIL)"
-  if [ -n "$(dc_edge ps -q caddy 2>/dev/null)" ]; then
+  # Hanya yang benar-benar berjalan: Caddy yang restart berulang butuh aturan baru langsung di tempatnya.
+  if [ -n "$(dc_edge ps -q --status running caddy 2>/dev/null)" ]; then
+    # Diuji dulu di berkas terpisah: satu alamat ganda atau salah tulis bisa mematikan semua instance.
+    gen_caddyfile "$CADDYFILE.baru"
+    if ! dc_edge exec -T caddy caddy validate --config /etc/caddy/Caddyfile.baru --adapter caddyfile; then
+      rm -f "$CADDYFILE.baru"
+      die "Caddy menolak aturan baru (lihat pesan di atas); aturan lama tetap dipakai"
+    fi
+    mv "$CADDYFILE.baru" "$CADDYFILE"
     dc_edge exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
       || dc_edge restart caddy
   else
+    gen_caddyfile
     dc_edge up -d
   fi
 }

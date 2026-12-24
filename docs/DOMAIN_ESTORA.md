@@ -97,6 +97,15 @@ source deploy/lib.sh && dc hl5 ps && dc hl5 logs -f backend
 source deploy/lib.sh && dc_edge logs -f caddy  # log HTTPS/sertifikat
 ```
 
+## Situs lain di VPS yang sama
+
+Situs `www.estora.id` (repo `estora-website`) menumpang Caddy bersama. Skrip pemasangnya menaruh satu berkas di
+`deploy/edge/caddy/situs/`, dan Caddyfile memuat semua `situs/*.caddy` di baris terakhirnya. Folder itu tidak ikut
+repo dan tidak ditimpa `update.sh`.
+
+Sebelum dipakai, aturan baru diuji oleh Caddy yang sedang berjalan. Bila ditolak, misalnya karena domain instance baru
+sudah dipakai situs lain, skrip berhenti dan aturan lama tetap melayani semua domain.
+
 ## Rollback (kembali ke hl5.portalsipro.com)
 
 ```bash
