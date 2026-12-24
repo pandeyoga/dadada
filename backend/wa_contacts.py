@@ -17,6 +17,8 @@ from engine import add_activity, process_lead_capture
 
 COLL = "wa_contacts"
 STATUSES = ("new", "captured", "linked", "skipped", "invalid")
+DONE = ("captured", "linked")
+NO_MATCH = {"match_lead_id": None, "match_lead_name": None, "match_lead_stage": None, "match_lead_owner": None}
 PHONE_TOKEN = re.compile(r"(?:\+?62|0)[\s\-.()]*8(?:[\s\-.()]*\d){7,12}")
 NAME_COLS = ("nama", "name", "kontak", "contact", "first name", "display name", "fn")
 PHONE_COLS = ("phone", "telp", "telepon", "nomor", "no hp", "hp", "wa", "whatsapp", "mobile", "tel", "number")
@@ -133,6 +135,12 @@ def summarize(items: list) -> dict:
 
 
 # ------------------------------------------------------------------ antrean
+async def _living_leads(org_id: str, contacts: list) -> set:
+    """Id lead yang masih ada, dari semua lead yang dirujuk kontak. Menghapus lead tidak mengubah kontaknya."""
+    ids = {c.get(k) for c in contacts for k in ("lead_id", "match_lead_id")} - {None}
+    return set(await db.leads.distinct("id", {"org_id": org_id, "id": {"$in": list(ids)}})) if ids else set()
+
+
 def _match_fields(item: dict) -> dict:
     ml, mc = item.get("match_lead"), item.get("match_customer")
     return {"match_lead_id": (ml or {}).get("id"), "match_lead_name": (ml or {}).get("name"),
@@ -177,6 +185,11 @@ async def upsert_from_inbound(org_id: str, *, phone: str, name: str, body: str, 
     ex = await db[COLL].find_one({"org_id": org_id, "phone": phone}, {"_id": 0})
     if ex:
         upd = {"last_message_at": at, "conversation_id": conversation_id, "updated_at": at}
+        if ex.get("status") in DONE and (lead or {}).get("id") != ex.get("lead_id") \
+                and ex.get("lead_id") not in await _living_leads(org_id, [ex]):
+            # Leadnya sudah dihapus: orang yang menulis lagi kembali ke antrean seperti nomor baru (ADR 0020).
+            upd.update({"status": "new", "lead_id": None, "first_message": None, **NO_MATCH})
+            ex.update(upd)
         if name and not ex.get("name"):
             upd["name"] = name
         if lead and not ex.get("lead_id"):
@@ -220,6 +233,13 @@ async def listing(org_id: str, *, status: str = "", q: str = "", source: str = "
         query["$or"] = [{"name": rx}, {"phone": rx}, {"first_message": rx}]
     total = await db[COLL].count_documents(query)
     rows = await db[COLL].find(query, {"_id": 0}).sort("updated_at", -1).skip(skip).limit(limit).to_list(limit)
+    alive = await _living_leads(org_id, rows)
+    for r in rows:  # lead yang sudah dihapus tidak tampil sebagai tautan atau duplikat (ADR 0020)
+        r["lead_gone"] = r["status"] in DONE and r.get("lead_id") not in alive
+        if r.get("lead_id") not in alive:
+            r["lead_id"] = None
+        if r.get("match_lead_id") not in alive:
+            r.update(NO_MATCH)
     counts = {s: 0 for s in STATUSES}
     async for r in db[COLL].aggregate([{"$match": {"org_id": org_id}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}]):
         counts[r["_id"]] = r["n"]
@@ -239,7 +259,9 @@ async def _create_lead(org_id: str, contact: dict, *, actor: str, assigned_to: s
                        campaign: str = None, customer: dict = None) -> tuple:
     payload = {"name": contact.get("name") or "Lead Baru", "phone": contact["phone"], "source": "whatsapp",
                "message": contact.get("first_message"), "campaign": campaign or "wa-capture"}
-    lead_id, duplicate = await process_lead_capture("whatsapp", payload, org_id=org_id, dispatch=False)
+    # Pesan masuk sudah disaring per id pesan, jadi yang sampai di sini bukan retry webhook (ADR 0020).
+    lead_id, duplicate = await process_lead_capture("whatsapp", payload, org_id=org_id, dispatch=False,
+                                                    allow_recreate=True)
     ts = now_iso()
     upd = {"created_by": actor, "wa_contact_id": contact["id"], "updated_at": ts}
     if assigned_to:
@@ -269,9 +291,11 @@ async def capture(org_id: str, *, ids: list = None, all_new: bool = False, phone
         ids = [c["id"] for c in await db[COLL].find(
             {"org_id": org_id, "phone": {"$in": [gw.valid_phone(p) for p in phones]}}, {"_id": 0, "id": 1}).to_list(500)]
     q = {"org_id": org_id, "status": {"$in": ["new", "skipped"]}}
-    if not all_new:
-        q["id"] = {"$in": ids or []}
+    if not all_new:  # dipilih langsung: kontak yang lead-nya sudah dihapus boleh dijadikan lead lagi (ADR 0020)
+        q.update({"id": {"$in": ids or []}, "status": {"$in": ["new", "skipped", *DONE]}})
     rows = await db[COLL].find(q, {"_id": 0}).to_list(5000)
+    alive = await _living_leads(org_id, [c for c in rows if c["status"] in DONE])
+    rows = [c for c in rows if c["status"] not in DONE or c.get("lead_id") not in alive]
     out = {"created": 0, "linked": 0, "skipped": 0, "invalid": 0, "errors": [], "lead_ids": [], "details": []}
     for c in rows:
         phone = gw.valid_phone(c.get("phone"))
@@ -321,7 +345,7 @@ async def capture(org_id: str, *, ids: list = None, all_new: bool = False, phone
                                                campaign=campaign, customer=cust)
             await _link_conversation(org_id, c, new_lead)
             await db[COLL].update_one({"id": c["id"]}, {"$set": {
-                "status": "captured" if not dup else "linked", "lead_id": new_lead["id"], "captured_by": actor,
+                **NO_MATCH, "status": "captured" if not dup else "linked", "lead_id": new_lead["id"], "captured_by": actor,
                 "captured_at": ts, "updated_at": ts, "customer_id": (cust or {}).get("id")}})
             out["created" if not dup else "linked"] += 1
             out["lead_ids"].append(new_lead["id"])

@@ -150,13 +150,15 @@ def lead_source(provider: str, payload: dict) -> str:
 
 
 async def process_lead_capture(provider: str, payload: dict, org_id: str = ORG_ID,
-                               dispatch: bool = True):
+                               dispatch: bool = True, allow_recreate: bool = False):
     """Satu lead per nomor: create lead + conversation + capture event; emit lead.captured
     (+ message.received if inbound text). Nomor yang sudah punya lead dicatat pada lead itu oleh
-    `lead_recapture` (ADR 0018, 0019). Returns (lead_id, duplicate)."""
+    `lead_recapture` (ADR 0018, 0019). `allow_recreate`: lihat `lead_recapture.capture_existing`.
+    Returns (lead_id, duplicate)."""
     import lead_recapture  # lokal: memutus lingkaran impor engine <-> lead_recapture
     phone = payload.get("phone")
-    known = await lead_recapture.capture_existing(provider, payload, org_id=org_id, dispatch=dispatch)
+    known = await lead_recapture.capture_existing(provider, payload, org_id=org_id, dispatch=dispatch,
+                                                  allow_recreate=allow_recreate)
     if known:
         return known, True
     assignee = await auto_assign_lead(org_id)

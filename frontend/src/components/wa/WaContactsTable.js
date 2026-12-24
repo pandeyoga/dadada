@@ -13,6 +13,8 @@ const STATUS_LABEL = {
   new: "Menunggu", captured: "Jadi lead", linked: "Ditautkan", skipped: "Dilewati", invalid: "Tidak valid",
 };
 const STATUS_TONE = { new: "new", captured: "approved", linked: "sent", skipped: "simulation", invalid: "failed" };
+// Kontak yang belum menjadi lead, atau yang lead-nya sudah dihapus, boleh dijadikan lead.
+const canBecomeLead = (c) => c.status === "new" || c.lead_gone;
 const contactOriginText = { webhook: "Pesan WA masuk", import: "Impor", manual: "Manual" };
 const STATUS_OPTS = [
   { v: "new", l: "Menunggu" }, { v: "skipped", l: "Dilewati" }, { v: "captured,linked", l: "Selesai" },
@@ -85,7 +87,8 @@ export default function WaContactsTable({ rows, total, loading, error, filters, 
       key: "status", header: "Status",
       render: (c) => (
         <div className="space-y-0.5">
-          <StatusPill status={STATUS_TONE[c.status] || c.status} label={STATUS_LABEL[c.status] || c.status} />
+          {c.lead_gone ? <StatusPill status="failed" label="Lead dihapus" />
+            : <StatusPill status={STATUS_TONE[c.status] || c.status} label={STATUS_LABEL[c.status] || c.status} />}
           {c.skip_reason && c.status === "skipped" ? <p className="text-[11px] text-muted-foreground">{c.skip_reason}</p> : null}
         </div>
       ),
@@ -109,16 +112,16 @@ export default function WaContactsTable({ rows, total, loading, error, filters, 
               <ExternalLink className="h-4 w-4" />
             </Button>
           ) : null}
+          {canBecomeLead(c) && canCreate ? (
+            <Button size="sm" variant="secondary" onClick={() => onCapture([c])} title="Jadikan lead">
+              <UserPlus className="mr-1 h-4 w-4" /> Jadikan lead
+            </Button>
+          ) : null}
           {c.status === "new" && canCreate ? (
-            <>
-              <Button size="sm" variant="secondary" onClick={() => onCapture([c])} title="Jadikan lead">
-                <UserPlus className="mr-1 h-4 w-4" /> Jadikan lead
-              </Button>
-              <Button data-testid={P94.skipBtn} size="sm" variant="ghost" title="Lewati"
-                onClick={() => act(`/wa/contacts/${c.id}/skip`, "Kontak dilewati.")}>
-                <SkipForward className="h-4 w-4" />
-              </Button>
-            </>
+            <Button data-testid={P94.skipBtn} size="sm" variant="ghost" title="Lewati"
+              onClick={() => act(`/wa/contacts/${c.id}/skip`, "Kontak dilewati.")}>
+              <SkipForward className="h-4 w-4" />
+            </Button>
           ) : null}
           {c.status === "skipped" && canCreate ? (
             <Button data-testid={P94.restoreBtn} size="sm" variant="ghost" title="Kembalikan ke antrean"
@@ -149,8 +152,8 @@ export default function WaContactsTable({ rows, total, loading, error, filters, 
   const bulkActions = canCreate ? [{
     key: "capture", label: "Jadikan lead (terpilih)…", testId: P94.captureSelectedBtn,
     onRun: (selected, clear) => {
-      const eligible = selected.filter((r) => r.status === "new");
-      if (!eligible.length) { toast.error("Pilih kontak berstatus Menunggu."); return; }
+      const eligible = selected.filter(canBecomeLead);
+      if (!eligible.length) { toast.error("Pilih kontak berstatus Menunggu atau Lead dihapus."); return; }
       onCapture(eligible); clear();
     },
   }] : [];

@@ -25,6 +25,7 @@ R1–R25 rencana F1 (`docs/superpowers/plans/2026-12-12-penghuni-f1-fondasi.md`)
 | 0017 | Restore mode ganti: siapkan dulu, baru hapus | `0017-restore-ganti-aman.md` |
 | 0018 | Kiriman ulang dari nomor yang sudah punya lead dicatat, bukan dibuang | `0018-lead-kirim-ulang.md` |
 | 0019 | Nomor yang lead-nya sudah dihapus mendapat lead baru saat mengirim lagi | `0019-lead-terhapus-dibuat-ulang.md` |
+| 0020 | Kontak WA yang lead-nya dihapus bisa dijadikan lead lagi | `0020-kontak-wa-lead-terhapus.md` |
 
 ## Kapan ADR baru wajib
 

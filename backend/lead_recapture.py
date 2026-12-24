@@ -90,15 +90,19 @@ async def _undo(org_id: str, key: str):
     await db.lead_capture_events.delete_one({"org_id": org_id, "dedup_key": key})
 
 
-async def capture_existing(provider: str, payload: dict, *, org_id: str, dispatch: bool = True):
-    """Id lead untuk jawaban duplikat (kirimannya dicatat bila baru); None bila lead baru perlu dibuat."""
+async def capture_existing(provider: str, payload: dict, *, org_id: str, dispatch: bool = True,
+                           allow_recreate: bool = False):
+    """Id lead untuk jawaban duplikat (kirimannya dicatat bila baru); None bila lead baru perlu dibuat.
+
+    `allow_recreate`: untuk pemanggil yang sudah menyaring retry sendiri (`wa_contacts`, ADR 0020). Isi yang
+    sama pun membuat lead baru bila lead lamanya sudah dihapus."""
     phone, content = payload.get("phone"), _content(payload)
     base = f"{provider}:{phone}"
     rows = await _history(org_id, base)
     first = next((r for r in rows if r["dedup_key"] == base), None)
     lead = await _find_lead(org_id, phone, first)
     if not lead:
-        retry = _same_recently(rows, content)
+        retry = None if allow_recreate else _same_recently(rows, content)
         if retry:  # leadnya sudah dihapus; retry tidak menghidupkannya lagi (ADR 0019)
             return retry["lead_id"]
         if first:  # kunci dasar dipakai lead baru; catatan lead yang dihapus tetap ada
