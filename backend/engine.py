@@ -153,16 +153,12 @@ async def process_lead_capture(provider: str, payload: dict, org_id: str = ORG_I
                                dispatch: bool = True):
     """Satu lead per nomor: create lead + conversation + capture event; emit lead.captured
     (+ message.received if inbound text). Nomor yang sudah punya lead dicatat pada lead itu oleh
-    `lead_recapture` (ADR 0018). Returns (lead_id, duplicate)."""
+    `lead_recapture` (ADR 0018, 0019). Returns (lead_id, duplicate)."""
     import lead_recapture  # lokal: memutus lingkaran impor engine <-> lead_recapture
     phone = payload.get("phone")
     known = await lead_recapture.capture_existing(provider, payload, org_id=org_id, dispatch=dispatch)
     if known:
         return known, True
-    dedup_key = f"{provider}:{phone}"
-    existing = await db.lead_capture_events.find_one({"org_id": org_id, "dedup_key": dedup_key})
-    if existing:  # leadnya sudah dihapus: jangan dibuat ulang
-        return existing.get("lead_id"), True
     assignee = await auto_assign_lead(org_id)
     ts = now_iso()
     lead_id = new_id()
@@ -214,7 +210,7 @@ async def process_lead_capture(provider: str, payload: dict, org_id: str = ORG_I
             "id": new_id(), "org_id": org_id, "conversation_id": conv_id, "direction": "in",
             "body": payload["message"], "sender": "contact", "created_at": ts})
     await db.lead_capture_events.insert_one({
-        "id": new_id(), "org_id": org_id, "provider": provider, "dedup_key": dedup_key,
+        "id": new_id(), "org_id": org_id, "provider": provider, "dedup_key": f"{provider}:{phone}",
         "status": "processed", "lead_id": lead_id, "source": src, "campaign": campaign,
         "campaign_id": attribution["campaign_id"],
         "adset_id": attribution["adset_id"], "ad_id": attribution["ad_id"],

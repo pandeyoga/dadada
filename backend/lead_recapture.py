@@ -1,8 +1,9 @@
-"""Kiriman ulang dari nomor yang SUDAH punya lead (ADR 0018).
+"""Kiriman ulang dari nomor yang SUDAH punya lead (ADR 0018, 0019).
 
 Dulu kiriman kedua dari nomor yang sama dibuang tanpa jejak, dan nomor yang leadnya berasal
 dari kanal lain macet di antrean gagal. Sekarang kiriman itu dicatat pada lead yang ada dan
 pemiliknya diberi tahu; pengiriman ulang webhook oleh penyedia (retry) tidak menulis apa pun.
+Bila leadnya sudah dihapus, kiriman baru membuat lead baru.
 """
 import hashlib
 import json
@@ -27,31 +28,37 @@ def _content(payload: dict) -> tuple:
     return tuple(" ".join(str(p.get(k) or "").split()) for k in ("message", "interest"))
 
 
-async def _find_lead(org_id: str, provider: str, phone: str):
+async def _history(org_id: str, base: str) -> list:
+    """Semua kiriman nomor ini lewat kanal ini, termasuk milik lead yang sudah dihapus."""
+    return await db.lead_capture_events.find(
+        {"org_id": org_id, "$or": [{"dedup_key": base}, {"dedup_key": {"$gte": f"{base}:", "$lt": f"{base};"}}]},
+        {"dedup_key": 1, "lead_id": 1, "created_at": 1, "raw_payload": 1}).to_list(None)
+
+
+async def _find_lead(org_id: str, phone: str, first: dict):
     """Lead pemilik nomor ini; bila nomornya sudah diganti sales, lead dari tangkapan pertamanya."""
-    if phone:
-        lead = await db.leads.find_one({"org_id": org_id, "phone": phone}, {"_id": 0})
-        if lead:
-            return lead
-    first = await db.lead_capture_events.find_one({"org_id": org_id, "dedup_key": f"{provider}:{phone}"},
-                                                  {"_id": 0, "lead_id": 1})
-    return await db.leads.find_one({"org_id": org_id, "id": first["lead_id"]}, {"_id": 0}) if first else None
+    lead = await db.leads.find_one({"org_id": org_id, "phone": phone}, {"_id": 0}) if phone else None
+    if not lead and first:
+        lead = await db.leads.find_one({"org_id": org_id, "id": first["lead_id"]}, {"_id": 0})
+    return lead
 
 
-async def _is_known(lead: dict, provider: str, phone: str, content: tuple) -> bool:
+def _same_recently(rows: list, content: tuple):
+    """Kiriman berisi sama dalam jendela retry, atau None."""
+    cutoff = due_in(days=-RETRY_WINDOW_DAYS)
+    return next((r for r in rows if (r.get("created_at") or "") >= cutoff
+                 and _content(r.get("raw_payload")) == content), None)
+
+
+def _is_known(lead: dict, provider: str, rows: list, content: tuple) -> bool:
     """True bila kiriman ini tidak membawa hal baru: retry, atau kosong dari kanal yang sudah tercatat."""
-    base = f"{provider}:{phone}"  # rentang sampai ";" = kunci dasar dan semua "<dasar>:...", lewat indeks dedup_key
-    seen = [(e.get("created_at") or "", _content(e.get("raw_payload"))) async for e in db.lead_capture_events.find(
-        {"org_id": lead["org_id"], "dedup_key": {"$gte": base, "$lt": f"{base};"}, "lead_id": lead["id"]},
-        {"_id": 0, "created_at": 1, "raw_payload": 1})]
     if (lead.get("first_touch") or {}).get("provider") == provider:
         # Lead ditulis sebelum baris tangkapannya; retry yang datang di sela itu dikenali dari leadnya.
-        seen.append((lead.get("created_at") or "",
-                     _content({"message": lead.get("notes"), "interest": lead.get("interest_unit_type")})))
+        rows = [*rows, {"lead_id": lead["id"], "created_at": lead.get("created_at"), "raw_payload": {
+            "message": lead.get("notes"), "interest": lead.get("interest_unit_type")}}]
     if not any(content):
-        return bool(seen)
-    cutoff = due_in(days=-RETRY_WINDOW_DAYS)
-    return any(at >= cutoff and isi == content for at, isi in seen)
+        return any(r.get("lead_id") == lead["id"] for r in rows)
+    return _same_recently(rows, content) is not None
 
 
 async def _conversation_of(lead: dict, phone: str, ts: str) -> str:
@@ -84,17 +91,25 @@ async def _undo(org_id: str, key: str):
 
 
 async def capture_existing(provider: str, payload: dict, *, org_id: str, dispatch: bool = True):
-    """Id lead yang sudah ada untuk nomor ini (kirimannya dicatat bila baru); None bila belum ada lead."""
-    phone = payload.get("phone")
-    lead = await _find_lead(org_id, provider, phone)
+    """Id lead untuk jawaban duplikat (kirimannya dicatat bila baru); None bila lead baru perlu dibuat."""
+    phone, content = payload.get("phone"), _content(payload)
+    base = f"{provider}:{phone}"
+    rows = await _history(org_id, base)
+    first = next((r for r in rows if r["dedup_key"] == base), None)
+    lead = await _find_lead(org_id, phone, first)
     if not lead:
+        retry = _same_recently(rows, content)
+        if retry:  # leadnya sudah dihapus; retry tidak menghidupkannya lagi (ADR 0019)
+            return retry["lead_id"]
+        if first:  # kunci dasar dipakai lead baru; catatan lead yang dihapus tetap ada
+            await db.lead_capture_events.update_one({"_id": first["_id"], "dedup_key": base}, {
+                "$set": {"dedup_key": f"{base}:dihapus:{first['_id']}"}})
         return None
-    content = _content(payload)
-    if await _is_known(lead, provider, phone, content):
+    if _is_known(lead, provider, rows, content):
         return lead["id"]
     ts = now_iso()
     source, attribution, campaign = lead_source(provider, payload), attr.build(payload), attr.campaign_of(payload)
-    key = f"{provider}:{phone}:{hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]}:{ts[:10]}"
+    key = f"{base}:{hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]}:{ts[:10]}"
     try:  # indeks unik (org_id, dedup_key): dari kiriman identik yang bersamaan, hanya satu yang lanjut
         await db.lead_capture_events.insert_one({
             "id": new_id(), "org_id": org_id, "provider": provider, "dedup_key": key, "status": "duplicate",

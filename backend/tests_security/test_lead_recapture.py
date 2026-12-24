@@ -1,4 +1,4 @@
-"""Kiriman ulang dari nomor yang sudah punya lead (ADR 0018): dicatat pada lead itu, retry penyedia tidak."""
+"""Kiriman ulang dari nomor yang sudah punya lead (ADR 0018, 0019): dicatat pada lead itu, retry penyedia tidak."""
 import asyncio
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -216,6 +216,67 @@ async def test_lead_of_another_org_is_untouched(client, phone):
         assert await db.leads.find_one({"id": asing["id"]}, {"_id": 0}) == asing
     finally:
         await db.leads.delete_one({"id": asing["id"]})
+
+
+# ------------------------------------------------------------------ lead sudah dihapus (ADR 0019)
+async def hapus(phone):
+    import master_delete
+    await master_delete.delete_lead(ORG_ID, await lead_of(phone))
+
+
+async def test_deleted_lead_gets_a_new_lead(client, phone):
+    _, a = await kirim(client, "web", phone, message="Minta demo 20 unit")
+    await hapus(phone)
+    kode, b = await kirim(client, "web", phone, message="Minta demo lagi, 150 unit")
+    lead = await lead_of(phone)
+    assert (kode, b["duplicate"], b["captured"], b["lead_id"]) == (200, False, True, lead["id"])
+    assert lead["id"] != a["lead_id"]
+    assert await pesan_masuk(lead["id"]) == ["Minta demo lagi, 150 unit"]
+    assert await db.events.count_documents({"type": "lead.captured", "entity_id": lead["id"]}) == 1
+    assert await gagal(phone) == 0
+
+    _, c = await kirim(client, "web", phone, message="Jadi 200 unit")
+    assert (c["duplicate"], c["lead_id"]) == (True, lead["id"])
+    assert await pesan_masuk(lead["id"]) == ["Minta demo lagi, 150 unit", "Jadi 200 unit"]
+
+
+async def test_lead_deleted_twice_gets_a_new_lead_each_time(client, phone):
+    for unit in (20, 150, 200):
+        _, d = await kirim(client, "web", phone, message=f"Minta demo {unit} unit")
+        assert (d["duplicate"], d["lead_id"]) == (False, (await lead_of(phone))["id"])
+        await hapus(phone)
+    assert await gagal(phone) == 0
+
+
+@pytest.mark.parametrize(("hari", "lead_baru"), [(6, 0), (8, 1)])
+@pytest.mark.parametrize("pesan", ["Saya ingin demo", None])
+async def test_retry_does_not_bring_a_deleted_lead_back(client, phone, pesan, hari, lead_baru):
+    _, a = await kirim(client, "web", phone, message=pesan)
+    await tuakan(a["lead_id"], hari)
+    await hapus(phone)
+    kode, d = await kirim(client, "web", phone, message=pesan)
+    assert (kode, d["duplicate"]) == (200, not lead_baru)
+    assert await db.leads.count_documents({"phone": phone}) == lead_baru
+
+
+async def test_retry_from_another_channel_does_not_bring_a_deleted_lead_back(client, phone):
+    await kirim(client, "meta-lead", phone, message="Info harga")
+    await kirim(client, "web", phone, message="Minta demo 150 unit")
+    await hapus(phone)
+    _, d = await kirim(client, "web", phone, message="Minta demo 150 unit")
+    assert d["duplicate"] is True
+    assert await db.leads.count_documents({"phone": phone}) == 0
+
+
+async def test_concurrent_submissions_after_deletion_make_one_lead(client, phone):
+    await kirim(client, "web", phone, message="Minta demo 20 unit")
+    await hapus(phone)
+    hasil = await asyncio.gather(*[kirim(client, "web", phone, message="Minta demo 150 unit") for _ in range(4)])
+    lead = await lead_of(phone)
+    assert sorted(d["duplicate"] for _, d in hasil) == [False, True, True, True]
+    assert {d["lead_id"] for _, d in hasil} == {lead["id"]}
+    assert (await pesan_masuk(lead["id"]), await notif(lead["id"])) == (["Minta demo 150 unit"], [])
+    assert await gagal(phone) == 0
 
 
 # ------------------------------------------------------------------ penerima notifikasi
