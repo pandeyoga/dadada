@@ -14,6 +14,7 @@ ADR_TITLES = {
     12: "Alat data legacy", 13: "Estate opsional", 14: "CSRF estate",
     15: "Perubahan legacy F2", 16: "CSRF legacy", 17: "Restore mode ganti",
     18: "Kiriman ulang", 19: "Nomor yang lead-nya sudah dihapus",
+    20: "Staf yang menangkap kontak WA",
 }
 
 
