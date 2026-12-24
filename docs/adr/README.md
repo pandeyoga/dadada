@@ -23,6 +23,7 @@ R1–R25 rencana F1 (`docs/superpowers/plans/2026-12-12-penghuni-f1-fondasi.md`)
 | 0015 | Perubahan legacy F2: hook BAST (#2) dan API fungsi OTP (#4), importir baru `estate.public_api` | `0015-perubahan-legacy-f2.md` |
 | 0016 | CSRF legacy: rute tulis menolak Origin asing lewat middleware | `0016-csrf-legacy.md` |
 | 0017 | Restore mode ganti: siapkan dulu, baru hapus | `0017-restore-ganti-aman.md` |
+| 0018 | Kiriman ulang dari nomor yang sudah punya lead dicatat, bukan dibuang | `0018-lead-kirim-ulang.md` |
 
 ## Kapan ADR baru wajib
 

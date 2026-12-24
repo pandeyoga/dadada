@@ -4,6 +4,8 @@
 import logging
 import os
 
+from pymongo.errors import DuplicateKeyError
+
 import attribution as attr
 import reference as ref
 from db import db, ORG_ID
@@ -142,20 +144,29 @@ def compute_lead_score(lead: dict) -> dict:
     return lead_scoring.compute(lead)
 
 
+def lead_source(provider: str, payload: dict) -> str:
+    return payload.get("source") or (
+        provider if provider in SCORE_SOURCE else ("meta_ads" if "meta" in provider else "whatsapp"))
+
+
 async def process_lead_capture(provider: str, payload: dict, org_id: str = ORG_ID,
                                dispatch: bool = True):
-    """Dedup by provider:phone; create lead + conversation + capture event; emit
-    lead.captured (+ message.received if inbound text). Returns (lead_id, duplicate)."""
+    """Satu lead per nomor: create lead + conversation + capture event; emit lead.captured
+    (+ message.received if inbound text). Nomor yang sudah punya lead dicatat pada lead itu oleh
+    `lead_recapture` (ADR 0018). Returns (lead_id, duplicate)."""
+    import lead_recapture  # lokal: memutus lingkaran impor engine <-> lead_recapture
     phone = payload.get("phone")
+    known = await lead_recapture.capture_existing(provider, payload, org_id=org_id, dispatch=dispatch)
+    if known:
+        return known, True
     dedup_key = f"{provider}:{phone}"
     existing = await db.lead_capture_events.find_one({"org_id": org_id, "dedup_key": dedup_key})
-    if existing:
+    if existing:  # leadnya sudah dihapus: jangan dibuat ulang
         return existing.get("lead_id"), True
     assignee = await auto_assign_lead(org_id)
     ts = now_iso()
     lead_id = new_id()
-    src = payload.get("source") or (
-        provider if provider in SCORE_SOURCE else ("meta_ads" if "meta" in provider else "whatsapp"))
+    src = lead_source(provider, payload)
     # Fase 43 — bentuk atribusi (campaign_id, utm_*, fbclid/gclid, landing_url) & sentuhan
     # pertama/terakhir hidup di `attribution.py` supaya SEMUA pintu masuk lead memakai bentuk
     # yang sama; lihat modul itu untuk alasannya.
@@ -175,7 +186,13 @@ async def process_lead_capture(provider: str, payload: dict, org_id: str = ORG_I
     if payload.get("partner_id"):
         lead["partner_id"] = payload["partner_id"]
     lead.update(compute_lead_score(lead))
-    await db.leads.insert_one(lead)
+    try:
+        await db.leads.insert_one(lead)
+    except DuplicateKeyError:  # kiriman bersamaan dari nomor ini sudah membuat leadnya
+        known = await lead_recapture.capture_existing(provider, payload, org_id=org_id, dispatch=dispatch)
+        if known:
+            return known, True
+        raise
     has_msg = bool(payload.get("message"))
     # Fase 95 — percakapan WA nomor ini sudah ada (webhook masuk lebih dulu) → pakai ulang.
     prev_conv = await db.conversations.find_one(
@@ -509,6 +526,14 @@ async def _h_deal_booked(ev):
 
 
 HANDLERS["deal.booked"] = [_h_deal_booked]
+
+
+async def _h_lead_recaptured(ev):
+    import lead_recapture
+    await lead_recapture.on_recaptured(ev)
+
+
+HANDLERS["lead.recaptured"] = [_h_lead_recaptured]
 
 
 async def _h_convert_customer(ev):
