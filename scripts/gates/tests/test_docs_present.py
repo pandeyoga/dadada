@@ -14,6 +14,7 @@ ADR_TITLES = {
     12: "Alat data legacy", 13: "Estate opsional", 14: "CSRF estate",
     15: "Perubahan legacy F2", 16: "CSRF legacy", 17: "Restore mode ganti",
     18: "Kiriman ulang", 19: "Nomor yang lead-nya sudah dihapus", 20: "Kontak WA yang lead-nya dihapus",
+    21: "\"Jadikan lead semua\"",
 }
 
 
@@ -57,7 +58,7 @@ F2_SECRETS = ("APP_TOKEN_SECRET", "ESTATE_FIELD_KEY")
 
 def test_f2_agents_map_and_adr_index():
     a = (REPO / "AGENTS.md").read_text()
-    assert "0001–0020" in a
+    assert "0001–0021" in a
     for p in ("resident_auth_v1", "resident_v1", "manager_setup_v1", "manager_households_v1", "deps_resident",
               "crypto", "handover_engine.py", "f2-follow-ups.md", *F2_SECRETS):
         assert p in a, p

@@ -290,9 +290,10 @@ async def capture(org_id: str, *, ids: list = None, all_new: bool = False, phone
                 await import_rows(org_id, [{"name": "", "phone": ph}], actor=actor, label="Dari Inbox")
         ids = [c["id"] for c in await db[COLL].find(
             {"org_id": org_id, "phone": {"$in": [gw.valid_phone(p) for p in phones]}}, {"_id": 0, "id": 1}).to_list(500)]
-    q = {"org_id": org_id, "status": {"$in": ["new", "skipped"]}}
-    if not all_new:  # dipilih langsung: kontak yang lead-nya sudah dihapus boleh dijadikan lead lagi (ADR 0020)
-        q.update({"id": {"$in": ids or []}, "status": {"$in": ["new", "skipped", *DONE]}})
+    if all_new:  # hanya yang Menunggu; kontak yang dilewati tetap dilewati (ADR 0021)
+        q = {"org_id": org_id, "status": "new"}
+    else:  # dipilih langsung: kontak yang lead-nya sudah dihapus boleh dijadikan lead lagi (ADR 0020)
+        q = {"org_id": org_id, "id": {"$in": ids or []}, "status": {"$in": ["new", "skipped", *DONE]}}
     rows = await db[COLL].find(q, {"_id": 0}).to_list(5000)
     alive = await _living_leads(org_id, [c for c in rows if c["status"] in DONE])
     rows = [c for c in rows if c["status"] not in DONE or c.get("lead_id") not in alive]

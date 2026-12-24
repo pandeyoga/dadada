@@ -1,4 +1,4 @@
-"""Kontak WhatsApp yang lead-nya sudah dihapus bisa dijadikan lead lagi (ADR 0020)."""
+"""Kontak WhatsApp yang lead-nya sudah dihapus bisa dijadikan lead lagi (ADR 0020, 0021)."""
 import asyncio
 import secrets
 
@@ -106,6 +106,18 @@ async def test_capture_all_does_not_bring_deleted_leads_back(layar):
     await layar.jadikan_lead(all_new=True)
     assert await menunggu.lead()
     assert await layar.lead() is None
+
+
+async def test_capture_all_leaves_skipped_contacts_alone(layar):
+    """Tombolnya menyebut "kontak berstatus Menunggu"; yang dilewati staf tetap dilewati (ADR 0021)."""
+    await layar.impor()
+    await layar._post(f"contacts/{(await layar.kontak())['id']}/skip", reason="Bukan calon pembeli")
+    semula = await layar.kontak()
+    await layar.jadikan_lead(all_new=True)
+    assert (await layar.lead(), await layar.kontak()) == (None, semula)
+
+    assert await layar.jadikan_lead(phones=[layar.phone]) == 1  # dipilih langsung: staf berubah pikiran
+    assert await layar.lead()
 
 
 @pytest.mark.parametrize("cara", ["restore", "impor ulang"])

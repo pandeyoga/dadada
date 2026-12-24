@@ -3,7 +3,7 @@
 Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya mengimpornya.
 
 - Desain: `docs/superpowers/specs/2026-12-12-aplikasi-penghuni-fondasi-data-design.md` (disebut "spec").
-- Keputusan: `docs/adr/` (ADR 0001–0020). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
+- Keputusan: `docs/adr/` (ADR 0001–0021). Panduan: `docs/engineering/`. Runbook: `docs/engineering/runbooks/`.
 - Bila berkas ini berbeda dengan kode, kode yang berlaku. Perbaiki berkas ini di PR yang sama.
 
 ## 1. Peta repo
@@ -23,7 +23,7 @@ Berkas ini sumber utama aturan untuk pengembang dan agen. `CLAUDE.md` hanya meng
 | `backend/csrf_guard.py` | Middleware CSRF untuk rute tulis legacy, dipasang di `server.py`. ADR 0016 | Legacy, ADR 0016 |
 | `backend/data_mgmt_swap.py` | Penggantian data untuk restore mode `replace`: utuh atau batal. ADR 0017 | Legacy, ADR 0017 |
 | `backend/lead_recapture.py` | Kiriman ulang dari nomor yang sudah punya lead: dicatat pada lead itu dan pemiliknya diberi tahu; retry penyedia diabaikan. Lead yang sudah dihapus dibuatkan lead baru. Dipanggil `engine.process_lead_capture`. ADR 0018, 0019 | Legacy, ADR 0018, 0019 |
-| `backend/wa_contacts.py`, `frontend/src/components/wa/WaContactsTable.js` | Antrean kontak WhatsApp → lead. Kontak yang lead-nya sudah dihapus bisa dijadikan lead lagi, dan kembali ke antrean bila menulis lagi. ADR 0020 | Legacy, ADR 0020 |
+| `backend/wa_contacts.py`, `frontend/src/components/wa/WaContactsTable.js` | Antrean kontak WhatsApp → lead. Kontak yang lead-nya sudah dihapus bisa dijadikan lead lagi, dan kembali ke antrean bila menulis lagi. "Jadikan lead semua" hanya menangkap status `new`. ADR 0020, 0021 | Legacy, ADR 0020, 0021 |
 | `backend/tests_estate/`, `backend/tests_estate_standalone/` | Suite estate (replica set) dan suite standalone | Kode baru |
 | `backend/tests_security/`, `backend/tests_ai/` | Suite legacy | Legacy |
 | `frontend/src/prototype/` | Prototipe aplikasi penghuni. Mode demo/live dari `GET /api/resident/v1/app-config` (`services/mode.js`). Klien live `services/live/`, layar live `surfaces/live/` (warga) dan `surfaces/live/manager/` (setup kawasan, rumah tangga). Selain itu masih demo. Lihat `docs/engineering/demo-vs-live.md` | Demo dan live, karantina G15 |
